@@ -7,9 +7,9 @@ Opal is a Solana optimistic oracle for natural-language statements. An asserter 
 **Assertion** — `AssertionAccount`
 The on-chain record created when an asserter posts a Statement, a Participant Bond, and a Resolution Spec URI. It carries the lifecycle `state` and the final `outcome`.
 
-**Assertion ID** — `AssertionAccount.id`
-The canonical public reference for an Assertion: the public key of a one-time, client-generated keypair that signs creation. It grants no authority afterward.
-_Avoid_: the Assertion PDA or the statement text as an identifier
+**Assertion ID** — the `AssertionAccount` address
+The canonical public reference for an Assertion: the Assertion PDA, derived from the asserter and a client-chosen random `nonce`.
+_Avoid_: the statement text as an identifier
 
 **Statement** — `statement`
 The short human-readable sentence whose truth is asserted. Its structural limits are in [protocol.md](protocol.md).

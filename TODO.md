@@ -36,13 +36,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 - Drops the Unicode table, the TypeScript client rules and the conformance vectors from `protocol.md`.
 - Costs accents and non-English text. Widening later is backward compatible; narrowing isn't.
 
-### Assertion ID
-
-- The Assertion ID is the assertion PDA, derived from `["assertion", asserter, nonce]`, with `nonce` a client-chosen random `u64` stored on the account.
-- Nobody can front-run it, since only the asserter can sign for it. Removes the extra Assertion ID signer and the `assertion_id` argument.
-- The bond vault becomes `["bond_vault", assertion]`. Later instructions take the assertion account directly.
-- The glossary's "avoid the PDA as an identifier" flips.
-
 ### Role separation: dropped
 
 - Any wallet may hold any role, including several roles in one assertion. A fresh wallet takes seconds, so the rule stops nobody, and it blocks natural behaviour (the LLM-verdict loser is the obvious challenger; an asserter may want to dispute their own claim after new information).

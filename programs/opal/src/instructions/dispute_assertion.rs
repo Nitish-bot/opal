@@ -1,7 +1,7 @@
 use crate::{
     constants::{
-        ASSERTION_SEED, ASSERTION_STATE_ASSERTED, ASSERTION_STATE_PENDING_LLM, BOND_VAULT_SEED,
-        LLM_DISPUTE_SEED, LLM_ROUND_SEED, OUTCOME_NONE, PROTOCOL_CONFIG_SEED, TIMESTAMP_NONE,
+        ASSERTION_STATE_ASSERTED, ASSERTION_STATE_PENDING_LLM, BOND_VAULT_SEED, LLM_DISPUTE_SEED,
+        LLM_ROUND_SEED, OUTCOME_NONE, PROTOCOL_CONFIG_SEED, TIMESTAMP_NONE,
     },
     errors::OpalError,
     state::{AssertionAccount, LlmDisputeAccount, LlmResolutionRound, ProtocolConfig},
@@ -10,13 +10,7 @@ use crate::{
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
-pub struct DisputeAssertionArgs {
-    pub assertion_id: Pubkey,
-}
-
 #[derive(Accounts)]
-#[instruction(args: DisputeAssertionArgs)]
 pub struct DisputeAssertion<'info> {
     #[account(mut)]
     pub disputer: Signer<'info>,
@@ -29,11 +23,7 @@ pub struct DisputeAssertion<'info> {
 
     pub usdc_mint: Account<'info, Mint>,
 
-    #[account(
-        mut,
-        seeds = [ASSERTION_SEED, args.assertion_id.as_ref()],
-        bump = assertion.load()?.bump,
-    )]
+    #[account(mut)]
     pub assertion: AccountLoader<'info, AssertionAccount>,
 
     #[account(
@@ -56,7 +46,7 @@ pub struct DisputeAssertion<'info> {
 
     #[account(
         mut,
-        seeds = [BOND_VAULT_SEED, args.assertion_id.as_ref()],
+        seeds = [BOND_VAULT_SEED, assertion.key().as_ref()],
         bump,
         token::mint = usdc_mint,
         token::authority = assertion,
@@ -74,7 +64,7 @@ pub struct DisputeAssertion<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handler(ctx: Context<DisputeAssertion>, _args: DisputeAssertionArgs) -> Result<()> {
+pub fn handler(ctx: Context<DisputeAssertion>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
 
     let assertion = ctx.accounts.assertion.load()?;

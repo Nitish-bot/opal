@@ -1,6 +1,6 @@
 use crate::{
     constants::{
-        ASSERTION_SEED, ASSERTION_STATE_ASSERTED_LLM, ASSERTION_STATE_PENDING_LLM, LLM_ROUND_SEED,
+        ASSERTION_STATE_ASSERTED_LLM, ASSERTION_STATE_PENDING_LLM, LLM_ROUND_SEED,
         OUTCOME_NO_CONSENSUS, PROTOCOL_CONFIG_SEED,
     },
     errors::OpalError,
@@ -11,12 +11,10 @@ use anchor_lang::prelude::*;
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct SubmitLlmResolutionArgs {
-    pub assertion_id: Pubkey,
     pub outcome_code: u8,
 }
 
 #[derive(Accounts)]
-#[instruction(args: SubmitLlmResolutionArgs)]
 pub struct SubmitLlmResolution<'info> {
     pub resolver: Signer<'info>,
 
@@ -26,11 +24,7 @@ pub struct SubmitLlmResolution<'info> {
     )]
     pub protocol_config: AccountLoader<'info, ProtocolConfig>,
 
-    #[account(
-        mut,
-        seeds = [ASSERTION_SEED, args.assertion_id.as_ref()],
-        bump = assertion.load()?.bump,
-    )]
+    #[account(mut)]
     pub assertion: AccountLoader<'info, AssertionAccount>,
 
     #[account(

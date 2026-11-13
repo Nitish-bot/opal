@@ -25,7 +25,7 @@ CI runs all of these (`.github/workflows/ci.yml`). The web frontend lives in `we
 
 ```
 programs/opal/src/
-  instructions/   one file per instruction; each exports handler + Accounts + Args
+  instructions/   one file per instruction; each exports handler + Accounts (+ Args if it takes any)
   state/          zero-copy account structs
   settlement.rs   the only code that moves funds out of a bond vault (pure `plan` + `settle`)
   constants.rs    PDA seeds, state/outcome constants (#[constant] → IDL), sentinels
@@ -43,7 +43,7 @@ Program ID (localnet): `8NCcxyAzKiAHxJ9DMnADtxShYutS9w81wHcXqgCavTBy`
 ## Hard rules — Rust
 
 - **Zero-copy accounts:** always pair `#[account(zero_copy(unsafe))]` with `#[repr(C, packed)]`; the macro alone reorders fields and breaks the TS client's layout. **Primitive fields only** (`u8/u16/u64/u128/i64/Pubkey/[u8; N]`); never `Option`, `bool`, or enums. Use sentinels: `Pubkey::default()`, `0`/`TIMESTAMP_NONE`, `OUTCOME_NONE` (255).
-- **One instruction per file** in `instructions/`; export `handler` + `Accounts` + `Args`. Remove imports and constants your change orphans.
+- **One instruction per file** in `instructions/`; export `handler` + `Accounts`, plus `Args` only when the instruction takes arguments. Remove imports and constants your change orphans.
 - **Constants, not magic numbers.** PDA seeds, states, outcomes and sentinels live in `constants.rs`.
 - **Checked math only** on amounts and timestamps (`checked_*` in `utils.rs`); never raw `+ - *`.
 - **Errors:** add variants to `OpalError`; give every variant a `#[msg("...")]`.

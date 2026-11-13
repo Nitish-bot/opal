@@ -30,18 +30,12 @@ pub mod opal {
         instructions::create_assertion::handler(ctx, args)
     }
 
-    pub fn finalize_undisputed(
-        ctx: Context<FinalizeUndisputed>,
-        args: FinalizeUndisputedArgs,
-    ) -> Result<()> {
-        instructions::finalize_undisputed::handler(ctx, args)
+    pub fn finalize_undisputed(ctx: Context<FinalizeUndisputed>) -> Result<()> {
+        instructions::finalize_undisputed::handler(ctx)
     }
 
-    pub fn dispute_assertion(
-        ctx: Context<DisputeAssertion>,
-        args: DisputeAssertionArgs,
-    ) -> Result<()> {
-        instructions::dispute_assertion::handler(ctx, args)
+    pub fn dispute_assertion(ctx: Context<DisputeAssertion>) -> Result<()> {
+        instructions::dispute_assertion::handler(ctx)
     }
 
     pub fn submit_llm_resolution(
@@ -51,17 +45,11 @@ pub mod opal {
         instructions::submit_llm_resolution::handler(ctx, args)
     }
 
-    pub fn finalize_llm_resolution(
-        ctx: Context<FinalizeLlmResolution>,
-        args: FinalizeLlmResolutionArgs,
-    ) -> Result<()> {
-        instructions::finalize_llm_resolution::handler(ctx, args)
+    pub fn finalize_llm_resolution(ctx: Context<FinalizeLlmResolution>) -> Result<()> {
+        instructions::finalize_llm_resolution::handler(ctx)
     }
 
-    pub fn challenge_llm_resolution(
-        ctx: Context<ChallengeLlmResolution>,
-        args: ChallengeLlmResolutionArgs,
-    ) -> Result<()> {
-        instructions::challenge_llm_resolution::handler(ctx, args)
+    pub fn challenge_llm_resolution(ctx: Context<ChallengeLlmResolution>) -> Result<()> {
+        instructions::challenge_llm_resolution::handler(ctx)
     }
 }

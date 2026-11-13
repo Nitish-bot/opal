@@ -15,7 +15,6 @@ What the program does today, and what is left to build. The target rules are in 
 | Resolver key rotation                                      | To build | `update_resolver`, authority-only, emitting an event. The program emits no events yet.                           |
 | Fixed Participant Bond, Bond Fee on every bond             | To build | Replaces the two bond-ratio fields, `assertion_bond_min_usdc` and `protocol_fee_bps`.                            |
 | Bonded role separation                                     | To build | Three distinct wallets per Assertion.                                                                            |
-| Signed Assertion ID                                        | To build | `assertion_id` becomes a signer.                                                                                 |
 | Statement validation                                       | To build | Only the 280-byte maximum is checked today.                                                                      |
 | `resolution_spec_uri: [u8; 48]`                            | To build | Replaces `auxiliary_hash: [u8; 128]`, which only checks a maximum length.                                        |
 | Off-chain resolver service                                 | To build | Lives in [jewl-labs/opal-resolver](https://github.com/jewl-labs/opal-resolver), not here.                        |
@@ -27,14 +26,14 @@ Nothing is officially deployed, so account layouts can still change freely. The 
 
 All program accounts are zero-copy (`#[account(zero_copy(unsafe))]` with `#[repr(C, packed)]`) and use primitive fields with sentinels (see [AGENTS.md](../AGENTS.md)).
 
-| Account                | Seeds                          | Holds                                                                                                                                |
-| ---------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `ProtocolConfig`       | `["protocol_config"]`          | authority, `usdc_mint`, treasury token account, resolver key, bond minimum, two bond ratios, fee bps, liveness and challenge windows |
-| `AssertionAccount`     | `["assertion", assertion_id]`  | id, asserter, statement, `auxiliary_hash`, state, deadlines, outcome, bond, links to its dispute and round accounts                  |
-| Bond vault (SPL token) | `["bond_vault", assertion_id]` | every bond for the Assertion; its authority is the Assertion PDA                                                                     |
-| `LlmDisputeAccount`    | `["llm_dispute", assertion]`   | disputer, bond, `settlement_resolution` (blocks double settlement)                                                                   |
-| `LlmResolutionRound`   | `["llm_round", assertion]`     | verdict, request and resolve times, challenge deadline                                                                               |
-| `VoteDisputeAccount`   | `["vote_dispute", assertion]`  | disputer, bond, the challenged verdict                                                                                               |
+| Account                | Seeds                            | Holds                                                                                                                                |
+| ---------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `ProtocolConfig`       | `["protocol_config"]`            | authority, `usdc_mint`, treasury token account, resolver key, bond minimum, two bond ratios, fee bps, liveness and challenge windows |
+| `AssertionAccount`     | `["assertion", asserter, nonce]` | nonce, asserter, statement, `auxiliary_hash`, state, deadlines, outcome, bond, links to its dispute and round accounts               |
+| Bond vault (SPL token) | `["bond_vault", assertion]`      | every bond for the Assertion; its authority is the Assertion PDA                                                                     |
+| `LlmDisputeAccount`    | `["llm_dispute", assertion]`     | disputer, bond, `settlement_resolution` (blocks double settlement)                                                                   |
+| `LlmResolutionRound`   | `["llm_round", assertion]`       | verdict, request and resolve times, challenge deadline                                                                               |
+| `VoteDisputeAccount`   | `["vote_dispute", assertion]`    | disputer, bond, the challenged verdict                                                                                               |
 
 Dispute and round accounts are seeded by the Assertion key, so Anchor's seeds constraint already ties them to their Assertion; handlers don't re-check the stored links. Nothing is ever closed.
 

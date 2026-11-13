@@ -4,7 +4,7 @@ use anchor_lang::prelude::*;
 #[repr(C, packed)]
 #[account(zero_copy(unsafe))]
 pub struct AssertionAccount {
-    pub id: Pubkey,
+    pub nonce: u64,
     pub asserter: Pubkey,
     pub statement: [u8; MAX_STATEMENT_LEN],
     pub auxiliary_hash: [u8; MAX_AUXILIARY_HASH_LEN],

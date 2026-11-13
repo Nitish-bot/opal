@@ -12,7 +12,7 @@ use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct CreateAssertionArgs {
-    pub assertion_id: Pubkey,
+    pub nonce: u64,
     pub statement: String,
     pub auxiliary_hash: String,
     pub assertion_bond_amount_usdc: u64,
@@ -32,13 +32,11 @@ pub struct CreateAssertion<'info> {
 
     pub usdc_mint: Account<'info, Mint>,
 
-    // !TBD: assertion_id is caller-supplied, allowing front-running of the assertion PDA.
-    // Consider using a hash of (asserter, nonce) to prevent this.
     #[account(
         init,
         payer = asserter,
         space = 8 + std::mem::size_of::<AssertionAccount>(),
-        seeds = [ASSERTION_SEED, args.assertion_id.as_ref()],
+        seeds = [ASSERTION_SEED, asserter.key().as_ref(), &args.nonce.to_le_bytes()],
         bump
     )]
     pub assertion: AccountLoader<'info, AssertionAccount>,
@@ -48,7 +46,7 @@ pub struct CreateAssertion<'info> {
         payer = asserter,
         token::mint = usdc_mint,
         token::authority = assertion,
-        seeds = [BOND_VAULT_SEED, args.assertion_id.as_ref()],
+        seeds = [BOND_VAULT_SEED, assertion.key().as_ref()],
         bump
     )]
     pub bond_vault: Account<'info, TokenAccount>,
@@ -95,7 +93,7 @@ pub fn handler(ctx: Context<CreateAssertion>, args: CreateAssertionArgs) -> Resu
     auxiliary_hash[..hash_bytes.len()].copy_from_slice(hash_bytes);
 
     let mut assertion = ctx.accounts.assertion.load_init()?;
-    assertion.id = args.assertion_id;
+    assertion.nonce = args.nonce;
     assertion.asserter = ctx.accounts.asserter.key();
     assertion.statement = statement;
     assertion.auxiliary_hash = auxiliary_hash;

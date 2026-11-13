@@ -35,7 +35,7 @@ Opal charges only the Bond Fee and Voting Fee: nothing for creation, spec storag
 
 An Assertion is created with a statement, a Resolution Spec URI and a Participant Bond.
 
-- **Assertion ID.** The client generates a fresh random keypair per Assertion. Its public key is the Assertion ID, unique and never reused, and the keypair signs `create_assertion` alongside the asserter. It grants no authority afterward; discard it only after creation confirms. Why: it stops an observer front-running a pending ID.
+- **Assertion ID.** The Assertion ID is the Assertion PDA, derived from `["assertion", asserter, nonce]`, where `nonce` is a random `u64` the client picks per Assertion and the program stores on the account. Why: only the asserter can sign for that address, so nobody can front-run a pending ID.
 - **Immutability.** Once creation is accepted, the statement, spec URI, bond and deadlines cannot change. There is no edit, cancellation or early bond withdrawal. A correction is a new Assertion; the original continues to its own outcome.
 - **Duplicates.** Identical statement and spec content may appear in several Assertions, each with its own ID, bond, windows and outcome. The protocol never names a canonical one.
 
@@ -80,7 +80,7 @@ The spec is immutable and time-independent. It names the authoritative sources a
 
 | Instruction                     | Transition                            | Caller                                                    | When                                                       |
 | ------------------------------- | ------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
-| `create_assertion`              | → `Asserted`                          | Asserter plus the Assertion ID keypair                    | any time                                                   |
+| `create_assertion`              | → `Asserted`                          | Asserter                                                  | any time                                                   |
 | `dispute_assertion`             | `Asserted` → `PendingLLM`             | LLM Disputer: any wallet but the asserter                 | before the Assertion Dispute Window ends                   |
 | `submit_llm_resolution`         | `PendingLLM` → `AssertedLLM`          | `ProtocolConfig.resolver` only                            | before the Resolver Deadline; opens the LLM Dispute Window |
 | `finalize_resolver_unavailable` | `PendingLLM` → `ResolverUnavailable`  | anyone                                                    | at or after the Resolver Deadline                          |

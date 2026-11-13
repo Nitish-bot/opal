@@ -137,10 +137,13 @@ async function expectProgramError(call: Promise<unknown>, name: string) {
   expect([String(failure), ...logs].join('\n')).toContain(name);
 }
 
-function derivePDAs(id: PublicKey, programId: PublicKey) {
-  const [assertion] = PublicKey.findProgramAddressSync([SEEDS.ASSERTION, id.toBuffer()], programId);
+function derivePDAs(asserter: PublicKey, nonce: BN, programId: PublicKey) {
+  const [assertion] = PublicKey.findProgramAddressSync(
+    [SEEDS.ASSERTION, asserter.toBuffer(), nonce.toArrayLike(Buffer, 'le', 8)],
+    programId
+  );
   const [bondVault] = PublicKey.findProgramAddressSync(
-    [SEEDS.BOND_VAULT, id.toBuffer()],
+    [SEEDS.BOND_VAULT, assertion.toBuffer()],
     programId
   );
   const [llmDispute] = PublicKey.findProgramAddressSync(
@@ -249,7 +252,7 @@ async function initializeConfig(
 
 class Assertion {
   constructor(
-    public id: PublicKey,
+    public nonce: BN,
     public pdas: ReturnType<typeof derivePDAs>
   ) {}
 }
@@ -266,8 +269,11 @@ class TestContext {
   ) {}
 
   newAssertion(): Assertion {
-    const id = Keypair.generate().publicKey;
-    return new Assertion(id, derivePDAs(id, this.program.programId));
+    const nonce = new BN(crypto.getRandomValues(new Uint8Array(8)));
+    return new Assertion(
+      nonce,
+      derivePDAs(this.token.asserter.publicKey, nonce, this.program.programId)
+    );
   }
 
   async balances(a: Assertion): Promise<Balances> {
@@ -282,7 +288,7 @@ class TestContext {
   async createAssertion(a: Assertion, statement: string, bond: number, auxiliaryHash = 'hash') {
     return this.program.methods
       .createAssertion({
-        assertionId: a.id,
+        nonce: a.nonce,
         statement,
         auxiliaryHash,
         assertionBondAmountUsdc: new BN(bond),
@@ -303,7 +309,7 @@ class TestContext {
 
   async disputeAssertion(a: Assertion) {
     return this.program.methods
-      .disputeAssertion({ assertionId: a.id })
+      .disputeAssertion()
       .accounts({
         disputer: this.token.llmDisputer.publicKey,
         protocolConfig: this.proto.configPda,
@@ -322,7 +328,7 @@ class TestContext {
 
   async submitLlmResolution(a: Assertion, outcomeCode: number, resolver = this.proto.resolver) {
     return this.program.methods
-      .submitLlmResolution({ assertionId: a.id, outcomeCode })
+      .submitLlmResolution({ outcomeCode })
       .accounts({
         resolver: resolver.publicKey,
         protocolConfig: this.proto.configPda,
@@ -335,7 +341,7 @@ class TestContext {
 
   async finalizeLlmResolution(a: Assertion, llmDispute = a.pdas.llmDispute) {
     return this.program.methods
-      .finalizeLlmResolution({ assertionId: a.id })
+      .finalizeLlmResolution()
       .accounts({
         finalizer: this.provider.wallet.publicKey,
         protocolConfig: this.proto.configPda,
@@ -354,7 +360,7 @@ class TestContext {
 
   async challengeLlmResolution(a: Assertion) {
     return this.program.methods
-      .challengeLlmResolution({ assertionId: a.id })
+      .challengeLlmResolution()
       .accounts({
         disputer: this.token.voteDisputer.publicKey,
         protocolConfig: this.proto.configPda,
@@ -373,7 +379,7 @@ class TestContext {
 
   async finalizeUndisputed(a: Assertion) {
     return this.program.methods
-      .finalizeUndisputed({ assertionId: a.id })
+      .finalizeUndisputed()
       .accounts({
         finalizer: this.provider.wallet.publicKey,
         protocolConfig: this.proto.configPda,
@@ -618,6 +624,14 @@ describe('opal', () => {
     await ctx.createAssertion(a, 'Test', 200);
 
     await expectProgramError(ctx.finalizeUndisputed(a), 'DeadlineNotReached');
+  });
+
+  it('error: creating an assertion twice with the same asserter and nonce', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'First', 200);
+
+    // The assertion PDA is derived from (asserter, nonce), so it exists already.
+    await expectProgramError(ctx.createAssertion(a, 'Second', 200), 'already in use');
   });
 
   it('error: insufficient bond', async () => {
