@@ -38,6 +38,18 @@ pub struct InitializeProtocolConfig<'info> {
     )]
     pub treasury_usdc: Account<'info, TokenAccount>,
 
+    // Only the program's upgrade authority may create the singleton config, so the first
+    // caller on a fresh deployment cannot take it over.
+    #[account(
+        constraint = program.programdata_address()? == Some(program_data.key()) @ OpalError::Unauthorized,
+    )]
+    pub program: Program<'info, crate::program::Opal>,
+
+    #[account(
+        constraint = program_data.upgrade_authority_address == Some(authority.key()) @ OpalError::Unauthorized,
+    )]
+    pub program_data: Account<'info, ProgramData>,
+
     pub system_program: Program<'info, System>,
 }
 
@@ -45,9 +57,6 @@ pub fn handler(
     ctx: Context<InitializeProtocolConfig>,
     args: InitializeProtocolConfigArgs,
 ) -> Result<()> {
-    // !TBD: PLACEHOLDER — uncomment before mainnet to restrict init to deployer.
-    // require!(ctx.accounts.authority.key() == crate::ID, OpalError::Unauthorized);
-
     // The config is immutable after init, so a mis-set resolver would permanently
     // brick LLM resolution.
     require!(

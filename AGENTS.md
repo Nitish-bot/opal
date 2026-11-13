@@ -62,7 +62,7 @@ Program ID (localnet): `8NCcxyAzKiAHxJ9DMnADtxShYutS9w81wHcXqgCavTBy`
 
 - **`surfnet_timeTravel` takes milliseconds**, while the on-chain `Clock` is in seconds, and time only moves forward.
 - **LLM resolution in tests calls `submit_llm_resolution` directly** with a test resolver keypair. The real resolver service lives in jewl-labs/opal-resolver.
-- **Config init is unauthenticated** until the upgrade-authority gate lands; see [docs/architecture.md](docs/architecture.md#known-gaps). Don't "fix" it by comparing the signer with the program ID: the program account can't pay for `init`.
+- **Config init requires the program's upgrade authority** (read from its ProgramData account). Under `anchor test` that is the provider wallet, so config tests sign with it.
 - **The config PDA is a singleton**, so config-rejection tests must run before the suite initializes it.
 
 ## Working principles

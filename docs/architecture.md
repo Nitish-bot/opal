@@ -4,16 +4,15 @@ What the program does today, and what is left to build. The target rules are in 
 
 ## Status
 
-| Capability                                                 | Status   | Notes                                                                                     |
-| ---------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------- |
-| Create assertion, bond vault, undisputed finalization      | Built    | The bond is the fixed Participant Bond, `participant_bond_usdc`.                          |
-| First dispute, resolver verdict, LLM finalization          | Built    | The dispute bond is the same Participant Bond.                                            |
-| Challenge to `PendingVote`                                 | Built    | Locks the third bond. Nothing moves the Assertion further until the vote stage exists.    |
-| Push settlement (`settlement.rs`)                          | Built    | All pre-vote payouts go through it.                                                       |
-| Gate `initialize_protocol_config` on the upgrade authority | To build | Today anyone can initialize the config, and it cannot be changed afterwards.              |
-| Resolver key rotation                                      | To build | `update_resolver`, authority-only, emitting an event. The program emits no events yet.    |
-| Off-chain resolver service                                 | To build | Lives in [jewl-labs/opal-resolver](https://github.com/jewl-labs/opal-resolver), not here. |
-| Vote stage                                                 | Gated    | [vote-stage.md](vote-stage.md). Waits on the MagicBlock feasibility spike.                |
+| Capability                                            | Status   | Notes                                                                                     |
+| ----------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| Create assertion, bond vault, undisputed finalization | Built    | The bond is the fixed Participant Bond, `participant_bond_usdc`.                          |
+| First dispute, resolver verdict, LLM finalization     | Built    | The dispute bond is the same Participant Bond.                                            |
+| Challenge to `PendingVote`                            | Built    | Locks the third bond. Nothing moves the Assertion further until the vote stage exists.    |
+| Push settlement (`settlement.rs`)                     | Built    | All pre-vote payouts go through it.                                                       |
+| Resolver key rotation                                 | To build | `update_resolver`, authority-only, emitting an event. The program emits no events yet.    |
+| Off-chain resolver service                            | To build | Lives in [jewl-labs/opal-resolver](https://github.com/jewl-labs/opal-resolver), not here. |
+| Vote stage                                            | Gated    | [vote-stage.md](vote-stage.md). Waits on the MagicBlock feasibility spike.                |
 
 Nothing is officially deployed, so account layouts can still change freely. The off-chain resolver reads `ProtocolConfig`, so coordinate layout changes with it.
 
@@ -36,7 +35,7 @@ Dispute and round accounts are seeded by the Assertion key, so Anchor's seeds co
 
 | Instruction                     | Caller            | Requires                                                                    | Effect                                                                                                 |
 | ------------------------------- | ----------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `initialize_protocol_config`    | anyone (see gaps) | sane bps and windows, resolver not default                                  | creates the singleton config                                                                           |
+| `initialize_protocol_config`    | upgrade authority | sane bps and windows, resolver not default                                  | creates the singleton config                                                                           |
 | `create_assertion`              | asserter + payer  | statement of 1–280 printable ASCII bytes, non-zero spec ID, configured mint | creates the Assertion and vault, deposits the bond, sets the liveness deadline                         |
 | `dispute_assertion`             | any wallet        | `Asserted`, before the liveness deadline                                    | deposits the Participant Bond, creates the dispute and round, sets the resolver deadline, `PendingLLM` |
 | `submit_llm_resolution`         | resolver key      | `PendingLLM`, before the resolver deadline, outcome 0, 1 or 3               | records the verdict, sets the challenge deadline, `AssertedLLM`                                        |
@@ -65,6 +64,5 @@ settle(Settlement::LlmVerdict { outcome }, &positions, treasury_bps, treasury, a
 
 ## Known gaps
 
-- **Config initialization is unauthenticated.** On a fresh deployment the first caller sets the authority, treasury and resolver permanently. The fix is a ProgramData upgrade-authority check, not the program-ID comparison once sketched in a comment (the program account cannot pay for `init`).
 - **A second `dispute_assertion` fails in Anchor's `init`** ("already in use") before the handler's `AssertionAlreadyDisputed` guard runs.
 - **`anchor build` warns about a program-ID mismatch** when `target/deploy/opal-keypair.json` differs from `declare_id!`. It does not affect tests.

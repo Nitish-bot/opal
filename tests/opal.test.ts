@@ -20,6 +20,12 @@ import idl from '../target/idl/opal.json';
 import type { Opal } from '../target/types/opal';
 
 const TOKEN_PROGRAM_ID = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
+const BPF_UPGRADEABLE_LOADER_ID = new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111');
+
+// The program's ProgramData account, which records its upgrade authority.
+function programDataAddress(programId: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([programId.toBuffer()], BPF_UPGRADEABLE_LOADER_ID)[0];
+}
 
 // Seeds, states and outcomes are `#[constant]`s in constants.rs, read back from the IDL.
 function idlConstant(name: string): string {
@@ -229,7 +235,8 @@ async function initializeConfig(
   program: Program<Opal>,
   token: TokenEnv,
   authority: Keypair,
-  args: Pick<ConfigArgs, 'resolver'> & Partial<ConfigArgs>
+  args: Pick<ConfigArgs, 'resolver'> & Partial<ConfigArgs>,
+  programData = programDataAddress(program.programId)
 ) {
   const [configPda] = PublicKey.findProgramAddressSync([SEEDS.PROTOCOL_CONFIG], program.programId);
 
@@ -249,6 +256,8 @@ async function initializeConfig(
       protocolConfig: configPda,
       usdcMint: token.mint,
       treasuryUsdc: treasuryAta,
+      program: program.programId,
+      programData,
       systemProgram: SystemProgram.programId,
     })
     .signers([authority])
@@ -506,13 +515,36 @@ describe('opal', () => {
 
   // The config rejection tests run before the config exists, so the only way they can
   // reject is by failing validation (not because the PDA is already initialized).
-  it('rejects a zero participant bond', async () => {
+  it('rejects initialization by a wallet that is not the upgrade authority', async () => {
     const authority = Keypair.generate();
     await fund(connection, authority.publicKey, 10_000_000_000);
 
     await expectProgramError(
-      initializeConfig(program, token, authority, {
-        resolver: authority.publicKey,
+      initializeConfig(program, token, authority, { resolver: Keypair.generate().publicKey }),
+      'Unauthorized'
+    );
+  });
+
+  it("rejects initialization with an account that is not the program's ProgramData", async () => {
+    // The program account itself: owned by the upgradeable loader, but not ProgramData.
+    await expectProgramError(
+      initializeConfig(
+        program,
+        token,
+        provider.wallet.payer,
+        { resolver: Keypair.generate().publicKey },
+        program.programId
+      ),
+      'AccountNotProgramData'
+    );
+  });
+
+  // The remaining rejections sign with the upgrade authority, so they pass the gate and
+  // reach argument validation.
+  it('rejects a zero participant bond', async () => {
+    await expectProgramError(
+      initializeConfig(program, token, provider.wallet.payer, {
+        resolver: Keypair.generate().publicKey,
         participantBondUsdc: new BN(0),
       }),
       'InvalidParticipantBond'
@@ -520,22 +552,16 @@ describe('opal', () => {
   });
 
   it('rejects protocol config with default resolver', async () => {
-    const authority = Keypair.generate();
-    await fund(connection, authority.publicKey, 10_000_000_000);
-
     await expectProgramError(
-      initializeConfig(program, token, authority, { resolver: PublicKey.default }),
+      initializeConfig(program, token, provider.wallet.payer, { resolver: PublicKey.default }),
       'ConfigInvariantViolation'
     );
   });
 
   it('rejects protocol config with a non-positive window', async () => {
-    const authority = Keypair.generate();
-    await fund(connection, authority.publicKey, 10_000_000_000);
-
     await expectProgramError(
-      initializeConfig(program, token, authority, {
-        resolver: authority.publicKey,
+      initializeConfig(program, token, provider.wallet.payer, {
+        resolver: Keypair.generate().publicKey,
         llmChallengeWindowSeconds: new BN(0),
       }),
       'InvalidWindowConfiguration'
@@ -543,12 +569,9 @@ describe('opal', () => {
   });
 
   it('rejects protocol config with a non-positive resolver deadline', async () => {
-    const authority = Keypair.generate();
-    await fund(connection, authority.publicKey, 10_000_000_000);
-
     await expectProgramError(
-      initializeConfig(program, token, authority, {
-        resolver: authority.publicKey,
+      initializeConfig(program, token, provider.wallet.payer, {
+        resolver: Keypair.generate().publicKey,
         resolverDeadlineSeconds: new BN(0),
       }),
       'InvalidWindowConfiguration'

@@ -21,8 +21,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 
 ### Config admin
 
-- Gate `initialize_protocol_config` on the program's upgrade authority (ProgramData check). PR #31 has code worth salvaging for this and for `update_resolver`.
-- When the gate lands, delete the commented-out `crate::ID` check in `initialize_protocol_config.rs`. It's the wrong fix: the program account can't pay for `init`.
 - Add a two-step authority transfer (propose, then accept) and authority-only `update_resolver`, emitting events.
 - Bonds and fees stay fixed per deployment for now. If they ever become changeable, snapshot them onto each assertion, because `settle` reads the live config.
 - Key policy:
