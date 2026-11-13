@@ -79,6 +79,7 @@ pub fn handler(
 
     let mut config = ctx.accounts.protocol_config.load_init()?;
     config.authority = ctx.accounts.authority.key();
+    config.pending_authority = Pubkey::default();
     config.usdc_mint = ctx.accounts.usdc_mint.key();
     config.treasury = ctx.accounts.treasury_usdc.key();
     config.resolver = args.resolver;

@@ -421,6 +421,22 @@ class TestContext {
       .rpc({ commitment: 'confirmed' });
   }
 
+  async proposeAuthority(newAuthority: PublicKey, authority = this.proto.authority) {
+    return this.program.methods
+      .proposeAuthority({ newAuthority })
+      .accounts({ authority: authority.publicKey, protocolConfig: this.proto.configPda })
+      .signers([authority])
+      .rpc({ commitment: 'confirmed' });
+  }
+
+  async acceptAuthority(newAuthority: Keypair) {
+    return this.program.methods
+      .acceptAuthority()
+      .accounts({ newAuthority: newAuthority.publicKey, protocolConfig: this.proto.configPda })
+      .signers([newAuthority])
+      .rpc({ commitment: 'confirmed' });
+  }
+
   // Takes no treasury account: a resolver timeout pays the treasury nothing.
   async finalizeResolverUnavailable(
     a: Assertion,
@@ -1181,5 +1197,56 @@ describe('opal', () => {
     await expectProgramError(ctx.submitLlmResolution(a, OUTCOME.TRUE, oldResolver), 'Unauthorized');
     await ctx.submitLlmResolution(a, OUTCOME.TRUE);
     expect((await ctx.fetchAssertion(a)).state).toBe(STATE.ASSERTED_LLM);
+  });
+
+  // The authority transfer changes the singleton's authority, so these tests run last.
+  // `proto.authority` always tracks the live authority.
+  it('error: acceptAuthority with nothing pending', async () => {
+    await expectProgramError(ctx.acceptAuthority(Keypair.generate()), 'Unauthorized');
+  });
+
+  it('error: proposeAuthority from a wallet that is not the config authority', async () => {
+    await expectProgramError(
+      ctx.proposeAuthority(Keypair.generate().publicKey, Keypair.generate()),
+      'Unauthorized'
+    );
+  });
+
+  it('error: acceptAuthority from a signer other than the pending authority', async () => {
+    await ctx.proposeAuthority(Keypair.generate().publicKey);
+    await expectProgramError(ctx.acceptAuthority(Keypair.generate()), 'Unauthorized');
+  });
+
+  it('proposing the default key clears a pending proposal', async () => {
+    const proposed = Keypair.generate();
+    await ctx.proposeAuthority(proposed.publicKey);
+    await ctx.proposeAuthority(PublicKey.default);
+
+    await expectProgramError(ctx.acceptAuthority(proposed), 'Unauthorized');
+  });
+
+  it('authority transfer: propose, accept, and only the new authority can act', async () => {
+    const oldAuthority = proto.authority;
+    const newAuthority = Keypair.generate();
+
+    const proposed = await eventsOf(program, await ctx.proposeAuthority(newAuthority.publicKey));
+    expect(proposed.map((e) => e.name)).toEqual(['authorityProposed']);
+    expect(proposed[0].data.authority.toBase58()).toBe(oldAuthority.publicKey.toBase58());
+    expect(proposed[0].data.pendingAuthority.toBase58()).toBe(newAuthority.publicKey.toBase58());
+
+    const transferred = await eventsOf(program, await ctx.acceptAuthority(newAuthority));
+    proto.authority = newAuthority;
+    expect(transferred.map((e) => e.name)).toEqual(['authorityTransferred']);
+    expect(transferred[0].data.oldAuthority.toBase58()).toBe(oldAuthority.publicKey.toBase58());
+    expect(transferred[0].data.newAuthority.toBase58()).toBe(newAuthority.publicKey.toBase58());
+
+    const config = await program.account.protocolConfig.fetch(proto.configPda);
+    expect(config.authority.toBase58()).toBe(newAuthority.publicKey.toBase58());
+    expect(config.pendingAuthority.toBase58()).toBe(PublicKey.default.toBase58());
+
+    const resolver = Keypair.generate();
+    await expectProgramError(ctx.updateResolver(resolver.publicKey, oldAuthority), 'Unauthorized');
+    await ctx.updateResolver(resolver.publicKey);
+    proto.resolver = resolver;
   });
 });

@@ -21,7 +21,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 
 ### Config admin
 
-- Add a two-step authority transfer (propose, then accept), emitting events.
 - Bonds and fees stay fixed per deployment for now. If they ever become changeable, snapshot them onto each assertion, because `settle` reads the live config.
 - Key policy:
   - During development: a single key.

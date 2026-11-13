@@ -58,6 +58,17 @@ pub mod opal {
         instructions::update_resolver::handler(ctx, args)
     }
 
+    pub fn propose_authority(
+        ctx: Context<ProposeAuthority>,
+        args: ProposeAuthorityArgs,
+    ) -> Result<()> {
+        instructions::propose_authority::handler(ctx, args)
+    }
+
+    pub fn accept_authority(ctx: Context<AcceptAuthority>) -> Result<()> {
+        instructions::accept_authority::handler(ctx)
+    }
+
     pub fn challenge_llm_resolution(ctx: Context<ChallengeLlmResolution>) -> Result<()> {
         instructions::challenge_llm_resolution::handler(ctx)
     }

@@ -4,6 +4,8 @@ use anchor_lang::prelude::*;
 #[account(zero_copy(unsafe))]
 pub struct ProtocolConfig {
     pub authority: Pubkey,
+    /// Proposed next authority; the default key means none is pending.
+    pub pending_authority: Pubkey,
     pub usdc_mint: Pubkey,
     pub treasury: Pubkey,
     pub resolver: Pubkey,
