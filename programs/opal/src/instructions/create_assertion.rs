@@ -22,6 +22,8 @@ pub struct CreateAssertionArgs {
 #[instruction(args: CreateAssertionArgs)]
 pub struct CreateAssertion<'info> {
     #[account(mut)]
+    pub payer: Signer<'info>,
+
     pub asserter: Signer<'info>,
 
     #[account(
@@ -34,7 +36,7 @@ pub struct CreateAssertion<'info> {
 
     #[account(
         init,
-        payer = asserter,
+        payer = payer,
         space = 8 + std::mem::size_of::<AssertionAccount>(),
         seeds = [ASSERTION_SEED, asserter.key().as_ref(), &args.nonce.to_le_bytes()],
         bump
@@ -43,7 +45,7 @@ pub struct CreateAssertion<'info> {
 
     #[account(
         init,
-        payer = asserter,
+        payer = payer,
         token::mint = usdc_mint,
         token::authority = assertion,
         seeds = [BOND_VAULT_SEED, assertion.key().as_ref()],

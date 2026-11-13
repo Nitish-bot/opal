@@ -42,7 +42,7 @@ Dispute and round accounts are seeded by the Assertion key, so Anchor's seeds co
 | Instruction                  | Caller            | Requires                                                                 | Effect                                                                         |
 | ---------------------------- | ----------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
 | `initialize_protocol_config` | anyone (see gaps) | sane bps and windows, resolver not default                               | creates the singleton config                                                   |
-| `create_assertion`           | asserter          | statement ≤ 280 bytes, hash ≤ 128 bytes, bond ≥ minimum, configured mint | creates the Assertion and vault, deposits the bond, sets the liveness deadline |
+| `create_assertion`           | asserter + payer  | statement ≤ 280 bytes, hash ≤ 128 bytes, bond ≥ minimum, configured mint | creates the Assertion and vault, deposits the bond, sets the liveness deadline |
 | `dispute_assertion`          | any wallet        | `Asserted`, before the liveness deadline                                 | deposits the ratio bond, creates the dispute and round, `PendingLLM`           |
 | `submit_llm_resolution`      | resolver key      | `PendingLLM`, outcome 0, 1 or 3                                          | records the verdict, sets the challenge deadline, `AssertedLLM`                |
 | `challenge_llm_resolution`   | any wallet        | `AssertedLLM`, before the challenge deadline                             | deposits the ratio bond, creates the vote dispute, `PendingVote`               |

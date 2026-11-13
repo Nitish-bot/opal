@@ -20,7 +20,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 
 - Whoever consumes the result creates the assertion and writes the spec. No asserter reward is needed. Asserting stays open to anyone.
 - Conflict of interest isn't treated as a problem: an operator who lies loses users, disputers can always correct it, and the spec is fixed when the market is created.
-- The asserter will often be a program (a PDA, via CPI). Split `payer` from `asserter` in `create_assertion`; today the asserter pays rent.
 
 ### Resolution Spec URI
 

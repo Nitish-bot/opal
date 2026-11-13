@@ -268,12 +268,9 @@ class TestContext {
     public proto: ProtocolEnv
   ) {}
 
-  newAssertion(): Assertion {
+  newAssertion(asserter = this.token.asserter.publicKey): Assertion {
     const nonce = new BN(crypto.getRandomValues(new Uint8Array(8)));
-    return new Assertion(
-      nonce,
-      derivePDAs(this.token.asserter.publicKey, nonce, this.program.programId)
-    );
+    return new Assertion(nonce, derivePDAs(asserter, nonce, this.program.programId));
   }
 
   async balances(a: Assertion): Promise<Balances> {
@@ -294,6 +291,7 @@ class TestContext {
         assertionBondAmountUsdc: new BN(bond),
       })
       .accounts({
+        payer: this.token.asserter.publicKey,
         asserter: this.token.asserter.publicKey,
         protocolConfig: this.proto.configPda,
         usdcMint: this.token.mint,
@@ -617,6 +615,64 @@ describe('opal', () => {
 
     // assertion bond 500 + llm dispute 50% (250) + vote dispute 30% (150)
     expect(await balanceOf(connection, a.pdas.bondVault)).toBe(500 + 250 + 150);
+  });
+
+  it('creates an assertion for an asserter with no SOL, rent paid by another wallet', async () => {
+    const asserter = Keypair.generate();
+    const payer = Keypair.generate();
+    await fund(connection, payer.publicKey, 10_000_000_000);
+    const asserterUsdc = (
+      await getOrCreateAssociatedTokenAccount(
+        connection,
+        token.mintAuthority,
+        token.mint,
+        asserter.publicKey
+      )
+    ).address;
+    await mintTo(
+      connection,
+      token.mintAuthority,
+      token.mint,
+      asserterUsdc,
+      token.mintAuthority,
+      200
+    );
+
+    const a = ctx.newAssertion(asserter.publicKey);
+    const payerBefore = await connection.getBalance(payer.publicKey, 'confirmed');
+
+    await program.methods
+      .createAssertion({
+        nonce: a.nonce,
+        statement: 'Asserted by a wallet with no SOL',
+        auxiliaryHash: 'hash',
+        assertionBondAmountUsdc: new BN(200),
+      })
+      .accounts({
+        payer: payer.publicKey,
+        asserter: asserter.publicKey,
+        protocolConfig: proto.configPda,
+        usdcMint: token.mint,
+        assertion: a.pdas.assertion,
+        bondVault: a.pdas.bondVault,
+        asserterUsdc,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([payer, asserter])
+      .rpc({ commitment: 'confirmed' });
+
+    const acc = await ctx.fetchAssertion(a);
+    expect(acc.asserter.toBase58()).toBe(asserter.publicKey.toBase58());
+    expect(await balanceOf(connection, a.pdas.bondVault)).toBe(200);
+    expect(await connection.getBalance(asserter.publicKey, 'confirmed')).toBe(0);
+
+    // The provider wallet pays the transaction fee, so the payer's loss is exactly the rent.
+    const rent = await Promise.all(
+      [a.pdas.assertion, a.pdas.bondVault].map((pk) => connection.getBalance(pk, 'confirmed'))
+    );
+    const payerAfter = await connection.getBalance(payer.publicKey, 'confirmed');
+    expect(payerBefore - payerAfter).toBe(rent[0] + rent[1]);
   });
 
   it('error: premature finalizeUndisputed', async () => {
