@@ -18,6 +18,8 @@ pub enum Settlement {
     Undisputed,
     /// The LLM verdict stood after its challenge window.
     LlmVerdict { outcome: u8 },
+    /// The resolver posted no verdict before its deadline: every bond refunds in full.
+    ResolverUnavailable,
 }
 
 /// The bonds posted for the assertion, and who posted them.
@@ -42,11 +44,13 @@ pub struct PayoutAccounts<'a, 'info> {
     pub assertion: &'a AccountInfo<'info>,
     pub asserter_usdc: &'a Account<'info, TokenAccount>,
     pub llm_disputer_usdc: Option<&'a Account<'info, TokenAccount>>,
-    pub treasury_usdc: &'a Account<'info, TokenAccount>,
+    /// `None` only where the settlement cannot pay the treasury.
+    pub treasury_usdc: Option<&'a Account<'info, TokenAccount>>,
 }
 
 /// Validates recipient owners (`InvalidAsserterTokenAccount` / `InvalidDisputerTokenAccount`)
-/// and the treasury key (`InvalidTreasuryAccount`), plans the payouts, checks the vault covers
+/// and the treasury key if one is passed (`InvalidTreasuryAccount`, also raised when the
+/// treasury is owed a payout but no account is passed), plans the payouts, checks the vault covers
 /// the bonds (`InsufficientVaultBalance`), then transfers every non-zero leg signed by the
 /// assertion PDA. Nothing moves if any check fails.
 pub fn settle(
@@ -76,13 +80,19 @@ pub fn settle(
             OpalError::InvalidDisputerTokenAccount
         );
     }
-    require!(
-        accounts.treasury_usdc.key() == treasury,
-        OpalError::InvalidTreasuryAccount
-    );
+    if let Some(treasury_usdc) = accounts.treasury_usdc {
+        require!(
+            treasury_usdc.key() == treasury,
+            OpalError::InvalidTreasuryAccount
+        );
+    }
 
     let llm_disputer_bond = positions.llm_disputer.map_or(0, |(_, bond)| bond);
     let payouts = plan(s, positions.asserter_bond, llm_disputer_bond, treasury_bps)?;
+    require!(
+        accounts.treasury_usdc.is_some() || payouts.treasury == 0,
+        OpalError::InvalidTreasuryAccount
+    );
 
     let bonds = positions
         .asserter_bond
@@ -107,12 +117,9 @@ pub fn settle(
             signer_seeds,
         )?;
     }
-    pay(
-        &accounts,
-        accounts.treasury_usdc,
-        payouts.treasury,
-        signer_seeds,
-    )?;
+    if let Some(treasury_usdc) = accounts.treasury_usdc {
+        pay(&accounts, treasury_usdc, payouts.treasury, signer_seeds)?;
+    }
 
     Ok(payouts)
 }
@@ -163,6 +170,12 @@ fn plan(
             }
             _ => err!(OpalError::InvalidOutcomeCode),
         },
+        // Opal failed to deliver a verdict, so nobody is at fault and nothing is kept.
+        Settlement::ResolverUnavailable => Ok(Payouts {
+            asserter: asserter_bond,
+            llm_disputer: llm_disputer_bond,
+            treasury: 0,
+        }),
     }
 }
 
@@ -229,6 +242,20 @@ mod tests {
             (llm(OUTCOME_TRUE), 500, 500, 0, payouts(1000, 0, 0)),
             // The treasury share rounds down: 20% of 499 is 99.8.
             (llm(OUTCOME_FALSE), 499, 499, 2000, payouts(0, 899, 99)),
+            (
+                Settlement::ResolverUnavailable,
+                500,
+                500,
+                2000,
+                payouts(500, 500, 0),
+            ),
+            (
+                Settlement::ResolverUnavailable,
+                500,
+                500,
+                10_000,
+                payouts(500, 500, 0),
+            ),
         ];
 
         for (settlement, asserter_bond, llm_disputer_bond, treasury_bps, expected) in cases {
@@ -252,6 +279,13 @@ mod tests {
                 assert_conserved(undisputed, asserter_bond, 0);
 
                 for llm_disputer_bond in bonds {
+                    let unavailable = plan(
+                        Settlement::ResolverUnavailable,
+                        asserter_bond,
+                        llm_disputer_bond,
+                        treasury_bps,
+                    );
+                    assert_conserved(unavailable, asserter_bond, llm_disputer_bond);
                     for outcome in [OUTCOME_TRUE, OUTCOME_FALSE, OUTCOME_UNRESOLVABLE] {
                         let result =
                             plan(llm(outcome), asserter_bond, llm_disputer_bond, treasury_bps);

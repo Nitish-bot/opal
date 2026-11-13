@@ -7,6 +7,7 @@ pub struct LlmResolutionRound {
     pub dispute: Pubkey,
     pub outcome: u8,
     pub requested_at: i64,
+    pub resolver_deadline: i64,
     pub resolved_at: i64,
     pub challenge_deadline: i64,
     pub bump: u8,

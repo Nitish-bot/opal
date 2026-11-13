@@ -45,6 +45,7 @@ const STATE = {
   ASSERTED_LLM: code('ASSERTION_STATE_ASSERTED_LLM'),
   PENDING_VOTE: code('ASSERTION_STATE_PENDING_VOTE'),
   RESOLVED: code('ASSERTION_STATE_RESOLVED'),
+  RESOLVER_UNAVAILABLE: code('ASSERTION_STATE_RESOLVER_UNAVAILABLE'),
 };
 
 const OUTCOME = {
@@ -58,6 +59,7 @@ const OUTCOME = {
 // Windows are long on purpose: tests cross them with `advanceSeconds`, never by waiting.
 const LIVENESS_SECONDS = 3600;
 const CHALLENGE_SECONDS = 1800;
+const RESOLVER_DEADLINE_SECONDS = 900;
 const PARTICIPANT_BOND = 500;
 
 type ConfigArgs = IdlTypes<Opal>['initializeProtocolConfigArgs'];
@@ -67,6 +69,7 @@ const CONFIG_DEFAULTS: Omit<ConfigArgs, 'resolver'> = {
   losingBondTreasuryBps: 2000,
   livenessWindowSeconds: new BN(LIVENESS_SECONDS),
   llmChallengeWindowSeconds: new BN(CHALLENGE_SECONDS),
+  resolverDeadlineSeconds: new BN(RESOLVER_DEADLINE_SECONDS),
 };
 
 async function fund(connection: Connection, pk: PublicKey, lamports: number) {
@@ -391,6 +394,29 @@ class TestContext {
       .rpc({ commitment: 'confirmed' });
   }
 
+  // Takes no treasury account: a resolver timeout pays the treasury nothing.
+  async finalizeResolverUnavailable(
+    a: Assertion,
+    overrides: Partial<Pick<FinalizeAccounts, 'asserterUsdc' | 'llmDisputerUsdc'>> = {}
+  ) {
+    return this.program.methods
+      .finalizeResolverUnavailable()
+      .accounts({
+        finalizer: this.provider.wallet.publicKey,
+        protocolConfig: this.proto.configPda,
+        usdcMint: this.token.mint,
+        assertion: a.pdas.assertion,
+        llmDispute: a.pdas.llmDispute,
+        llmResolutionRound: a.pdas.llmRound,
+        bondVault: a.pdas.bondVault,
+        asserterUsdc: this.token.asserterAta,
+        llmDisputerUsdc: this.token.llmDisputerAta,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        ...overrides,
+      })
+      .rpc({ commitment: 'confirmed' });
+  }
+
   async finalizeUndisputed(a: Assertion, overrides: Partial<FinalizeAccounts> = {}) {
     return this.program.methods
       .finalizeUndisputed()
@@ -511,6 +537,19 @@ describe('opal', () => {
       initializeConfig(program, token, authority, {
         resolver: authority.publicKey,
         llmChallengeWindowSeconds: new BN(0),
+      }),
+      'InvalidWindowConfiguration'
+    );
+  });
+
+  it('rejects protocol config with a non-positive resolver deadline', async () => {
+    const authority = Keypair.generate();
+    await fund(connection, authority.publicKey, 10_000_000_000);
+
+    await expectProgramError(
+      initializeConfig(program, token, authority, {
+        resolver: authority.publicKey,
+        resolverDeadlineSeconds: new BN(0),
       }),
       'InvalidWindowConfiguration'
     );
@@ -964,6 +1003,105 @@ describe('opal', () => {
     await ctx.finalizeUndisputed(a, { asserterUsdc: proto.treasuryAta });
 
     expect(await balanceOf(connection, proto.treasuryAta)).toBe(treasuryBefore);
+    expect(await balanceOf(connection, a.pdas.bondVault)).toBe(0);
+  });
+
+  it('resolver timeout: refunds both bonds in full after the resolver deadline', async () => {
+    const a = ctx.newAssertion();
+    const asserterBefore = await balanceOf(connection, token.asserterAta);
+    const disputerBefore = await balanceOf(connection, token.llmDisputerAta);
+    const treasuryBefore = await balanceOf(connection, proto.treasuryAta);
+
+    await ctx.createAssertion(a, 'The resolver never answers');
+    await ctx.disputeAssertion(a);
+    await advanceSeconds(connection, RESOLVER_DEADLINE_SECONDS + 1);
+    await ctx.finalizeResolverUnavailable(a);
+
+    expect(await balanceOf(connection, token.asserterAta)).toBe(asserterBefore);
+    expect(await balanceOf(connection, token.llmDisputerAta)).toBe(disputerBefore);
+    expect(await balanceOf(connection, proto.treasuryAta)).toBe(treasuryBefore);
+    expect(await balanceOf(connection, a.pdas.bondVault)).toBe(0);
+
+    const acc = await ctx.fetchAssertion(a);
+    expect(acc.state).toBe(STATE.RESOLVER_UNAVAILABLE);
+    expect(acc.outcome).toBe(OUTCOME.NONE);
+    expect(acc.finalizedAt.toNumber()).toBeGreaterThan(0);
+  });
+
+  it('error: finalizeResolverUnavailable before the resolver deadline', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Resolver still has time');
+    await ctx.disputeAssertion(a);
+
+    await expectProgramError(ctx.finalizeResolverUnavailable(a), 'DeadlineNotReached');
+  });
+
+  it('error: submitLlmResolution after the resolver deadline', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Resolver answers late');
+    await ctx.disputeAssertion(a);
+    await advanceSeconds(connection, RESOLVER_DEADLINE_SECONDS + 1);
+
+    await expectProgramError(ctx.submitLlmResolution(a, OUTCOME.TRUE), 'DeadlinePassed');
+  });
+
+  it('error: finalizeResolverUnavailable once the resolver has posted a verdict', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Resolver answered in time');
+    await ctx.disputeAssertion(a);
+    await ctx.submitLlmResolution(a, OUTCOME.TRUE);
+    await advanceSeconds(connection, RESOLVER_DEADLINE_SECONDS + 1);
+
+    await expectProgramError(ctx.finalizeResolverUnavailable(a), 'InvalidState');
+  });
+
+  it('error: finalizeResolverUnavailable twice', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Timed out twice');
+    await ctx.disputeAssertion(a);
+    await advanceSeconds(connection, RESOLVER_DEADLINE_SECONDS + 1);
+    await ctx.finalizeResolverUnavailable(a);
+
+    await expectProgramError(ctx.finalizeResolverUnavailable(a), 'InvalidState');
+  });
+
+  it('error: finalizeResolverUnavailable with a wrong asserter token account', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Timeout, wrong asserter recipient');
+    await ctx.disputeAssertion(a);
+    await advanceSeconds(connection, RESOLVER_DEADLINE_SECONDS + 1);
+
+    await ctx.expectRejectedWithoutTransfers(
+      a,
+      () => ctx.finalizeResolverUnavailable(a, { asserterUsdc: token.voteDisputerAta }),
+      'InvalidAsserterTokenAccount'
+    );
+  });
+
+  it('error: finalizeResolverUnavailable with a wrong disputer token account', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Timeout, wrong disputer recipient');
+    await ctx.disputeAssertion(a);
+    await advanceSeconds(connection, RESOLVER_DEADLINE_SECONDS + 1);
+
+    await ctx.expectRejectedWithoutTransfers(
+      a,
+      () => ctx.finalizeResolverUnavailable(a, { llmDisputerUsdc: token.voteDisputerAta }),
+      'InvalidDisputerTokenAccount'
+    );
+  });
+
+  it('one wallet asserts and disputes, then gets both bonds back on a resolver timeout', async () => {
+    const a = ctx.newAssertion();
+    const wallet = token.asserterAta;
+    const walletBefore = await balanceOf(connection, wallet);
+
+    await ctx.createAssertion(a, 'Self-disputed, resolver silent');
+    await ctx.disputeAssertion(a, token.asserter, wallet);
+    await advanceSeconds(connection, RESOLVER_DEADLINE_SECONDS + 1);
+    await ctx.finalizeResolverUnavailable(a, { llmDisputerUsdc: wallet });
+
+    expect(await balanceOf(connection, wallet)).toBe(walletBefore);
     expect(await balanceOf(connection, a.pdas.bondVault)).toBe(0);
   });
 });

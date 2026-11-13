@@ -64,6 +64,8 @@ pub fn handler(ctx: Context<SubmitLlmResolution>, args: SubmitLlmResolutionArgs)
     drop(protocol_config);
 
     let llm_round = &mut ctx.accounts.llm_resolution_round.load_mut()?;
+    // At the deadline instant the round belongs to `finalize_resolver_unavailable`.
+    require!(now < llm_round.resolver_deadline, OpalError::DeadlinePassed);
     llm_round.outcome = outcome;
     llm_round.resolved_at = now;
     llm_round.challenge_deadline = challenge_deadline;

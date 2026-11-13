@@ -16,9 +16,8 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 
 ### Fees
 
-- `ResolverUnavailable` stays fee-free, since Opal failed to deliver.
 - No vote-stage fees at launch: no Voting Fee, and `NoConsensus` charges nothing. Voters are the scarcest resource, and it removes the rounding accounting.
-- Replaces the docs' 1% Bond Fee on every bond and the 0.1% Voting Fee.
+- Replaces the docs' 0.1% Voting Fee.
 
 ### Config admin
 
@@ -40,7 +39,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 
 ## Still to build (from the status table, not re-discussed)
 
-- Resolver Deadline and `ResolverUnavailable`. Today a silent resolver locks both bonds forever.
 - Known gaps: a second `dispute_assertion` fails in Anchor's `init` before the `AssertionAlreadyDisputed` guard runs; `anchor build` warns about a program-ID mismatch.
 
 ## Resolver trust minimisation: post-MVP

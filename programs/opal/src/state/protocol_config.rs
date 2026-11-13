@@ -11,5 +11,6 @@ pub struct ProtocolConfig {
     pub losing_bond_treasury_bps: u16,
     pub liveness_window_seconds: i64,
     pub llm_challenge_window_seconds: i64,
+    pub resolver_deadline_seconds: i64,
     pub bump: u8,
 }

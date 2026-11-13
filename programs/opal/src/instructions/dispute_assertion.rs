@@ -5,7 +5,7 @@ use crate::{
     },
     errors::OpalError,
     state::{AssertionAccount, LlmDisputeAccount, LlmResolutionRound, ProtocolConfig},
-    utils::is_pubkey_default,
+    utils::{checked_add_i64, is_pubkey_default},
 };
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
@@ -81,6 +81,7 @@ pub fn handler(ctx: Context<DisputeAssertion>) -> Result<()> {
     );
 
     let bond_amount = protocol_config.participant_bond_usdc;
+    let resolver_deadline = checked_add_i64(now, protocol_config.resolver_deadline_seconds)?;
     drop(assertion);
     drop(protocol_config);
 
@@ -112,6 +113,7 @@ pub fn handler(ctx: Context<DisputeAssertion>) -> Result<()> {
     llm_round.dispute = ctx.accounts.llm_dispute.key();
     llm_round.outcome = OUTCOME_NONE;
     llm_round.requested_at = now;
+    llm_round.resolver_deadline = resolver_deadline;
     llm_round.resolved_at = TIMESTAMP_NONE;
     llm_round.challenge_deadline = TIMESTAMP_NONE;
     llm_round.bump = ctx.bumps.llm_resolution_round;

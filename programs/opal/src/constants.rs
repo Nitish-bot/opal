@@ -32,6 +32,8 @@ pub const ASSERTION_STATE_ASSERTED_LLM: u8 = 2;
 pub const ASSERTION_STATE_PENDING_VOTE: u8 = 3;
 #[constant]
 pub const ASSERTION_STATE_RESOLVED: u8 = 5;
+#[constant]
+pub const ASSERTION_STATE_RESOLVER_UNAVAILABLE: u8 = 6;
 
 #[constant]
 pub const OUTCOME_TRUE: u8 = 0;

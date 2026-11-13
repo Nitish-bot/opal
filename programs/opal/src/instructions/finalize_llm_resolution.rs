@@ -139,7 +139,7 @@ pub fn handler(ctx: Context<FinalizeLlmResolution>) -> Result<()> {
             assertion: ctx.accounts.assertion.as_ref(),
             asserter_usdc: &ctx.accounts.asserter_usdc,
             llm_disputer_usdc: Some(&ctx.accounts.llm_disputer_usdc),
-            treasury_usdc: &ctx.accounts.treasury_usdc,
+            treasury_usdc: Some(&ctx.accounts.treasury_usdc),
         },
         signer_seeds,
     )?;

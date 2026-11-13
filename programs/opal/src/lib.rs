@@ -49,6 +49,10 @@ pub mod opal {
         instructions::finalize_llm_resolution::handler(ctx)
     }
 
+    pub fn finalize_resolver_unavailable(ctx: Context<FinalizeResolverUnavailable>) -> Result<()> {
+        instructions::finalize_resolver_unavailable::handler(ctx)
+    }
+
     pub fn challenge_llm_resolution(ctx: Context<ChallengeLlmResolution>) -> Result<()> {
         instructions::challenge_llm_resolution::handler(ctx)
     }

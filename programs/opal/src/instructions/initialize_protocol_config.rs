@@ -14,6 +14,7 @@ pub struct InitializeProtocolConfigArgs {
     pub losing_bond_treasury_bps: u16,
     pub liveness_window_seconds: i64,
     pub llm_challenge_window_seconds: i64,
+    pub resolver_deadline_seconds: i64,
 }
 
 #[derive(Accounts)]
@@ -62,7 +63,9 @@ pub fn handler(
         OpalError::ConfigInvariantViolation
     );
     require!(
-        args.liveness_window_seconds > 0 && args.llm_challenge_window_seconds > 0,
+        args.liveness_window_seconds > 0
+            && args.llm_challenge_window_seconds > 0
+            && args.resolver_deadline_seconds > 0,
         OpalError::InvalidWindowConfiguration
     );
 
@@ -75,6 +78,7 @@ pub fn handler(
     config.losing_bond_treasury_bps = args.losing_bond_treasury_bps;
     config.liveness_window_seconds = args.liveness_window_seconds;
     config.llm_challenge_window_seconds = args.llm_challenge_window_seconds;
+    config.resolver_deadline_seconds = args.resolver_deadline_seconds;
     config.bump = ctx.bumps.protocol_config;
 
     Ok(())
