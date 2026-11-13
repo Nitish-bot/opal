@@ -36,7 +36,7 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 
 ## Still to build (from the status table, not re-discussed)
 
-- Known gaps: a second `dispute_assertion` fails in Anchor's `init` before the `AssertionAlreadyDisputed` guard runs; `anchor build` warns about a program-ID mismatch.
+- Known gaps: `anchor build` warns about a program-ID mismatch.
 
 ## Resolver trust minimisation: post-MVP
 

@@ -5,7 +5,7 @@ use crate::{
     },
     errors::OpalError,
     state::{AssertionAccount, LlmDisputeAccount, LlmResolutionRound, ProtocolConfig},
-    utils::{checked_add_i64, is_pubkey_default},
+    utils::checked_add_i64,
 };
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
@@ -75,10 +75,6 @@ pub fn handler(ctx: Context<DisputeAssertion>) -> Result<()> {
         OpalError::InvalidState
     );
     require!(now < assertion.liveness_deadline, OpalError::DeadlinePassed);
-    require!(
-        assertion.dispute_count == 0 && is_pubkey_default(&assertion.llm_dispute),
-        OpalError::AssertionAlreadyDisputed
-    );
 
     let bond_amount = protocol_config.participant_bond_usdc;
     let resolver_deadline = checked_add_i64(now, protocol_config.resolver_deadline_seconds)?;
