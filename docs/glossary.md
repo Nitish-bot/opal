@@ -120,14 +120,15 @@ _Avoid_: pusd, any stablecoin, OPAL
 **Participant Bond** — `bond_amount_usdc`
 The equal USDC collateral each Bonded Participant posts. Amount: [protocol.md](protocol.md#parameters).
 
-**Bond Fee**
-The non-refundable fee withheld from each Participant Bond at normal settlement.
+**Treasury Share** — `losing_bond_treasury_bps`
+The share of the losing Participant Bond the treasury keeps when a dispute settles. An undisputed bond refunds in full.
+_Avoid_: Bond Fee
 
 **Voting Fee**
 The non-refundable fee withheld from Vote stake at settlement, after tallying.
 
 **Treasury** — `ProtocolConfig.treasury`
-The public USDC token account that receives Bond Fees, Voting Fees, and indivisible rounding dust.
+The public USDC token account that receives Treasury Shares, Voting Fees, and indivisible rounding dust.
 
 **Slashing**
 Loss of bond or stake for being on the wrong side of a finalized dispute or vote. Slashed value funds the winners.

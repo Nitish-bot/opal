@@ -11,7 +11,7 @@ use anchor_spl::token::{Mint, TokenAccount};
 pub struct InitializeProtocolConfigArgs {
     pub resolver: Pubkey,
     pub participant_bond_usdc: u64,
-    pub protocol_fee_bps: u16,
+    pub losing_bond_treasury_bps: u16,
     pub liveness_window_seconds: i64,
     pub llm_challenge_window_seconds: i64,
 }
@@ -58,7 +58,7 @@ pub fn handler(
         OpalError::InvalidParticipantBond
     );
     require!(
-        u64::from(args.protocol_fee_bps) <= BPS_DENOMINATOR,
+        u64::from(args.losing_bond_treasury_bps) <= BPS_DENOMINATOR,
         OpalError::ConfigInvariantViolation
     );
     require!(
@@ -72,7 +72,7 @@ pub fn handler(
     config.treasury = ctx.accounts.treasury_usdc.key();
     config.resolver = args.resolver;
     config.participant_bond_usdc = args.participant_bond_usdc;
-    config.protocol_fee_bps = args.protocol_fee_bps;
+    config.losing_bond_treasury_bps = args.losing_bond_treasury_bps;
     config.liveness_window_seconds = args.liveness_window_seconds;
     config.llm_challenge_window_seconds = args.llm_challenge_window_seconds;
     config.bump = ctx.bumps.protocol_config;

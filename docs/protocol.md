@@ -12,7 +12,7 @@ Every number lives here. Values are fixed per deployment at initialization, and 
 | ------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | Asset                    | USDC, 6 decimals                                                         | The only asset. The mint is a `ProtocolConfig` field so localnet can use a test mint.                              |
 | Participant Bond         | 500 USDC (`500_000_000` atomic)                                          | Posted by the Asserter, LLM Disputer and Vote Disputer alike.                                                      |
-| Bond Fee                 | 1% of each bond (5 USDC)                                                 | Withheld at settlement on every outcome, `NoConsensus` included. An unslashed bond refunds 495 USDC.               |
+| Treasury Share           | 20% of the losing bond (100 USDC)                                        | Kept by the treasury when a dispute settles; the winner gets the rest. An undisputed bond refunds in full.         |
 | Voting Fee               | 0.1% of Gross Voting Stake: `floor(stake_atomic × 10 ÷ 10,000)`          | Rounds down; the voter keeps the remainder. Taken after tallying, so it never changes quorum, weight or outcome.   |
 | Assertion Dispute Window | 7 days                                                                   | From creation.                                                                                                     |
 | LLM Dispute Window       | 7 days                                                                   | From the moment the LLM verdict is posted.                                                                         |
@@ -29,7 +29,7 @@ Every number lives here. Values are fixed per deployment at initialization, and 
 | Resolver retries         | ≤ 2 per source request                                                   | Transient failures only. At most 1 model inference per job.                                                        |
 | Resolver report          | Kept ≥ 90 days                                                           | Off-chain.                                                                                                         |
 
-Opal charges only the Bond Fee and Voting Fee: nothing for creation, spec storage, deposits, claims, withdrawals or position publication. Solana, Arweave and provider costs fall on whoever submits. Opal sponsors none; an integrator may.
+Opal charges only the Treasury Share and Voting Fee: nothing for creation, spec storage, deposits, claims, withdrawals or position publication. Solana, Arweave and provider costs fall on whoever submits. Opal sponsors none; an integrator may.
 
 ## Assertions
 
@@ -89,10 +89,10 @@ The spec is immutable and time-independent. It names the authoritative sources a
 
 | Outcome                        | Code | Produced by                | Meaning                                                                                                      | Who is wrong                    | Fees                       |
 | ------------------------------ | ---- | -------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------- | -------------------------- |
-| `True`                         | 0    | undisputed, resolver, vote | The spec, applied, verifies the statement                                                                    | LLM Disputer                    | ordinary                   |
-| `False`                        | 1    | resolver, vote             | The spec, applied, contradicts the statement                                                                 | Asserter                        | ordinary                   |
-| `NoConsensus`                  | 2    | vote only                  | The vote found no winner: quorum failed (including no Votes) or no option reached the Supermajority          | nobody: no slashing, no rewards | ordinary                   |
-| `Unresolvable`                 | 3    | resolver, vote             | The statement cannot be decided under the spec: unclear priority, conflicting or missing evidence, ambiguity | Asserter                        | ordinary                   |
+| `True`                         | 0    | undisputed, resolver, vote | The spec, applied, verifies the statement                                                                    | LLM Disputer                    | Treasury Share if disputed |
+| `False`                        | 1    | resolver, vote             | The spec, applied, contradicts the statement                                                                 | Asserter                        | Treasury Share             |
+| `NoConsensus`                  | 2    | vote only                  | The vote found no winner: quorum failed (including no Votes) or no option reached the Supermajority          | nobody: no slashing, no rewards | no Treasury Share          |
+| `Unresolvable`                 | 3    | resolver, vote             | The statement cannot be decided under the spec: unclear priority, conflicting or missing evidence, ambiguity | Asserter                        | Treasury Share             |
 | `ResolverUnavailable` (status) | none | timeout finalizer          | The resolver posted no verdict in time; no truth judgment, so `outcome` stays `None` (255)                   | nobody                          | none; bonds refund in full |
 
 - **Correctness.** The Asserter is correct only on `True`. The LLM Disputer is correct on `False` or `Unresolvable`. The Vote Disputer is correct when the final outcome differs from the LLM verdict it challenged. `NoConsensus` assigns correctness to nobody.
@@ -101,11 +101,11 @@ The spec is immutable and time-independent. It names the authoritative sources a
 
 ## Settlement before voting
 
-The recipient set is fixed and small, so payouts are pushed automatically to the owners' public token accounts. The program derives every recipient; the caller cannot redirect anything. Fees go to `ProtocolConfig.treasury`.
+The recipient set is fixed and small, so payouts are pushed automatically to the owners' public token accounts. The program derives every recipient; the caller cannot redirect anything. The Treasury Share goes to `ProtocolConfig.treasury`.
 
-- **Undisputed.** The asserter receives 495 USDC and the treasury 5.
-- **LLM verdict not challenged.** Winner Takes Remaining Bond: the correct side receives its own bond minus the Bond Fee plus the loser's bond minus the Bond Fee, 990 USDC, and the treasury keeps 10. `True` favors the Asserter; `False` and `Unresolvable` favor the LLM Disputer.
-- **`ResolverUnavailable`.** The asserter and LLM Disputer each get the full 500 USDC back in one atomic transaction, with no Bond Fee, slashing or reward. It is the only case where a bond pays no fee. Why: Opal failed to deliver the service. Reusing `Unresolvable` would blame the asserter, and reusing `NoConsensus` would imply a vote.
+- **Undisputed.** The asserter receives the full 500 USDC back; the treasury takes nothing.
+- **LLM verdict not challenged.** Winner Takes Remaining Bond: the correct side receives its own bond plus the loser's bond minus the Treasury Share, 900 USDC, and the treasury keeps 100. `True` favors the Asserter; `False` and `Unresolvable` favor the LLM Disputer. Why a share: only one first dispute can exist, so a false asserter could dispute themselves from a second wallet to lock out an honest disputer; the Treasury Share makes that cost 100 USDC.
+- **`ResolverUnavailable`.** The asserter and LLM Disputer each get the full 500 USDC back in one atomic transaction, with no Treasury Share, slashing or reward. Why: Opal failed to deliver the service. Reusing `Unresolvable` would blame the asserter, and reusing `NoConsensus` would imply a vote.
 - **Voted Assertions.** Settlement and payout delivery are in [vote-stage.md](vote-stage.md).
 
 ## Trusted LLM resolver

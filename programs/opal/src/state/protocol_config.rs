@@ -8,7 +8,7 @@ pub struct ProtocolConfig {
     pub treasury: Pubkey,
     pub resolver: Pubkey,
     pub participant_bond_usdc: u64,
-    pub protocol_fee_bps: u16,
+    pub losing_bond_treasury_bps: u16,
     pub liveness_window_seconds: i64,
     pub llm_challenge_window_seconds: i64,
     pub bump: u8,

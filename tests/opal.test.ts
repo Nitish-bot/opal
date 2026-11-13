@@ -64,7 +64,7 @@ type ConfigArgs = IdlTypes<Opal>['initializeProtocolConfigArgs'];
 
 const CONFIG_DEFAULTS: Omit<ConfigArgs, 'resolver'> = {
   participantBondUsdc: new BN(PARTICIPANT_BOND),
-  protocolFeeBps: 250,
+  losingBondTreasuryBps: 2000,
   livenessWindowSeconds: new BN(LIVENESS_SECONDS),
   llmChallengeWindowSeconds: new BN(CHALLENGE_SECONDS),
 };
@@ -496,7 +496,7 @@ describe('opal', () => {
 
     const config = await program.account.protocolConfig.fetch(configPda);
     expect(config.resolver.toBase58()).toBe(resolver.publicKey.toBase58());
-    expect(config.protocolFeeBps).toBe(250);
+    expect(config.losingBondTreasuryBps).toBe(2000);
     expect(config.livenessWindowSeconds.toNumber()).toBe(LIVENESS_SECONDS);
     expect(config.llmChallengeWindowSeconds.toNumber()).toBe(CHALLENGE_SECONDS);
   });
@@ -522,9 +522,9 @@ describe('opal', () => {
     expect(resolved.outcome).toBe(OUTCOME.TRUE);
     expect(resolved.finalizedAt.toNumber()).toBeGreaterThan(0);
 
-    // fee = 500 * 250 / 10000 = 12 (floored)
-    expect(after.asserter - before.asserter).toBe(500 - 12);
-    expect(after.treasury - before.treasury).toBe(12);
+    // Undisputed: the whole bond comes back and the treasury takes nothing.
+    expect(after.asserter - before.asserter).toBe(500);
+    expect(after.treasury - before.treasury).toBe(0);
     expectConserved(before, after, PARTICIPANT_BOND);
   });
 
@@ -560,11 +560,11 @@ describe('opal', () => {
     const dispute = await ctx.fetchLlmDispute(a);
     expect(dispute.settlementResolution).toBe(OUTCOME.FALSE);
 
-    // Both bonds are 500; fee = 500 * 250 / 10000 = 12 (floored).
-    // The disputer was right: they get their 500 back plus the asserter's 500 minus the fee.
-    expect(after.llmDisputer - before.llmDisputer).toBe(500 + 488);
+    // Both bonds are 500; the treasury keeps 20% of the losing bond, 100.
+    // The disputer was right: they get their 500 back plus the asserter's 500 minus 100.
+    expect(after.llmDisputer - before.llmDisputer).toBe(500 + 400);
     expect(after.asserter - before.asserter).toBe(0);
-    expect(after.treasury - before.treasury).toBe(12);
+    expect(after.treasury - before.treasury).toBe(100);
     expectConserved(before, after, 2 * PARTICIPANT_BOND);
   });
 
@@ -576,10 +576,10 @@ describe('opal', () => {
     expect(resolved.state).toBe(STATE.RESOLVED);
     expect(resolved.outcome).toBe(OUTCOME.TRUE);
 
-    // fee = 500 * 250 / 10000 = 12 (floored); the asserter keeps 500 and wins 500 - 12.
-    expect(after.asserter - before.asserter).toBe(500 + 488);
+    // The asserter keeps 500 and wins the disputer's 500 minus the treasury's 100.
+    expect(after.asserter - before.asserter).toBe(500 + 400);
     expect(after.llmDisputer - before.llmDisputer).toBe(0);
-    expect(after.treasury - before.treasury).toBe(12);
+    expect(after.treasury - before.treasury).toBe(100);
     expectConserved(before, after, 2 * PARTICIPANT_BOND);
   });
 
@@ -594,10 +594,10 @@ describe('opal', () => {
     const dispute = await ctx.fetchLlmDispute(a);
     expect(dispute.settlementResolution).toBe(OUTCOME.UNRESOLVABLE);
 
-    // Same payout as False: the disputer gets 500 + (500 - 12), the treasury 12.
-    expect(after.llmDisputer - before.llmDisputer).toBe(988);
+    // Same payout as False: the disputer gets 500 + (500 - 100), the treasury 100.
+    expect(after.llmDisputer - before.llmDisputer).toBe(900);
     expect(after.asserter - before.asserter).toBe(0);
-    expect(after.treasury - before.treasury).toBe(12);
+    expect(after.treasury - before.treasury).toBe(100);
     expectConserved(before, after, 2 * PARTICIPANT_BOND);
   });
 

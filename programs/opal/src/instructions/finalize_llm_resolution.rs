@@ -111,7 +111,7 @@ pub fn handler(ctx: Context<FinalizeLlmResolution>) -> Result<()> {
         asserter_bond: assertion.assertion_bond_amount_usdc,
         llm_disputer: Some((llm_dispute.disputer, llm_dispute.bond_amount_usdc)),
     };
-    let fee_bps = protocol_config.protocol_fee_bps;
+    let treasury_bps = protocol_config.losing_bond_treasury_bps;
     let treasury = protocol_config.treasury;
     let asserter = assertion.asserter;
     let nonce = assertion.nonce.to_le_bytes();
@@ -127,7 +127,7 @@ pub fn handler(ctx: Context<FinalizeLlmResolution>) -> Result<()> {
             outcome: final_outcome,
         },
         &positions,
-        fee_bps,
+        treasury_bps,
         treasury,
         PayoutAccounts {
             bond_vault: &ctx.accounts.bond_vault,

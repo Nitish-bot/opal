@@ -7,13 +7,12 @@ What the program does today, and what is left to build. The target rules are in 
 | Capability                                                 | Status   | Notes                                                                                     |
 | ---------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------- |
 | Create assertion, bond vault, undisputed finalization      | Built    | The bond is the fixed Participant Bond, `participant_bond_usdc`.                          |
-| First dispute, resolver verdict, LLM finalization          | Built    | The fee comes only from the losing bond, not from every bond.                             |
+| First dispute, resolver verdict, LLM finalization          | Built    | The dispute bond is the same Participant Bond.                                            |
 | Challenge to `PendingVote`                                 | Built    | Locks the third bond. Nothing moves the Assertion further until the vote stage exists.    |
 | Push settlement (`settlement.rs`)                          | Built    | All pre-vote payouts go through it.                                                       |
 | Gate `initialize_protocol_config` on the upgrade authority | To build | Today anyone can initialize the config, and it cannot be changed afterwards.              |
 | Resolver Deadline and `ResolverUnavailable`                | To build | Today a silent resolver locks both bonds in `PendingLLM` indefinitely.                    |
 | Resolver key rotation                                      | To build | `update_resolver`, authority-only, emitting an event. The program emits no events yet.    |
-| Bond Fee on every bond                                     | To build | Replaces `protocol_fee_bps`.                                                              |
 | Bonded role separation                                     | To build | Three distinct wallets per Assertion.                                                     |
 | Off-chain resolver service                                 | To build | Lives in [jewl-labs/opal-resolver](https://github.com/jewl-labs/opal-resolver), not here. |
 | Vote stage                                                 | Gated    | [vote-stage.md](vote-stage.md). Waits on the MagicBlock feasibility spike.                |
@@ -24,14 +23,14 @@ Nothing is officially deployed, so account layouts can still change freely. The 
 
 All program accounts are zero-copy (`#[account(zero_copy(unsafe))]` with `#[repr(C, packed)]`) and use primitive fields with sentinels (see [AGENTS.md](../AGENTS.md)).
 
-| Account                | Seeds                            | Holds                                                                                                                      |
-| ---------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `ProtocolConfig`       | `["protocol_config"]`            | authority, `usdc_mint`, treasury token account, resolver key, Participant Bond, fee bps, liveness and challenge windows    |
-| `AssertionAccount`     | `["assertion", asserter, nonce]` | nonce, asserter, statement, `resolution_spec_id`, state, deadlines, outcome, bond, links to its dispute and round accounts |
-| Bond vault (SPL token) | `["bond_vault", assertion]`      | every bond for the Assertion; its authority is the Assertion PDA                                                           |
-| `LlmDisputeAccount`    | `["llm_dispute", assertion]`     | disputer, bond, `settlement_resolution` (blocks double settlement)                                                         |
-| `LlmResolutionRound`   | `["llm_round", assertion]`       | verdict, request and resolve times, challenge deadline                                                                     |
-| `VoteDisputeAccount`   | `["vote_dispute", assertion]`    | disputer, bond, the challenged verdict                                                                                     |
+| Account                | Seeds                            | Holds                                                                                                                              |
+| ---------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ProtocolConfig`       | `["protocol_config"]`            | authority, `usdc_mint`, treasury token account, resolver key, Participant Bond, Treasury Share bps, liveness and challenge windows |
+| `AssertionAccount`     | `["assertion", asserter, nonce]` | nonce, asserter, statement, `resolution_spec_id`, state, deadlines, outcome, bond, links to its dispute and round accounts         |
+| Bond vault (SPL token) | `["bond_vault", assertion]`      | every bond for the Assertion; its authority is the Assertion PDA                                                                   |
+| `LlmDisputeAccount`    | `["llm_dispute", assertion]`     | disputer, bond, `settlement_resolution` (blocks double settlement)                                                                 |
+| `LlmResolutionRound`   | `["llm_round", assertion]`       | verdict, request and resolve times, challenge deadline                                                                             |
+| `VoteDisputeAccount`   | `["vote_dispute", assertion]`    | disputer, bond, the challenged verdict                                                                                             |
 
 Dispute and round accounts are seeded by the Assertion key, so Anchor's seeds constraint already ties them to their Assertion; handlers don't re-check the stored links. Nothing is ever closed.
 
@@ -54,7 +53,7 @@ States in code: `Asserted` 0, `PendingLLM` 1, `AssertedLLM` 2, `PendingVote` 3, 
 `programs/opal/src/settlement.rs` is the only code that moves funds out of a bond vault. Handlers do their state and deadline checks, then make one call:
 
 ```rust
-settle(Settlement::LlmVerdict { outcome }, &positions, fee_bps, treasury, accounts, signer_seeds)?;
+settle(Settlement::LlmVerdict { outcome }, &positions, treasury_bps, treasury, accounts, signer_seeds)?;
 ```
 
 `settle` checks the recipient token-account owners, the treasury key and vault coverage before moving anything, then transfers each non-zero leg signed by the Assertion PDA. The private `plan` function computes the payouts, and its unit tests pin the numbers and check that payouts always sum to the bonds. When the fee and bond rules change, the change goes in `plan` and its test table. The vote stage does not extend this module: its payouts are claims ([vote-stage.md](vote-stage.md)).

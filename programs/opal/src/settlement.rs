@@ -52,7 +52,7 @@ pub struct PayoutAccounts<'a, 'info> {
 pub fn settle(
     s: Settlement,
     positions: &Positions,
-    fee_bps: u16,
+    treasury_bps: u16,
     treasury: Pubkey,
     accounts: PayoutAccounts,
     signer_seeds: &[&[u8]],
@@ -82,7 +82,7 @@ pub fn settle(
     );
 
     let llm_disputer_bond = positions.llm_disputer.map_or(0, |(_, bond)| bond);
-    let payouts = plan(s, positions.asserter_bond, llm_disputer_bond, fee_bps)?;
+    let payouts = plan(s, positions.asserter_bond, llm_disputer_bond, treasury_bps)?;
 
     let bonds = positions
         .asserter_bond
@@ -121,48 +121,44 @@ fn plan(
     s: Settlement,
     asserter_bond: u64,
     llm_disputer_bond: u64,
-    fee_bps: u16,
+    treasury_bps: u16,
 ) -> Result<Payouts> {
     match s {
-        Settlement::Undisputed => {
-            let fee = checked_bps(asserter_bond, fee_bps)?;
-            Ok(Payouts {
-                asserter: asserter_bond
-                    .checked_sub(fee)
-                    .ok_or(OpalError::MathOverflow)?,
-                llm_disputer: 0,
-                treasury: fee,
-            })
-        }
+        // Nobody disputed, so nobody lost: the asserter gets the whole bond back.
+        Settlement::Undisputed => Ok(Payouts {
+            asserter: asserter_bond,
+            llm_disputer: 0,
+            treasury: 0,
+        }),
         Settlement::LlmVerdict { outcome } => match outcome {
             // The assertion stood: the asserter keeps their bond and wins the disputer's,
-            // minus the protocol fee on the winnings.
+            // minus the treasury's share of that losing bond.
             OUTCOME_TRUE => {
-                let fee = checked_bps(llm_disputer_bond, fee_bps)?;
+                let treasury_share = checked_bps(llm_disputer_bond, treasury_bps)?;
                 let winnings = llm_disputer_bond
-                    .checked_sub(fee)
+                    .checked_sub(treasury_share)
                     .ok_or(OpalError::MathOverflow)?;
                 Ok(Payouts {
                     asserter: asserter_bond
                         .checked_add(winnings)
                         .ok_or(OpalError::MathOverflow)?,
                     llm_disputer: 0,
-                    treasury: fee,
+                    treasury: treasury_share,
                 })
             }
             // The disputer was right. Unresolvable is fault-assigned to the asserter, so it
             // pays out exactly like False.
             OUTCOME_FALSE | OUTCOME_UNRESOLVABLE => {
-                let fee = checked_bps(asserter_bond, fee_bps)?;
+                let treasury_share = checked_bps(asserter_bond, treasury_bps)?;
                 let winnings = asserter_bond
-                    .checked_sub(fee)
+                    .checked_sub(treasury_share)
                     .ok_or(OpalError::MathOverflow)?;
                 Ok(Payouts {
                     asserter: 0,
                     llm_disputer: llm_disputer_bond
                         .checked_add(winnings)
                         .ok_or(OpalError::MathOverflow)?,
-                    treasury: fee,
+                    treasury: treasury_share,
                 })
             }
             _ => err!(OpalError::InvalidOutcomeCode),
@@ -218,19 +214,28 @@ mod tests {
     fn pins_current_payout_numbers() {
         let llm = |outcome| Settlement::LlmVerdict { outcome };
         let cases = [
-            // (settlement, asserter bond, llm disputer bond, fee bps, expected)
-            (Settlement::Undisputed, 200, 0, 250, payouts(195, 0, 5)),
-            (Settlement::Undisputed, 200, 0, 0, payouts(200, 0, 0)),
-            (llm(OUTCOME_TRUE), 200, 100, 250, payouts(298, 0, 2)),
-            (llm(OUTCOME_FALSE), 200, 100, 250, payouts(0, 295, 5)),
-            (llm(OUTCOME_UNRESOLVABLE), 200, 100, 250, payouts(0, 295, 5)),
+            // (settlement, asserter bond, llm disputer bond, treasury bps, expected)
+            (Settlement::Undisputed, 500, 0, 2000, payouts(500, 0, 0)),
+            (Settlement::Undisputed, 500, 0, 0, payouts(500, 0, 0)),
+            (llm(OUTCOME_TRUE), 500, 500, 2000, payouts(900, 0, 100)),
+            (llm(OUTCOME_FALSE), 500, 500, 2000, payouts(0, 900, 100)),
+            (
+                llm(OUTCOME_UNRESOLVABLE),
+                500,
+                500,
+                2000,
+                payouts(0, 900, 100),
+            ),
+            (llm(OUTCOME_TRUE), 500, 500, 0, payouts(1000, 0, 0)),
+            // The treasury share rounds down: 20% of 499 is 99.8.
+            (llm(OUTCOME_FALSE), 499, 499, 2000, payouts(0, 899, 99)),
         ];
 
-        for (settlement, asserter_bond, llm_disputer_bond, fee_bps, expected) in cases {
-            let got = plan(settlement, asserter_bond, llm_disputer_bond, fee_bps).unwrap();
+        for (settlement, asserter_bond, llm_disputer_bond, treasury_bps, expected) in cases {
+            let got = plan(settlement, asserter_bond, llm_disputer_bond, treasury_bps).unwrap();
             assert_eq!(
                 got, expected,
-                "{settlement:?} bonds {asserter_bond}/{llm_disputer_bond} fee {fee_bps}"
+                "{settlement:?} bonds {asserter_bond}/{llm_disputer_bond} treasury {treasury_bps}"
             );
         }
     }
@@ -238,17 +243,18 @@ mod tests {
     #[test]
     fn payouts_conserve_the_bonds() {
         let bonds = [0, 1, 99, 1_000_000, 500_000_000, u64::MAX];
-        let fees = [0, 1, 250, 10_000];
+        let treasury_shares = [0, 1, 2000, 10_000];
         let llm = |outcome| Settlement::LlmVerdict { outcome };
 
-        for fee_bps in fees {
+        for treasury_bps in treasury_shares {
             for asserter_bond in bonds {
-                let undisputed = plan(Settlement::Undisputed, asserter_bond, 0, fee_bps);
+                let undisputed = plan(Settlement::Undisputed, asserter_bond, 0, treasury_bps);
                 assert_conserved(undisputed, asserter_bond, 0);
 
                 for llm_disputer_bond in bonds {
                     for outcome in [OUTCOME_TRUE, OUTCOME_FALSE, OUTCOME_UNRESOLVABLE] {
-                        let result = plan(llm(outcome), asserter_bond, llm_disputer_bond, fee_bps);
+                        let result =
+                            plan(llm(outcome), asserter_bond, llm_disputer_bond, treasury_bps);
                         assert_conserved(result, asserter_bond, llm_disputer_bond);
                     }
                 }

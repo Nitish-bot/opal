@@ -26,9 +26,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 
 ### Fees
 
-- UMA-style. An undisputed assertion refunds in full: no fee on the honest path.
-- On a dispute, 20% of the losing bond goes to the treasury and the winner gets their own bond plus the other 80%. The share is a `ProtocolConfig` field (`losing_bond_treasury_bps`), so Mainnet can differ.
-- Why: only one first dispute can exist, so a false asserter who expects to be caught could dispute themselves from a second wallet and lock the honest disputer out. With 20% kept, that costs 100 USDC instead of fees. An honest retraction is still allowed and still cheaper than being caught by someone else.
 - `ResolverUnavailable` stays fee-free, since Opal failed to deliver.
 - No vote-stage fees at launch: no Voting Fee, and `NoConsensus` charges nothing. Voters are the scarcest resource, and it removes the rounding accounting.
 - Replaces the docs' 1% Bond Fee on every bond and the 0.1% Voting Fee.
