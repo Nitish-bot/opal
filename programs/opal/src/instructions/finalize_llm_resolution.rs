@@ -55,14 +55,19 @@ pub struct FinalizeLlmResolution<'info> {
     )]
     pub asserter_usdc: Account<'info, TokenAccount>,
 
+    // `dup` lets one wallet hold several roles: Anchor rejects a writable account passed in
+    // two fields unless all but one are `dup`. That is safe for token accounts because Anchor
+    // never writes them back on exit, and `settle` reads only their owner or key.
     #[account(
         mut,
+        dup,
         token::mint = usdc_mint,
     )]
     pub llm_disputer_usdc: Account<'info, TokenAccount>,
 
     #[account(
         mut,
+        dup,
         token::mint = usdc_mint,
     )]
     pub treasury_usdc: Account<'info, TokenAccount>,

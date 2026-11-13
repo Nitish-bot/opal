@@ -40,8 +40,10 @@ pub struct FinalizeUndisputed<'info> {
     )]
     pub asserter_usdc: Account<'info, TokenAccount>,
 
+    // `dup` lets the treasury owner assert: see finalize_llm_resolution.rs.
     #[account(
         mut,
+        dup,
         token::mint = usdc_mint,
     )]
     pub treasury_usdc: Account<'info, TokenAccount>,

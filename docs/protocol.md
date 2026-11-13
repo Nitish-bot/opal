@@ -68,22 +68,22 @@ The spec is immutable and time-independent. It names the authoritative sources a
 
 ## Lifecycle
 
-| Instruction                     | Transition                            | Caller                                                    | When                                                       |
-| ------------------------------- | ------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
-| `create_assertion`              | → `Asserted`                          | Asserter                                                  | any time                                                   |
-| `dispute_assertion`             | `Asserted` → `PendingLLM`             | LLM Disputer: any wallet but the asserter                 | before the Assertion Dispute Window ends                   |
-| `submit_llm_resolution`         | `PendingLLM` → `AssertedLLM`          | `ProtocolConfig.resolver` only                            | before the Resolver Deadline; opens the LLM Dispute Window |
-| `finalize_resolver_unavailable` | `PendingLLM` → `ResolverUnavailable`  | anyone                                                    | at or after the Resolver Deadline                          |
-| `challenge_llm_resolution`      | `AssertedLLM` → `PendingVote`         | Vote Disputer: a wallet distinct from both bonded wallets | before the LLM Dispute Window ends                         |
-| `finalize_undisputed`           | `Asserted` → `Resolved` (`True`)      | anyone                                                    | at or after the Assertion Dispute Window ends, no dispute  |
-| `finalize_llm_resolution`       | `AssertedLLM` → `Resolved`            | anyone                                                    | at or after the LLM Dispute Window ends, no challenge      |
-| vote stage                      | `PendingVote` → `Voting` → `Resolved` | see [vote-stage.md](vote-stage.md)                        | see [vote-stage.md](vote-stage.md)                         |
+| Instruction                     | Transition                            | Caller                             | When                                                       |
+| ------------------------------- | ------------------------------------- | ---------------------------------- | ---------------------------------------------------------- |
+| `create_assertion`              | → `Asserted`                          | Asserter                           | any time                                                   |
+| `dispute_assertion`             | `Asserted` → `PendingLLM`             | LLM Disputer: any wallet           | before the Assertion Dispute Window ends                   |
+| `submit_llm_resolution`         | `PendingLLM` → `AssertedLLM`          | `ProtocolConfig.resolver` only     | before the Resolver Deadline; opens the LLM Dispute Window |
+| `finalize_resolver_unavailable` | `PendingLLM` → `ResolverUnavailable`  | anyone                             | at or after the Resolver Deadline                          |
+| `challenge_llm_resolution`      | `AssertedLLM` → `PendingVote`         | Vote Disputer: any wallet          | before the LLM Dispute Window ends                         |
+| `finalize_undisputed`           | `Asserted` → `Resolved` (`True`)      | anyone                             | at or after the Assertion Dispute Window ends, no dispute  |
+| `finalize_llm_resolution`       | `AssertedLLM` → `Resolved`            | anyone                             | at or after the LLM Dispute Window ends, no challenge      |
+| vote stage                      | `PendingVote` → `Voting` → `Resolved` | see [vote-stage.md](vote-stage.md) | see [vote-stage.md](vote-stage.md)                         |
 
 - **Non-final answer.** `Asserted` holds the default `True`. `AssertedLLM`, `PendingVote` and `Voting` hold the LLM verdict, under challenge in the last two. `PendingLLM` holds none. `Resolved` and `ResolverUnavailable` are terminal and never change.
 - **Deadline boundary.** An action that must land before a deadline needs `now < deadline`; a finalizer needs `now >= deadline`. The deadline instant belongs to the next phase. The Voting Window follows the same rule, measured at execution on the Voting PER.
 - **Finalization is permissionless and deterministic.** A deadline passing executes nothing. Until a finalizer lands the Assertion stays pre-final, so integrators must not infer a result from the clock. The caller cannot pick the outcome or redirect funds, and pays the transaction cost.
 - **Dispute race.** The first valid transaction accepted before the deadline becomes the bonded disputer and locks a bond. Later or retried ones fail before any bond moves or fee accrues.
-- **Role separation.** The Asserter, LLM Disputer and Vote Disputer are three distinct wallets (wallet-level only; not proof of three people). Any may also Vote, for any outcome.
+- **Roles.** Any wallet may hold any role, including several in one Assertion: Asserter, LLM Disputer, Vote Disputer, and a voter for any outcome. Why: a fresh wallet takes seconds, so a distinct-wallet rule would stop nobody, and it would block natural behaviour such as the LLM-verdict loser challenging, or an asserter disputing their own claim after new information.
 
 ## Outcomes and fault
 

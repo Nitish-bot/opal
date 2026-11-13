@@ -13,7 +13,6 @@ What the program does today, and what is left to build. The target rules are in 
 | Gate `initialize_protocol_config` on the upgrade authority | To build | Today anyone can initialize the config, and it cannot be changed afterwards.              |
 | Resolver Deadline and `ResolverUnavailable`                | To build | Today a silent resolver locks both bonds in `PendingLLM` indefinitely.                    |
 | Resolver key rotation                                      | To build | `update_resolver`, authority-only, emitting an event. The program emits no events yet.    |
-| Bonded role separation                                     | To build | Three distinct wallets per Assertion.                                                     |
 | Off-chain resolver service                                 | To build | Lives in [jewl-labs/opal-resolver](https://github.com/jewl-labs/opal-resolver), not here. |
 | Vote stage                                                 | Gated    | [vote-stage.md](vote-stage.md). Waits on the MagicBlock feasibility spike.                |
 

@@ -315,22 +315,26 @@ class TestContext {
       .rpc({ commitment: 'confirmed' });
   }
 
-  async disputeAssertion(a: Assertion) {
+  async disputeAssertion(
+    a: Assertion,
+    disputer = this.token.llmDisputer,
+    disputerUsdc = this.token.llmDisputerAta
+  ) {
     return this.program.methods
       .disputeAssertion()
       .accounts({
-        disputer: this.token.llmDisputer.publicKey,
+        disputer: disputer.publicKey,
         protocolConfig: this.proto.configPda,
         usdcMint: this.token.mint,
         assertion: a.pdas.assertion,
         llmDispute: a.pdas.llmDispute,
         llmResolutionRound: a.pdas.llmRound,
         bondVault: a.pdas.bondVault,
-        disputerUsdc: this.token.llmDisputerAta,
+        disputerUsdc,
         tokenProgram: TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
       })
-      .signers([this.token.llmDisputer])
+      .signers([disputer])
       .rpc({ commitment: 'confirmed' });
   }
 
@@ -903,5 +907,63 @@ describe('opal', () => {
       () => ctx.finalizeLlmResolution(a, { treasuryUsdc: token.voteDisputerAta }),
       'InvalidTreasuryAccount'
     );
+  });
+
+  // One wallet may hold several roles. Here the asserter also disputes, from the same token
+  // account, so finalize passes that account as both the asserter and the disputer recipient.
+  for (const [verdict, outcome] of [
+    ['True', OUTCOME.TRUE],
+    ['False', OUTCOME.FALSE],
+  ] as const) {
+    it(`one wallet asserts and disputes, then finalizes a ${verdict} verdict`, async () => {
+      const a = ctx.newAssertion();
+      const wallet = token.asserterAta;
+      const walletBefore = await balanceOf(connection, wallet);
+      const treasuryBefore = await balanceOf(connection, proto.treasuryAta);
+
+      await ctx.createAssertion(a, `Self-disputed, ${verdict}`);
+      await ctx.disputeAssertion(a, token.asserter, wallet);
+      await ctx.submitLlmResolution(a, outcome);
+      await advanceSeconds(connection, CHALLENGE_SECONDS + 1);
+      await ctx.finalizeLlmResolution(a, { llmDisputerUsdc: wallet });
+
+      // The wallet posted both bonds and lost exactly the treasury's 20% of the losing one.
+      const treasuryShare = 100;
+      expect(walletBefore - (await balanceOf(connection, wallet))).toBe(treasuryShare);
+      expect((await balanceOf(connection, proto.treasuryAta)) - treasuryBefore).toBe(treasuryShare);
+      expect(await balanceOf(connection, a.pdas.bondVault)).toBe(0);
+    });
+  }
+
+  it('the treasury owner asserts, then finalizes undisputed', async () => {
+    const a = ctx.newAssertion(token.treasury.publicKey);
+    const treasuryBefore = await balanceOf(connection, proto.treasuryAta);
+
+    await program.methods
+      .createAssertion({
+        nonce: a.nonce,
+        statement: 'Asserted by the treasury owner',
+        resolutionSpecId: randomSpecId(),
+      })
+      .accounts({
+        payer: token.treasury.publicKey,
+        asserter: token.treasury.publicKey,
+        protocolConfig: proto.configPda,
+        usdcMint: token.mint,
+        assertion: a.pdas.assertion,
+        bondVault: a.pdas.bondVault,
+        asserterUsdc: proto.treasuryAta,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([token.treasury])
+      .rpc({ commitment: 'confirmed' });
+    await advanceSeconds(connection, LIVENESS_SECONDS + 1);
+
+    // The treasury token account is both the asserter and the treasury recipient.
+    await ctx.finalizeUndisputed(a, { asserterUsdc: proto.treasuryAta });
+
+    expect(await balanceOf(connection, proto.treasuryAta)).toBe(treasuryBefore);
+    expect(await balanceOf(connection, a.pdas.bondVault)).toBe(0);
   });
 });

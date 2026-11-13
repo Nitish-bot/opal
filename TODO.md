@@ -14,16 +14,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 - Whoever consumes the result creates the assertion and writes the spec. No asserter reward is needed. Asserting stays open to anyone.
 - Conflict of interest isn't treated as a problem: an operator who lies loses users, disputers can always correct it, and the spec is fixed when the market is created.
 
-### Role separation: dropped
-
-- Any wallet may hold any role, including several roles in one assertion. A fresh wallet takes seconds, so the rule stops nobody, and it blocks natural behaviour (the LLM-verdict loser is the obvious challenger; an asserter may want to dispute their own claim after new information).
-- The code has no role check today, so this is mostly a docs change: the lifecycle table and "Role separation" bullet in `protocol.md`, the "Bonded role separation" row in `architecture.md`.
-- Consideration, `dup`: Anchor rejects a transaction that lists the same writable account twice, unless that field is marked `dup`, because it could otherwise save two stale copies of one account. If one wallet is asserter and disputer and has one USDC account, `finalize_llm_resolution` must list that account twice (asserter payout and disputer payout) and fails with `ConstraintDuplicateMutableAccount`. The same happens in both finalize instructions if the treasury owner ever asserts.
-  - Likely fix: `#[account(mut, dup)]` on the payout token accounts (`asserter_usdc`, `llm_disputer_usdc`, `treasury_usdc`).
-  - Why it looks safe: Anchor only writes back accounts Opal owns, and token accounts belong to the Token program. `settle` reads only the vault balance before transferring, and two transfers into one account add up.
-  - Found by reading Anchor 1.1.2's source, not tested. Write the failing test first (one wallet asserts and disputes, then finalize with a single token account).
-- For the vote stage: payouts are keyed by role, so one wallet can hold up to three bonds plus a vote.
-
 ### Fees
 
 - `ResolverUnavailable` stays fee-free, since Opal failed to deliver.
@@ -79,6 +69,7 @@ Decided:
 - Missed quorum gives `NoConsensus` and refunds every bond, as the docs say. Known consequence: with no bond fee the refund is free, so the loser of an LLM verdict can challenge from a fresh wallet and, on low turnout, void the verdict at no cost.
 - No time-weighted voting, including a late-vote discount to stop sniping. ADR-0003's rejection stands: weighting by time rewards a first-moving attacker.
 - No vote-stage fees at launch (see Fees).
+- For the vote stage: payouts are keyed by role, so one wallet can hold up to three bonds plus a vote.
 
 Privacy trade-off:
 
