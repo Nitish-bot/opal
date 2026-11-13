@@ -708,6 +708,19 @@ describe('opal', () => {
     );
   });
 
+  it('error: an empty statement', async () => {
+    const a = ctx.newAssertion();
+    await expectProgramError(ctx.createAssertion(a, '', 200), 'StatementEmpty');
+  });
+
+  it('error: a statement with a non-ASCII character', async () => {
+    const a = ctx.newAssertion();
+    await expectProgramError(
+      ctx.createAssertion(a, 'Café opens on Monday', 200),
+      'InvalidStatementCharacter'
+    );
+  });
+
   it('error: insufficient bond', async () => {
     const a = ctx.newAssertion();
     await expectProgramError(ctx.createAssertion(a, 'Fail', 50), 'InsufficientBondAmount');

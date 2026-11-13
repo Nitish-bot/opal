@@ -5,7 +5,7 @@ use crate::{
     },
     errors::OpalError,
     state::{AssertionAccount, ProtocolConfig},
-    utils::checked_add_i64,
+    utils::{checked_add_i64, validate_statement},
 };
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
@@ -66,10 +66,7 @@ pub struct CreateAssertion<'info> {
 
 pub fn handler(ctx: Context<CreateAssertion>, args: CreateAssertionArgs) -> Result<()> {
     let stmt_bytes = args.statement.as_bytes();
-    require!(
-        stmt_bytes.len() <= MAX_STATEMENT_LEN,
-        OpalError::StatementTooLong
-    );
+    validate_statement(stmt_bytes)?;
     require!(
         args.resolution_spec_id != [0u8; RESOLUTION_SPEC_ID_LEN],
         OpalError::InvalidResolutionSpec

@@ -21,13 +21,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 - Whoever consumes the result creates the assertion and writes the spec. No asserter reward is needed. Asserting stays open to anyone.
 - Conflict of interest isn't treated as a problem: an operator who lies loses users, disputers can always correct it, and the spec is fixed when the market is created.
 
-### Statement
-
-- Printable ASCII only: bytes `0x20`–`0x7E`, 1–280 bytes, case preserved.
-- Blocks every Unicode spoofing trick with a one-line byte check. Byte count equals character count.
-- Drops the Unicode table, the TypeScript client rules and the conformance vectors from `protocol.md`.
-- Costs accents and non-English text. Widening later is backward compatible; narrowing isn't.
-
 ### Role separation: dropped
 
 - Any wallet may hold any role, including several roles in one assertion. A fresh wallet takes seconds, so the rule stops nobody, and it blocks natural behaviour (the LLM-verdict loser is the obvious challenger; an asserter may want to dispute their own claim after new information).

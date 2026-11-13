@@ -30,8 +30,12 @@ pub enum OpalError {
     AlreadySettled,
     #[msg("Challenge deadline is missing")]
     MissingChallengeDeadline,
+    #[msg("Assertion statement is empty")]
+    StatementEmpty,
     #[msg("Assertion statement exceeds max length")]
     StatementTooLong,
+    #[msg("Assertion statement must be printable ASCII")]
+    InvalidStatementCharacter,
     #[msg("Resolution spec ID must not be all zeros")]
     InvalidResolutionSpec,
     #[msg("Invalid treasury token account")]

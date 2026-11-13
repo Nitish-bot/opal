@@ -23,7 +23,7 @@ Every number lives here. Values are fixed per deployment at initialization, and 
 | Vote Quorum              | ≥ 3,000 USDC Gross Voting Stake and ≥ 10 distinct voting wallets         | Both required. A bonded wallet counts when it Votes. A round with no Votes fails.                                  |
 | Supermajority            | 67%, inclusive                                                           | After quorum, on Gross Voting Stake: `outcome_stake × 10,000 ≥ total_stake × 6,700`. Integer cross-multiplication. |
 | Vote setup reserve       | Capped lamports, set at initialization; value chosen with the vote stage | Paid by the Vote Disputer on top of the bond.                                                                      |
-| Statement                | 1–280 UTF-8 bytes                                                        | Bytes, not characters.                                                                                             |
+| Statement                | 1–280 bytes of printable ASCII                                           | Bytes `0x20`–`0x7E`, so bytes equal characters.                                                                    |
 | Resolution Spec URI      | 32-byte Arweave ID                                                       | Stored raw; clients display it as `ar://` plus the 43-character base64url ID.                                      |
 | Resolution Spec JSON     | ≤ 16,384 bytes                                                           | An Opal bound, not an Arweave limit.                                                                               |
 | Resolver retries         | ≤ 2 per source request                                                   | Transient failures only. At most 1 model inference per job.                                                        |
@@ -41,20 +41,10 @@ An Assertion is created with a statement, a Resolution Spec URI and a Participan
 
 ### Statement rules
 
-Creating clients and `create_assertion` both enforce them, so a custom client cannot bypass them. The statement is single-line UTF-8 of 1–280 bytes. The table pins the code points rather than delegating to a language runtime:
+Creating clients and `create_assertion` both enforce them, so a custom client cannot bypass them. The statement is 1–280 bytes, each in the printable ASCII range `0x20`–`0x7E` (space through `~`), so byte count equals character count. Why: one byte check blocks every Unicode spoofing trick (control, bidirectional and look-alike characters). It costs accents and non-English text; widening the range later stays backward compatible, narrowing it would not.
 
-| Class                         | Code points                                                                                                                          | Rejected                        |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
-| Control characters            | `U+0000–U+001F`, `U+007F–U+009F`                                                                                                     | anywhere                        |
-| Line and paragraph separators | `U+2028`, `U+2029`                                                                                                                   | anywhere                        |
-| Bidirectional controls        | `U+061C`, `U+200E–U+200F`, `U+202A–U+202E`, `U+2066–U+2069`                                                                          | anywhere                        |
-| Boundary whitespace           | `U+0009–U+000D`, `U+0020`, `U+0085`, `U+00A0`, `U+1680`, `U+2000–U+200A`, `U+2028`, `U+2029`, `U+202F`, `U+205F`, `U+3000`, `U+FEFF` | as the first or last code point |
-
-- Ordinary right-to-left letters stay valid.
-- **Exact bytes.** Validated bytes are stored unchanged: no normalization, trimming or case change. Visually identical sequences can be byte-distinct, so integrations identify Assertions by Assertion ID. Why no NFC: client-only normalization is bypassable, and onchain it would put Unicode data into consensus.
-- **Storage.** The bytes fill the start of the fixed 280-byte field, the rest is zero-filled, and a full-length statement needs no terminator. Readers decode the bytes before the first zero (or all 280) with fatal UTF-8 handling.
-- **TypeScript clients** reject ill-formed strings (isolated surrogates), measure `new TextEncoder().encode(s).byteLength`, never `s.length`, and use one unchanged value for measurement, signing preview and transaction. `trim()`, `\s` and runtime Unicode predicates are not the definition.
-- Client and program share conformance vectors covering every range and boundary position. Changing the table is a protocol change.
+- **Exact bytes.** Validated bytes are stored unchanged: no trimming or case change.
+- **Storage.** The bytes fill the start of the fixed 280-byte field, the rest is zero-filled, and a full-length statement needs no terminator. Readers take the bytes before the first zero (or all 280).
 
 ### Resolution Spec
 

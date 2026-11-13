@@ -15,7 +15,11 @@ pub const VOTE_DISPUTE_SEED: &[u8] = b"vote_dispute";
 #[constant]
 pub const LLM_ROUND_SEED: &[u8] = b"llm_round";
 
+pub const MIN_STATEMENT_LEN: usize = 1;
 pub const MAX_STATEMENT_LEN: usize = 280;
+/// Statements are printable ASCII: space (0x20) through tilde (0x7E).
+pub const STATEMENT_MIN_BYTE: u8 = 0x20;
+pub const STATEMENT_MAX_BYTE: u8 = 0x7E;
 pub const RESOLUTION_SPEC_ID_LEN: usize = 32;
 
 #[constant]

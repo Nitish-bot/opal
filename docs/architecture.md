@@ -15,7 +15,6 @@ What the program does today, and what is left to build. The target rules are in 
 | Resolver key rotation                                      | To build | `update_resolver`, authority-only, emitting an event. The program emits no events yet.                           |
 | Fixed Participant Bond, Bond Fee on every bond             | To build | Replaces the two bond-ratio fields, `assertion_bond_min_usdc` and `protocol_fee_bps`.                            |
 | Bonded role separation                                     | To build | Three distinct wallets per Assertion.                                                                            |
-| Statement validation                                       | To build | Only the 280-byte maximum is checked today.                                                                      |
 | Off-chain resolver service                                 | To build | Lives in [jewl-labs/opal-resolver](https://github.com/jewl-labs/opal-resolver), not here.                        |
 | Vote stage                                                 | Gated    | [vote-stage.md](vote-stage.md). Waits on the MagicBlock feasibility spike.                                       |
 
@@ -38,15 +37,15 @@ Dispute and round accounts are seeded by the Assertion key, so Anchor's seeds co
 
 ## Instructions
 
-| Instruction                  | Caller            | Requires                                                                 | Effect                                                                         |
-| ---------------------------- | ----------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `initialize_protocol_config` | anyone (see gaps) | sane bps and windows, resolver not default                               | creates the singleton config                                                   |
-| `create_assertion`           | asserter + payer  | statement ≤ 280 bytes, non-zero spec ID, bond ≥ minimum, configured mint | creates the Assertion and vault, deposits the bond, sets the liveness deadline |
-| `dispute_assertion`          | any wallet        | `Asserted`, before the liveness deadline                                 | deposits the ratio bond, creates the dispute and round, `PendingLLM`           |
-| `submit_llm_resolution`      | resolver key      | `PendingLLM`, outcome 0, 1 or 3                                          | records the verdict, sets the challenge deadline, `AssertedLLM`                |
-| `challenge_llm_resolution`   | any wallet        | `AssertedLLM`, before the challenge deadline                             | deposits the ratio bond, creates the vote dispute, `PendingVote`               |
-| `finalize_undisputed`        | anyone            | `Asserted`, no dispute, at or after the liveness deadline                | settles `Undisputed`, `Resolved` with `True`                                   |
-| `finalize_llm_resolution`    | anyone            | `AssertedLLM`, at or after the challenge deadline                        | settles `LlmVerdict`, `Resolved` with the verdict                              |
+| Instruction                  | Caller            | Requires                                                                                    | Effect                                                                         |
+| ---------------------------- | ----------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `initialize_protocol_config` | anyone (see gaps) | sane bps and windows, resolver not default                                                  | creates the singleton config                                                   |
+| `create_assertion`           | asserter + payer  | statement of 1–280 printable ASCII bytes, non-zero spec ID, bond ≥ minimum, configured mint | creates the Assertion and vault, deposits the bond, sets the liveness deadline |
+| `dispute_assertion`          | any wallet        | `Asserted`, before the liveness deadline                                                    | deposits the ratio bond, creates the dispute and round, `PendingLLM`           |
+| `submit_llm_resolution`      | resolver key      | `PendingLLM`, outcome 0, 1 or 3                                                             | records the verdict, sets the challenge deadline, `AssertedLLM`                |
+| `challenge_llm_resolution`   | any wallet        | `AssertedLLM`, before the challenge deadline                                                | deposits the ratio bond, creates the vote dispute, `PendingVote`               |
+| `finalize_undisputed`        | anyone            | `Asserted`, no dispute, at or after the liveness deadline                                   | settles `Undisputed`, `Resolved` with `True`                                   |
+| `finalize_llm_resolution`    | anyone            | `AssertedLLM`, at or after the challenge deadline                                           | settles `LlmVerdict`, `Resolved` with the verdict                              |
 
 States in code: `Asserted` 0, `PendingLLM` 1, `AssertedLLM` 2, `PendingVote` 3, `Resolved` 5. Value 4 is reserved for the vote stage's `Voting`.
 
