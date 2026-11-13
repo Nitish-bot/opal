@@ -261,6 +261,13 @@ class Assertion {
   ) {}
 }
 
+type FinalizeAccounts = {
+  llmDispute: PublicKey;
+  asserterUsdc: PublicKey;
+  llmDisputerUsdc: PublicKey;
+  treasuryUsdc: PublicKey;
+};
+
 type Balances = { asserter: number; llmDisputer: number; treasury: number; vault: number };
 
 class TestContext {
@@ -340,7 +347,8 @@ class TestContext {
       .rpc({ commitment: 'confirmed' });
   }
 
-  async finalizeLlmResolution(a: Assertion, llmDispute = a.pdas.llmDispute) {
+  // `overrides` replaces any of the default accounts, e.g. to pass a wrong recipient.
+  async finalizeLlmResolution(a: Assertion, overrides: Partial<FinalizeAccounts> = {}) {
     return this.program.methods
       .finalizeLlmResolution()
       .accounts({
@@ -348,13 +356,14 @@ class TestContext {
         protocolConfig: this.proto.configPda,
         usdcMint: this.token.mint,
         assertion: a.pdas.assertion,
-        llmDispute,
+        llmDispute: a.pdas.llmDispute,
         llmResolutionRound: a.pdas.llmRound,
         bondVault: a.pdas.bondVault,
         asserterUsdc: this.token.asserterAta,
         llmDisputerUsdc: this.token.llmDisputerAta,
         treasuryUsdc: this.proto.treasuryAta,
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...overrides,
       })
       .rpc({ commitment: 'confirmed' });
   }
@@ -378,7 +387,7 @@ class TestContext {
       .rpc({ commitment: 'confirmed' });
   }
 
-  async finalizeUndisputed(a: Assertion) {
+  async finalizeUndisputed(a: Assertion, overrides: Partial<FinalizeAccounts> = {}) {
     return this.program.methods
       .finalizeUndisputed()
       .accounts({
@@ -390,6 +399,7 @@ class TestContext {
         asserterUsdc: this.token.asserterAta,
         treasuryUsdc: this.proto.treasuryAta,
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...overrides,
       })
       .rpc({ commitment: 'confirmed' });
   }
@@ -404,13 +414,30 @@ class TestContext {
     return this.program.account.llmResolutionRound.fetch(a.pdas.llmRound);
   }
 
-  // Creates, disputes, resolves via the LLM and finalizes after the challenge window.
-  // Returns the balances just before and just after the final settlement.
-  async settleViaLlm(a: Assertion, outcome: number) {
+  // Creates, disputes and resolves via the LLM, then crosses the challenge window.
+  async readyForLlmFinalize(a: Assertion, outcome: number) {
     await this.createAssertion(a, `LLM settlement, outcome ${outcome}`);
     await this.disputeAssertion(a);
     await this.submitLlmResolution(a, outcome);
     await advanceSeconds(this.connection, CHALLENGE_SECONDS + 1);
+  }
+
+  // Asserts a finalize call fails with `name` and moves no funds, including into the
+  // vote disputer's account that the tests below pass as a wrong recipient.
+  async expectRejectedWithoutTransfers(a: Assertion, call: () => Promise<unknown>, name: string) {
+    const snapshot = async () => ({
+      ...(await this.balances(a)),
+      wrongRecipient: await balanceOf(this.connection, this.token.voteDisputerAta),
+    });
+    const before = await snapshot();
+    await expectProgramError(call(), name);
+    expect(await snapshot()).toEqual(before);
+  }
+
+  // Readies the assertion for LLM finalization, then finalizes after the challenge window.
+  // Returns the balances just before and just after the final settlement.
+  async settleViaLlm(a: Assertion, outcome: number) {
+    await this.readyForLlmFinalize(a, outcome);
 
     const before = await this.balances(a);
     await this.finalizeLlmResolution(a);
@@ -813,6 +840,68 @@ describe('opal', () => {
     await ctx.disputeAssertion(a2);
 
     // finalizeLlmResolution for a1 with the llmDispute PDA that belongs to a2.
-    await expectProgramError(ctx.finalizeLlmResolution(a1, a2.pdas.llmDispute), 'ConstraintSeeds');
+    await expectProgramError(
+      ctx.finalizeLlmResolution(a1, { llmDispute: a2.pdas.llmDispute }),
+      'ConstraintSeeds'
+    );
+  });
+
+  // settle checks every payout recipient before moving funds. Each test swaps one slot for
+  // another wallet's valid token account of the same mint (the vote disputer's).
+  it('error: finalizeUndisputed with a wrong asserter token account', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Wrong asserter recipient');
+    await advanceSeconds(connection, LIVENESS_SECONDS + 1);
+
+    await ctx.expectRejectedWithoutTransfers(
+      a,
+      () => ctx.finalizeUndisputed(a, { asserterUsdc: token.voteDisputerAta }),
+      'InvalidAsserterTokenAccount'
+    );
+  });
+
+  it('error: finalizeUndisputed with a wrong treasury token account', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Wrong treasury recipient');
+    await advanceSeconds(connection, LIVENESS_SECONDS + 1);
+
+    await ctx.expectRejectedWithoutTransfers(
+      a,
+      () => ctx.finalizeUndisputed(a, { treasuryUsdc: token.voteDisputerAta }),
+      'InvalidTreasuryAccount'
+    );
+  });
+
+  it('error: finalizeLlmResolution with a wrong asserter token account', async () => {
+    const a = ctx.newAssertion();
+    await ctx.readyForLlmFinalize(a, OUTCOME.TRUE);
+
+    await ctx.expectRejectedWithoutTransfers(
+      a,
+      () => ctx.finalizeLlmResolution(a, { asserterUsdc: token.voteDisputerAta }),
+      'InvalidAsserterTokenAccount'
+    );
+  });
+
+  it('error: finalizeLlmResolution with a wrong disputer token account', async () => {
+    const a = ctx.newAssertion();
+    await ctx.readyForLlmFinalize(a, OUTCOME.FALSE);
+
+    await ctx.expectRejectedWithoutTransfers(
+      a,
+      () => ctx.finalizeLlmResolution(a, { llmDisputerUsdc: token.voteDisputerAta }),
+      'InvalidDisputerTokenAccount'
+    );
+  });
+
+  it('error: finalizeLlmResolution with a wrong treasury token account', async () => {
+    const a = ctx.newAssertion();
+    await ctx.readyForLlmFinalize(a, OUTCOME.FALSE);
+
+    await ctx.expectRejectedWithoutTransfers(
+      a,
+      () => ctx.finalizeLlmResolution(a, { treasuryUsdc: token.voteDisputerAta }),
+      'InvalidTreasuryAccount'
+    );
   });
 });
