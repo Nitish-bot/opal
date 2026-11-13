@@ -1,4 +1,4 @@
-use crate::constants::{MAX_AUXILIARY_HASH_LEN, MAX_STATEMENT_LEN};
+use crate::constants::{MAX_STATEMENT_LEN, RESOLUTION_SPEC_ID_LEN};
 use anchor_lang::prelude::*;
 
 #[repr(C, packed)]
@@ -7,7 +7,7 @@ pub struct AssertionAccount {
     pub nonce: u64,
     pub asserter: Pubkey,
     pub statement: [u8; MAX_STATEMENT_LEN],
-    pub auxiliary_hash: [u8; MAX_AUXILIARY_HASH_LEN],
+    pub resolution_spec_id: [u8; RESOLUTION_SPEC_ID_LEN],
     pub bond_vault: Pubkey,
     pub state: u8,
     pub liveness_deadline: i64,

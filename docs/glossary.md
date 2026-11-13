@@ -18,8 +18,8 @@ The short human-readable sentence whose truth is asserted. Its structural limits
 The asserter-supplied, immutable JSON rubric that says how the Statement is judged: ordered authoritative sources, conflict and unavailability behavior, definitions, and ambiguity handling. It is the source of truth; the resolver and voters apply it. Format: [resolution-spec-v1.schema.json](schemas/resolution-spec-v1.schema.json).
 _Avoid_: auxiliary data, evidence, hint
 
-**Resolution Spec URI** — `resolution_spec_uri` (the program field is still `auxiliary_hash`)
-The `ar://` identifier of the Resolution Spec's permanent Arweave upload, stored on the Assertion.
+**Resolution Spec URI** — `resolution_spec_id`
+The `ar://` identifier of the Resolution Spec's permanent Arweave upload. The Assertion stores the raw 32-byte Arweave ID; clients display it as `ar://` plus base64url.
 
 **Source Hierarchy**
 The Resolution Spec's ordered list of authoritative sources, with its rules for conflict and source unavailability.

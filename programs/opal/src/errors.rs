@@ -32,8 +32,8 @@ pub enum OpalError {
     MissingChallengeDeadline,
     #[msg("Assertion statement exceeds max length")]
     StatementTooLong,
-    #[msg("Auxiliary hash exceeds max length")]
-    AuxiliaryHashTooLong,
+    #[msg("Resolution spec ID must not be all zeros")]
+    InvalidResolutionSpec,
     #[msg("Invalid treasury token account")]
     InvalidTreasuryAccount,
     #[msg("Invalid asserter token account")]

@@ -24,7 +24,7 @@ Every number lives here. Values are fixed per deployment at initialization, and 
 | Supermajority            | 67%, inclusive                                                           | After quorum, on Gross Voting Stake: `outcome_stake × 10,000 ≥ total_stake × 6,700`. Integer cross-multiplication. |
 | Vote setup reserve       | Capped lamports, set at initialization; value chosen with the vote stage | Paid by the Vote Disputer on top of the bond.                                                                      |
 | Statement                | 1–280 UTF-8 bytes                                                        | Bytes, not characters.                                                                                             |
-| Resolution Spec URI      | Exactly 48 bytes                                                         | `ar://` plus a 43-character ID.                                                                                    |
+| Resolution Spec URI      | 32-byte Arweave ID                                                       | Stored raw; clients display it as `ar://` plus the 43-character base64url ID.                                      |
 | Resolution Spec JSON     | ≤ 16,384 bytes                                                           | An Opal bound, not an Arweave limit.                                                                               |
 | Resolver retries         | ≤ 2 per source request                                                   | Transient failures only. At most 1 model inference per job.                                                        |
 | Resolver report          | Kept ≥ 90 days                                                           | Off-chain.                                                                                                         |
@@ -73,7 +73,7 @@ The spec is immutable and time-independent. It names the authoritative sources a
 
   A later schema version never reinterprets an existing spec.
 
-- **URI**. Exactly `ar://<id>`: lowercase scheme, then a 43-character unpadded base64url Arweave transaction or ANS-104 data-item ID (`A-Z a-z 0-9 _ -`). No gateway host, ArNS name, query, fragment or separate digest. It is stored as `resolution_spec_uri: [u8; 48]`, and clients and `create_assertion` reject any other spelling. The program checks byte shape only; it cannot fetch Arweave. One verified URI may back several Assertions.
+- **URI**. Exactly `ar://<id>`: lowercase scheme, then a 43-character unpadded base64url Arweave transaction or ANS-104 data-item ID (`A-Z a-z 0-9 _ -`). No gateway host, ArNS name, query, fragment or separate digest. The program stores the raw 32-byte ID as `resolution_spec_id: [u8; 32]`, and clients display it as `ar://` plus its base64url encoding. `create_assertion` rejects only all-zero bytes; it cannot fetch Arweave. Why raw bytes: one spelling per ID and no text validation on-chain. One verified URI may back several Assertions.
 - **Before signing**, the creating client validates the JSON, uploads it, retrieves it by ID, and proves from Arweave signature and data-root verification that the served bytes match the ID. It repeats the size, UTF-8, schema and cross-field checks on those bytes and refuses to sign on any failure; a reused upload gets the same checks. The asserter normally pays for the upload.
 
 ## Lifecycle

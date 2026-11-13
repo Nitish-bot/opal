@@ -137,6 +137,11 @@ async function expectProgramError(call: Promise<unknown>, name: string) {
   expect([String(failure), ...logs].join('\n')).toContain(name);
 }
 
+// A Resolution Spec ID is a raw 32-byte Arweave ID; any non-zero bytes pass the program.
+function randomSpecId(): number[] {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)));
+}
+
 function derivePDAs(asserter: PublicKey, nonce: BN, programId: PublicKey) {
   const [assertion] = PublicKey.findProgramAddressSync(
     [SEEDS.ASSERTION, asserter.toBuffer(), nonce.toArrayLike(Buffer, 'le', 8)],
@@ -282,12 +287,17 @@ class TestContext {
     };
   }
 
-  async createAssertion(a: Assertion, statement: string, bond: number, auxiliaryHash = 'hash') {
+  async createAssertion(
+    a: Assertion,
+    statement: string,
+    bond: number,
+    resolutionSpecId = randomSpecId()
+  ) {
     return this.program.methods
       .createAssertion({
         nonce: a.nonce,
         statement,
-        auxiliaryHash,
+        resolutionSpecId,
         assertionBondAmountUsdc: new BN(bond),
       })
       .accounts({
@@ -502,7 +512,7 @@ describe('opal', () => {
     const a = ctx.newAssertion();
     const bond = 200;
 
-    await ctx.createAssertion(a, 'Bitcoin > $100k by 2026', bond, 'hash123');
+    await ctx.createAssertion(a, 'Bitcoin > $100k by 2026', bond);
 
     const acc = await ctx.fetchAssertion(a);
     expect(acc.state).toBe(STATE.ASSERTED);
@@ -530,7 +540,7 @@ describe('opal', () => {
     const a = ctx.newAssertion();
     const bond = 200;
 
-    await ctx.createAssertion(a, 'ETH flips BTC', bond, 'abc');
+    await ctx.createAssertion(a, 'ETH flips BTC', bond);
     await ctx.disputeAssertion(a);
 
     let acc = await ctx.fetchAssertion(a);
@@ -603,7 +613,7 @@ describe('opal', () => {
   it('full escalation path: challenge moves the assertion to PendingVote', async () => {
     const a = ctx.newAssertion();
 
-    await ctx.createAssertion(a, 'Solana TPS > 10000', 500, 'perf');
+    await ctx.createAssertion(a, 'Solana TPS > 10000', 500);
     await ctx.disputeAssertion(a);
     await ctx.submitLlmResolution(a, OUTCOME.TRUE);
     await ctx.challengeLlmResolution(a);
@@ -645,7 +655,7 @@ describe('opal', () => {
       .createAssertion({
         nonce: a.nonce,
         statement: 'Asserted by a wallet with no SOL',
-        auxiliaryHash: 'hash',
+        resolutionSpecId: randomSpecId(),
         assertionBondAmountUsdc: new BN(200),
       })
       .accounts({
@@ -688,6 +698,14 @@ describe('opal', () => {
 
     // The assertion PDA is derived from (asserter, nonce), so it exists already.
     await expectProgramError(ctx.createAssertion(a, 'Second', 200), 'already in use');
+  });
+
+  it('error: an all-zero resolution spec ID', async () => {
+    const a = ctx.newAssertion();
+    await expectProgramError(
+      ctx.createAssertion(a, 'No spec', 200, new Array(32).fill(0)),
+      'InvalidResolutionSpec'
+    );
   });
 
   it('error: insufficient bond', async () => {
@@ -791,9 +809,9 @@ describe('opal', () => {
     const a1 = ctx.newAssertion();
     const a2 = ctx.newAssertion();
 
-    await ctx.createAssertion(a1, 'A1', 200, 'a1');
+    await ctx.createAssertion(a1, 'A1', 200);
     await ctx.disputeAssertion(a1);
-    await ctx.createAssertion(a2, 'A2', 200, 'a2');
+    await ctx.createAssertion(a2, 'A2', 200);
     await ctx.disputeAssertion(a2);
 
     // finalizeLlmResolution for a1 with the llmDispute PDA that belongs to a2.

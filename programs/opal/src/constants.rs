@@ -16,7 +16,7 @@ pub const VOTE_DISPUTE_SEED: &[u8] = b"vote_dispute";
 pub const LLM_ROUND_SEED: &[u8] = b"llm_round";
 
 pub const MAX_STATEMENT_LEN: usize = 280;
-pub const MAX_AUXILIARY_HASH_LEN: usize = 128;
+pub const RESOLUTION_SPEC_ID_LEN: usize = 32;
 
 #[constant]
 pub const ASSERTION_STATE_ASSERTED: u8 = 0;

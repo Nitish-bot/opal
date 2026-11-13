@@ -16,7 +16,6 @@ What the program does today, and what is left to build. The target rules are in 
 | Fixed Participant Bond, Bond Fee on every bond             | To build | Replaces the two bond-ratio fields, `assertion_bond_min_usdc` and `protocol_fee_bps`.                            |
 | Bonded role separation                                     | To build | Three distinct wallets per Assertion.                                                                            |
 | Statement validation                                       | To build | Only the 280-byte maximum is checked today.                                                                      |
-| `resolution_spec_uri: [u8; 48]`                            | To build | Replaces `auxiliary_hash: [u8; 128]`, which only checks a maximum length.                                        |
 | Off-chain resolver service                                 | To build | Lives in [jewl-labs/opal-resolver](https://github.com/jewl-labs/opal-resolver), not here.                        |
 | Vote stage                                                 | Gated    | [vote-stage.md](vote-stage.md). Waits on the MagicBlock feasibility spike.                                       |
 
@@ -29,7 +28,7 @@ All program accounts are zero-copy (`#[account(zero_copy(unsafe))]` with `#[repr
 | Account                | Seeds                            | Holds                                                                                                                                |
 | ---------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `ProtocolConfig`       | `["protocol_config"]`            | authority, `usdc_mint`, treasury token account, resolver key, bond minimum, two bond ratios, fee bps, liveness and challenge windows |
-| `AssertionAccount`     | `["assertion", asserter, nonce]` | nonce, asserter, statement, `auxiliary_hash`, state, deadlines, outcome, bond, links to its dispute and round accounts               |
+| `AssertionAccount`     | `["assertion", asserter, nonce]` | nonce, asserter, statement, `resolution_spec_id`, state, deadlines, outcome, bond, links to its dispute and round accounts           |
 | Bond vault (SPL token) | `["bond_vault", assertion]`      | every bond for the Assertion; its authority is the Assertion PDA                                                                     |
 | `LlmDisputeAccount`    | `["llm_dispute", assertion]`     | disputer, bond, `settlement_resolution` (blocks double settlement)                                                                   |
 | `LlmResolutionRound`   | `["llm_round", assertion]`       | verdict, request and resolve times, challenge deadline                                                                               |
@@ -42,7 +41,7 @@ Dispute and round accounts are seeded by the Assertion key, so Anchor's seeds co
 | Instruction                  | Caller            | Requires                                                                 | Effect                                                                         |
 | ---------------------------- | ----------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
 | `initialize_protocol_config` | anyone (see gaps) | sane bps and windows, resolver not default                               | creates the singleton config                                                   |
-| `create_assertion`           | asserter + payer  | statement ≤ 280 bytes, hash ≤ 128 bytes, bond ≥ minimum, configured mint | creates the Assertion and vault, deposits the bond, sets the liveness deadline |
+| `create_assertion`           | asserter + payer  | statement ≤ 280 bytes, non-zero spec ID, bond ≥ minimum, configured mint | creates the Assertion and vault, deposits the bond, sets the liveness deadline |
 | `dispute_assertion`          | any wallet        | `Asserted`, before the liveness deadline                                 | deposits the ratio bond, creates the dispute and round, `PendingLLM`           |
 | `submit_llm_resolution`      | resolver key      | `PendingLLM`, outcome 0, 1 or 3                                          | records the verdict, sets the challenge deadline, `AssertedLLM`                |
 | `challenge_llm_resolution`   | any wallet        | `AssertedLLM`, before the challenge deadline                             | deposits the ratio bond, creates the vote dispute, `PendingVote`               |

@@ -1,7 +1,7 @@
 use crate::{
     constants::{
-        ASSERTION_SEED, ASSERTION_STATE_ASSERTED, BOND_VAULT_SEED, MAX_AUXILIARY_HASH_LEN,
-        MAX_STATEMENT_LEN, OUTCOME_NONE, PROTOCOL_CONFIG_SEED, TIMESTAMP_NONE,
+        ASSERTION_SEED, ASSERTION_STATE_ASSERTED, BOND_VAULT_SEED, MAX_STATEMENT_LEN, OUTCOME_NONE,
+        PROTOCOL_CONFIG_SEED, RESOLUTION_SPEC_ID_LEN, TIMESTAMP_NONE,
     },
     errors::OpalError,
     state::{AssertionAccount, ProtocolConfig},
@@ -14,7 +14,7 @@ use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 pub struct CreateAssertionArgs {
     pub nonce: u64,
     pub statement: String,
-    pub auxiliary_hash: String,
+    pub resolution_spec_id: [u8; RESOLUTION_SPEC_ID_LEN],
     pub assertion_bond_amount_usdc: u64,
 }
 
@@ -70,10 +70,9 @@ pub fn handler(ctx: Context<CreateAssertion>, args: CreateAssertionArgs) -> Resu
         stmt_bytes.len() <= MAX_STATEMENT_LEN,
         OpalError::StatementTooLong
     );
-    let hash_bytes = args.auxiliary_hash.as_bytes();
     require!(
-        hash_bytes.len() <= MAX_AUXILIARY_HASH_LEN,
-        OpalError::AuxiliaryHashTooLong
+        args.resolution_spec_id != [0u8; RESOLUTION_SPEC_ID_LEN],
+        OpalError::InvalidResolutionSpec
     );
 
     let protocol_config = ctx.accounts.protocol_config.load()?;
@@ -91,14 +90,12 @@ pub fn handler(ctx: Context<CreateAssertion>, args: CreateAssertionArgs) -> Resu
 
     let mut statement = [0u8; MAX_STATEMENT_LEN];
     statement[..stmt_bytes.len()].copy_from_slice(stmt_bytes);
-    let mut auxiliary_hash = [0u8; MAX_AUXILIARY_HASH_LEN];
-    auxiliary_hash[..hash_bytes.len()].copy_from_slice(hash_bytes);
 
     let mut assertion = ctx.accounts.assertion.load_init()?;
     assertion.nonce = args.nonce;
     assertion.asserter = ctx.accounts.asserter.key();
     assertion.statement = statement;
-    assertion.auxiliary_hash = auxiliary_hash;
+    assertion.resolution_spec_id = args.resolution_spec_id;
     assertion.bond_vault = ctx.accounts.bond_vault.key();
     assertion.state = ASSERTION_STATE_ASSERTED;
     assertion.liveness_deadline = liveness_deadline;

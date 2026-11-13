@@ -21,13 +21,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 - Whoever consumes the result creates the assertion and writes the spec. No asserter reward is needed. Asserting stays open to anyone.
 - Conflict of interest isn't treated as a problem: an operator who lies loses users, disputers can always correct it, and the spec is fixed when the market is created.
 
-### Resolution Spec URI
-
-- Store the raw 32-byte Arweave ID (`[u8; 32]`) instead of the `ar://` string. Clients display it as `ar://` + base64url.
-- Why: smaller (32 vs 48 bytes), no text validation on-chain, and one spelling per ID. 43 base64url characters hold 258 bits for a 256-bit ID, so up to four strings decode to the same ID.
-- The program rejects only all-zero bytes. Whether the spec exists and is valid stays the resolver's job.
-- Replaces `auxiliary_hash: [u8; 128]` in code and the planned `[u8; 48]` in the docs.
-
 ### Statement
 
 - Printable ASCII only: bytes `0x20`–`0x7E`, 1–280 bytes, case preserved.
