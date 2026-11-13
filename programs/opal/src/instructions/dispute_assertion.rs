@@ -5,7 +5,7 @@ use crate::{
     },
     errors::OpalError,
     state::{AssertionAccount, LlmDisputeAccount, LlmResolutionRound, ProtocolConfig},
-    utils::{checked_bps, is_pubkey_default},
+    utils::is_pubkey_default,
 };
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
@@ -80,13 +80,9 @@ pub fn handler(ctx: Context<DisputeAssertion>) -> Result<()> {
         OpalError::AssertionAlreadyDisputed
     );
 
-    let bond_amount = checked_bps(
-        assertion.assertion_bond_amount_usdc,
-        protocol_config.llm_dispute_bond_ratio_bps,
-    )?;
+    let bond_amount = protocol_config.participant_bond_usdc;
     drop(assertion);
     drop(protocol_config);
-    require!(bond_amount > 0, OpalError::InsufficientBondAmount);
 
     token::transfer(
         CpiContext::new(

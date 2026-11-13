@@ -18,8 +18,6 @@ pub enum OpalError {
     InvalidOutcomeCode,
     #[msg("Math overflow")]
     MathOverflow,
-    #[msg("Bond amount is below required minimum")]
-    InsufficientBondAmount,
     #[msg("Caller is not authorized")]
     Unauthorized,
     #[msg("Token mint does not match protocol config")]
@@ -46,8 +44,8 @@ pub enum OpalError {
     InvalidDisputerTokenAccount,
     #[msg("Insufficient balance in bond vault")]
     InsufficientVaultBalance,
-    #[msg("Assertion bond minimum must be greater than zero")]
-    InvalidAssertionBondMinimum,
+    #[msg("Participant bond must be greater than zero")]
+    InvalidParticipantBond,
     #[msg("Invalid window configuration")]
     InvalidWindowConfiguration,
 }

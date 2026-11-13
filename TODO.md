@@ -9,13 +9,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 
 ## Direction
 
-### Bonds and windows
-
-- One fixed Participant Bond, equal for the Asserter, LLM Disputer and Vote Disputer (1× at every stage). Simpler for an MVP than letting each asserter pick, and it removes the "bond too big to match" problem.
-- Keep it a `ProtocolConfig` field set at initialization, not a hardcoded constant, so Mainnet can use a different value.
-- Keep 7-day windows until there are enough watchers to catch bad assertions faster. (UMA/Polymarket use 2 hours.)
-- Code today lets the asserter choose any bond above a minimum, with dispute bonds as ratios. Replace that.
-
 ### Integrator as asserter
 
 - Whoever consumes the result creates the assertion and writes the spec. No asserter reward is needed. Asserting stays open to anyone.

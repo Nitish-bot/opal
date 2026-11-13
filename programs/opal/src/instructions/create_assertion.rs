@@ -15,7 +15,6 @@ pub struct CreateAssertionArgs {
     pub nonce: u64,
     pub statement: String,
     pub resolution_spec_id: [u8; RESOLUTION_SPEC_ID_LEN],
-    pub assertion_bond_amount_usdc: u64,
 }
 
 #[derive(Accounts)]
@@ -74,14 +73,11 @@ pub fn handler(ctx: Context<CreateAssertion>, args: CreateAssertionArgs) -> Resu
 
     let protocol_config = ctx.accounts.protocol_config.load()?;
     require!(
-        args.assertion_bond_amount_usdc >= protocol_config.assertion_bond_min_usdc,
-        OpalError::InsufficientBondAmount
-    );
-    require!(
         ctx.accounts.usdc_mint.key() == protocol_config.usdc_mint,
         OpalError::InvalidMint
     );
 
+    let bond_amount = protocol_config.participant_bond_usdc;
     let now = Clock::get()?.unix_timestamp;
     let liveness_deadline = checked_add_i64(now, protocol_config.liveness_window_seconds)?;
 
@@ -102,7 +98,7 @@ pub fn handler(ctx: Context<CreateAssertion>, args: CreateAssertionArgs) -> Resu
     assertion.outcome = OUTCOME_NONE;
     assertion.finalized_at = TIMESTAMP_NONE;
     assertion.dispute_count = 0;
-    assertion.assertion_bond_amount_usdc = args.assertion_bond_amount_usdc;
+    assertion.assertion_bond_amount_usdc = bond_amount;
     assertion.llm_dispute = Pubkey::default();
     assertion.vote_dispute = Pubkey::default();
     assertion.llm_resolution_round = Pubkey::default();
@@ -117,7 +113,7 @@ pub fn handler(ctx: Context<CreateAssertion>, args: CreateAssertionArgs) -> Resu
                 authority: ctx.accounts.asserter.to_account_info(),
             },
         ),
-        args.assertion_bond_amount_usdc,
+        bond_amount,
     )?;
 
     Ok(())

@@ -58,13 +58,12 @@ const OUTCOME = {
 // Windows are long on purpose: tests cross them with `advanceSeconds`, never by waiting.
 const LIVENESS_SECONDS = 3600;
 const CHALLENGE_SECONDS = 1800;
+const PARTICIPANT_BOND = 500;
 
 type ConfigArgs = IdlTypes<Opal>['initializeProtocolConfigArgs'];
 
 const CONFIG_DEFAULTS: Omit<ConfigArgs, 'resolver'> = {
-  assertionBondMinUsdc: new BN(100),
-  llmDisputeBondRatioBps: 5000,
-  voteDisputeBondRatioBps: 3000,
+  participantBondUsdc: new BN(PARTICIPANT_BOND),
   protocolFeeBps: 250,
   livenessWindowSeconds: new BN(LIVENESS_SECONDS),
   llmChallengeWindowSeconds: new BN(CHALLENGE_SECONDS),
@@ -287,18 +286,12 @@ class TestContext {
     };
   }
 
-  async createAssertion(
-    a: Assertion,
-    statement: string,
-    bond: number,
-    resolutionSpecId = randomSpecId()
-  ) {
+  async createAssertion(a: Assertion, statement: string, resolutionSpecId = randomSpecId()) {
     return this.program.methods
       .createAssertion({
         nonce: a.nonce,
         statement,
         resolutionSpecId,
-        assertionBondAmountUsdc: new BN(bond),
       })
       .accounts({
         payer: this.token.asserter.publicKey,
@@ -413,8 +406,8 @@ class TestContext {
 
   // Creates, disputes, resolves via the LLM and finalizes after the challenge window.
   // Returns the balances just before and just after the final settlement.
-  async settleViaLlm(a: Assertion, bond: number, outcome: number) {
-    await this.createAssertion(a, `LLM settlement, outcome ${outcome}`, bond);
+  async settleViaLlm(a: Assertion, outcome: number) {
+    await this.createAssertion(a, `LLM settlement, outcome ${outcome}`);
     await this.disputeAssertion(a);
     await this.submitLlmResolution(a, outcome);
     await advanceSeconds(this.connection, CHALLENGE_SECONDS + 1);
@@ -456,16 +449,16 @@ describe('opal', () => {
 
   // The config rejection tests run before the config exists, so the only way they can
   // reject is by failing validation (not because the PDA is already initialized).
-  it('rejects a zero assertion bond minimum', async () => {
+  it('rejects a zero participant bond', async () => {
     const authority = Keypair.generate();
     await fund(connection, authority.publicKey, 10_000_000_000);
 
     await expectProgramError(
       initializeConfig(program, token, authority, {
         resolver: authority.publicKey,
-        assertionBondMinUsdc: new BN(0),
+        participantBondUsdc: new BN(0),
       }),
-      'InvalidAssertionBondMinimum'
+      'InvalidParticipantBond'
     );
   });
 
@@ -510,9 +503,8 @@ describe('opal', () => {
 
   it('undisputed path: creates, waits, finalizes with correct payouts', async () => {
     const a = ctx.newAssertion();
-    const bond = 200;
 
-    await ctx.createAssertion(a, 'Bitcoin > $100k by 2026', bond);
+    await ctx.createAssertion(a, 'Bitcoin > $100k by 2026');
 
     const acc = await ctx.fetchAssertion(a);
     expect(acc.state).toBe(STATE.ASSERTED);
@@ -530,17 +522,16 @@ describe('opal', () => {
     expect(resolved.outcome).toBe(OUTCOME.TRUE);
     expect(resolved.finalizedAt.toNumber()).toBeGreaterThan(0);
 
-    // fee = 200 * 250 / 10000 = 5
-    expect(after.asserter - before.asserter).toBe(bond - 5);
-    expect(after.treasury - before.treasury).toBe(5);
-    expectConserved(before, after, bond);
+    // fee = 500 * 250 / 10000 = 12 (floored)
+    expect(after.asserter - before.asserter).toBe(500 - 12);
+    expect(after.treasury - before.treasury).toBe(12);
+    expectConserved(before, after, PARTICIPANT_BOND);
   });
 
   it('llm resolution path: disputes, resolves via llm, pays winner', async () => {
     const a = ctx.newAssertion();
-    const bond = 200;
 
-    await ctx.createAssertion(a, 'ETH flips BTC', bond);
+    await ctx.createAssertion(a, 'ETH flips BTC');
     await ctx.disputeAssertion(a);
 
     let acc = await ctx.fetchAssertion(a);
@@ -569,32 +560,32 @@ describe('opal', () => {
     const dispute = await ctx.fetchLlmDispute(a);
     expect(dispute.settlementResolution).toBe(OUTCOME.FALSE);
 
-    // dispute bond = 50% of 200 = 100; fee = 200 * 250 / 10000 = 5.
-    // The disputer was right: they get their 100 back plus the asserter's 200 minus the fee.
-    expect(after.llmDisputer - before.llmDisputer).toBe(100 + 195);
+    // Both bonds are 500; fee = 500 * 250 / 10000 = 12 (floored).
+    // The disputer was right: they get their 500 back plus the asserter's 500 minus the fee.
+    expect(after.llmDisputer - before.llmDisputer).toBe(500 + 488);
     expect(after.asserter - before.asserter).toBe(0);
-    expect(after.treasury - before.treasury).toBe(5);
-    expectConserved(before, after, bond + 100);
+    expect(after.treasury - before.treasury).toBe(12);
+    expectConserved(before, after, 2 * PARTICIPANT_BOND);
   });
 
   it('llm resolution path: a True verdict pays the asserter', async () => {
     const a = ctx.newAssertion();
-    const { before, after } = await ctx.settleViaLlm(a, 200, OUTCOME.TRUE);
+    const { before, after } = await ctx.settleViaLlm(a, OUTCOME.TRUE);
 
     const resolved = await ctx.fetchAssertion(a);
     expect(resolved.state).toBe(STATE.RESOLVED);
     expect(resolved.outcome).toBe(OUTCOME.TRUE);
 
-    // fee = 100 * 250 / 10000 = 2 (floored); the asserter keeps 200 and wins 100 - 2.
-    expect(after.asserter - before.asserter).toBe(200 + 98);
+    // fee = 500 * 250 / 10000 = 12 (floored); the asserter keeps 500 and wins 500 - 12.
+    expect(after.asserter - before.asserter).toBe(500 + 488);
     expect(after.llmDisputer - before.llmDisputer).toBe(0);
-    expect(after.treasury - before.treasury).toBe(2);
-    expectConserved(before, after, 300);
+    expect(after.treasury - before.treasury).toBe(12);
+    expectConserved(before, after, 2 * PARTICIPANT_BOND);
   });
 
   it('llm resolution path: an Unresolvable verdict pays the disputer', async () => {
     const a = ctx.newAssertion();
-    const { before, after } = await ctx.settleViaLlm(a, 200, OUTCOME.UNRESOLVABLE);
+    const { before, after } = await ctx.settleViaLlm(a, OUTCOME.UNRESOLVABLE);
 
     const resolved = await ctx.fetchAssertion(a);
     expect(resolved.state).toBe(STATE.RESOLVED);
@@ -603,17 +594,17 @@ describe('opal', () => {
     const dispute = await ctx.fetchLlmDispute(a);
     expect(dispute.settlementResolution).toBe(OUTCOME.UNRESOLVABLE);
 
-    // Same payout as False: the disputer gets 100 + (200 - 5), the treasury 5.
-    expect(after.llmDisputer - before.llmDisputer).toBe(295);
+    // Same payout as False: the disputer gets 500 + (500 - 12), the treasury 12.
+    expect(after.llmDisputer - before.llmDisputer).toBe(988);
     expect(after.asserter - before.asserter).toBe(0);
-    expect(after.treasury - before.treasury).toBe(5);
-    expectConserved(before, after, 300);
+    expect(after.treasury - before.treasury).toBe(12);
+    expectConserved(before, after, 2 * PARTICIPANT_BOND);
   });
 
   it('full escalation path: challenge moves the assertion to PendingVote', async () => {
     const a = ctx.newAssertion();
 
-    await ctx.createAssertion(a, 'Solana TPS > 10000', 500);
+    await ctx.createAssertion(a, 'Solana TPS > 10000');
     await ctx.disputeAssertion(a);
     await ctx.submitLlmResolution(a, OUTCOME.TRUE);
     await ctx.challengeLlmResolution(a);
@@ -623,8 +614,8 @@ describe('opal', () => {
     expect(acc.disputeCount).toBe(2);
     expect(acc.voteDispute.toBase58()).toBe(a.pdas.voteDispute.toBase58());
 
-    // assertion bond 500 + llm dispute 50% (250) + vote dispute 30% (150)
-    expect(await balanceOf(connection, a.pdas.bondVault)).toBe(500 + 250 + 150);
+    // Asserter, LLM disputer and vote disputer each post one Participant Bond.
+    expect(await balanceOf(connection, a.pdas.bondVault)).toBe(3 * PARTICIPANT_BOND);
   });
 
   it('creates an assertion for an asserter with no SOL, rent paid by another wallet', async () => {
@@ -645,7 +636,7 @@ describe('opal', () => {
       token.mint,
       asserterUsdc,
       token.mintAuthority,
-      200
+      PARTICIPANT_BOND
     );
 
     const a = ctx.newAssertion(asserter.publicKey);
@@ -656,7 +647,6 @@ describe('opal', () => {
         nonce: a.nonce,
         statement: 'Asserted by a wallet with no SOL',
         resolutionSpecId: randomSpecId(),
-        assertionBondAmountUsdc: new BN(200),
       })
       .accounts({
         payer: payer.publicKey,
@@ -674,7 +664,7 @@ describe('opal', () => {
 
     const acc = await ctx.fetchAssertion(a);
     expect(acc.asserter.toBase58()).toBe(asserter.publicKey.toBase58());
-    expect(await balanceOf(connection, a.pdas.bondVault)).toBe(200);
+    expect(await balanceOf(connection, a.pdas.bondVault)).toBe(PARTICIPANT_BOND);
     expect(await connection.getBalance(asserter.publicKey, 'confirmed')).toBe(0);
 
     // The provider wallet pays the transaction fee, so the payer's loss is exactly the rent.
@@ -687,48 +677,43 @@ describe('opal', () => {
 
   it('error: premature finalizeUndisputed', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'Test', 200);
+    await ctx.createAssertion(a, 'Test');
 
     await expectProgramError(ctx.finalizeUndisputed(a), 'DeadlineNotReached');
   });
 
   it('error: creating an assertion twice with the same asserter and nonce', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'First', 200);
+    await ctx.createAssertion(a, 'First');
 
     // The assertion PDA is derived from (asserter, nonce), so it exists already.
-    await expectProgramError(ctx.createAssertion(a, 'Second', 200), 'already in use');
+    await expectProgramError(ctx.createAssertion(a, 'Second'), 'already in use');
   });
 
   it('error: an all-zero resolution spec ID', async () => {
     const a = ctx.newAssertion();
     await expectProgramError(
-      ctx.createAssertion(a, 'No spec', 200, new Array(32).fill(0)),
+      ctx.createAssertion(a, 'No spec', new Array(32).fill(0)),
       'InvalidResolutionSpec'
     );
   });
 
   it('error: an empty statement', async () => {
     const a = ctx.newAssertion();
-    await expectProgramError(ctx.createAssertion(a, '', 200), 'StatementEmpty');
+    await expectProgramError(ctx.createAssertion(a, ''), 'StatementEmpty');
   });
 
   it('error: a statement with a non-ASCII character', async () => {
     const a = ctx.newAssertion();
     await expectProgramError(
-      ctx.createAssertion(a, 'Café opens on Monday', 200),
+      ctx.createAssertion(a, 'Café opens on Monday'),
       'InvalidStatementCharacter'
     );
   });
 
-  it('error: insufficient bond', async () => {
-    const a = ctx.newAssertion();
-    await expectProgramError(ctx.createAssertion(a, 'Fail', 50), 'InsufficientBondAmount');
-  });
-
   it('error: disputing after liveness deadline', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'Late dispute', 200);
+    await ctx.createAssertion(a, 'Late dispute');
     await advanceSeconds(connection, LIVENESS_SECONDS + 1);
 
     await expectProgramError(ctx.disputeAssertion(a), 'DeadlinePassed');
@@ -736,7 +721,7 @@ describe('opal', () => {
 
   it('error: submitLlmResolution before any dispute exists', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'No dispute', 200);
+    await ctx.createAssertion(a, 'No dispute');
 
     // The llm round PDA only exists once the assertion is disputed; until then it is an
     // empty System Program account.
@@ -748,7 +733,7 @@ describe('opal', () => {
 
   it('error: submitLlmResolution from a non-resolver signer', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'Wrong signer', 200);
+    await ctx.createAssertion(a, 'Wrong signer');
     await ctx.disputeAssertion(a);
 
     await expectProgramError(
@@ -759,7 +744,7 @@ describe('opal', () => {
 
   it('error: submitLlmResolution with an outcome the resolver cannot post', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'Too early', 200);
+    await ctx.createAssertion(a, 'Too early');
     await ctx.disputeAssertion(a);
 
     // 2 is reserved for the vote-only outcome; 4 and 255 are not outcomes at all.
@@ -770,7 +755,7 @@ describe('opal', () => {
 
   it('error: submitLlmResolution twice on the same round', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'Double submit', 200);
+    await ctx.createAssertion(a, 'Double submit');
     await ctx.disputeAssertion(a);
     await ctx.submitLlmResolution(a, OUTCOME.TRUE);
 
@@ -779,7 +764,7 @@ describe('opal', () => {
 
   it('accepts an Unresolvable verdict from the resolver', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'Undecidable claim', 200);
+    await ctx.createAssertion(a, 'Undecidable claim');
     await ctx.disputeAssertion(a);
     await ctx.submitLlmResolution(a, OUTCOME.UNRESOLVABLE);
 
@@ -792,7 +777,7 @@ describe('opal', () => {
 
   it('error: finalizeLlmResolution before the challenge deadline', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'Too soon', 200);
+    await ctx.createAssertion(a, 'Too soon');
     await ctx.disputeAssertion(a);
     await ctx.submitLlmResolution(a, OUTCOME.TRUE);
 
@@ -801,7 +786,7 @@ describe('opal', () => {
 
   it('error: challengeLlmResolution after challenge deadline', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'Missed challenge', 200);
+    await ctx.createAssertion(a, 'Missed challenge');
     await ctx.disputeAssertion(a);
     await ctx.submitLlmResolution(a, OUTCOME.TRUE);
     await advanceSeconds(connection, CHALLENGE_SECONDS + 1);
@@ -811,7 +796,7 @@ describe('opal', () => {
 
   it('error: disputing an already-disputed assertion', async () => {
     const a = ctx.newAssertion();
-    await ctx.createAssertion(a, 'Double dispute', 200);
+    await ctx.createAssertion(a, 'Double dispute');
     await ctx.disputeAssertion(a);
 
     // The dispute PDAs exist already, so `init` fails before the handler's state check runs.
@@ -822,9 +807,9 @@ describe('opal', () => {
     const a1 = ctx.newAssertion();
     const a2 = ctx.newAssertion();
 
-    await ctx.createAssertion(a1, 'A1', 200);
+    await ctx.createAssertion(a1, 'A1');
     await ctx.disputeAssertion(a1);
-    await ctx.createAssertion(a2, 'A2', 200);
+    await ctx.createAssertion(a2, 'A2');
     await ctx.disputeAssertion(a2);
 
     // finalizeLlmResolution for a1 with the llmDispute PDA that belongs to a2.
