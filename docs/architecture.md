@@ -18,7 +18,6 @@ What the program does today, and what is left to build. The target rules are in 
 | Signed Assertion ID                                        | To build | `assertion_id` becomes a signer.                                                                                 |
 | Statement validation                                       | To build | Only the 280-byte maximum is checked today.                                                                      |
 | `resolution_spec_uri: [u8; 48]`                            | To build | Replaces `auxiliary_hash: [u8; 128]`, which only checks a maximum length.                                        |
-| Outcome code 2 as `NoConsensus`                            | To build | The constant is still named `OUTCOME_TOO_EARLY`. The resolver already cannot post code 2.                        |
 | Off-chain resolver service                                 | To build | Lives in [jewl-labs/opal-resolver](https://github.com/jewl-labs/opal-resolver), not here.                        |
 | Vote stage                                                 | Gated    | [vote-stage.md](vote-stage.md). Waits on the MagicBlock feasibility spike.                                       |
 

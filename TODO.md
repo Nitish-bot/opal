@@ -83,7 +83,6 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 ## Still to build (from the status table, not re-discussed)
 
 - Resolver Deadline and `ResolverUnavailable`. Today a silent resolver locks both bonds forever.
-- Rename `OUTCOME_TOO_EARLY` to `NoConsensus`.
 - Tests for `settle`'s recipient checks. Nothing asserts `InvalidAsserterTokenAccount`, `InvalidDisputerTokenAccount` or `InvalidTreasuryAccount`, and they are all that stops a finalizer redirecting a payout. Add them with the settlement refactor.
 - Known gaps: a second `dispute_assertion` fails in Anchor's `init` before the `AssertionAlreadyDisputed` guard runs; `anchor build` warns about a program-ID mismatch.
 

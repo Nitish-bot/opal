@@ -50,7 +50,7 @@ const STATE = {
 const OUTCOME = {
   TRUE: code('OUTCOME_TRUE'),
   FALSE: code('OUTCOME_FALSE'),
-  TOO_EARLY: code('OUTCOME_TOO_EARLY'),
+  NO_CONSENSUS: code('OUTCOME_NO_CONSENSUS'),
   UNRESOLVABLE: code('OUTCOME_UNRESOLVABLE'),
   NONE: code('OUTCOME_NONE'),
 };
@@ -662,7 +662,7 @@ describe('opal', () => {
     await ctx.disputeAssertion(a);
 
     // 2 is reserved for the vote-only outcome; 4 and 255 are not outcomes at all.
-    for (const outcome of [OUTCOME.TOO_EARLY, 4, OUTCOME.NONE]) {
+    for (const outcome of [OUTCOME.NO_CONSENSUS, 4, OUTCOME.NONE]) {
       await expectProgramError(ctx.submitLlmResolution(a, outcome), 'InvalidOutcomeCode');
     }
   });

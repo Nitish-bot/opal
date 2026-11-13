@@ -34,7 +34,7 @@ pub const OUTCOME_TRUE: u8 = 0;
 #[constant]
 pub const OUTCOME_FALSE: u8 = 1;
 #[constant]
-pub const OUTCOME_TOO_EARLY: u8 = 2;
+pub const OUTCOME_NO_CONSENSUS: u8 = 2;
 #[constant]
 pub const OUTCOME_UNRESOLVABLE: u8 = 3;
 #[constant]
