@@ -53,6 +53,15 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
   - Found by reading Anchor 1.1.2's source, not tested. Write the failing test first (one wallet asserts and disputes, then finalize with a single token account).
 - For the vote stage: payouts are keyed by role, so one wallet can hold up to three bonds plus a vote.
 
+### Fees
+
+- UMA-style. An undisputed assertion refunds in full: no fee on the honest path.
+- On a dispute, 20% of the losing bond goes to the treasury and the winner gets their own bond plus the other 80%. The share is a `ProtocolConfig` field (`losing_bond_treasury_bps`), so Mainnet can differ.
+- Why: only one first dispute can exist, so a false asserter who expects to be caught could dispute themselves from a second wallet and lock the honest disputer out. With 20% kept, that costs 100 USDC instead of fees. An honest retraction is still allowed and still cheaper than being caught by someone else.
+- `ResolverUnavailable` stays fee-free, since Opal failed to deliver.
+- No vote-stage fees at launch: no Voting Fee, and `NoConsensus` charges nothing. Voters are the scarcest resource, and it removes the rounding accounting.
+- Replaces the docs' 1% Bond Fee on every bond and the 0.1% Voting Fee.
+
 ### Config admin
 
 - Gate `initialize_protocol_config` on the program's upgrade authority (ProgramData check). PR #31 has code worth salvaging for this and for `update_resolver`.
@@ -78,28 +87,9 @@ What we've discussed and considered so far. This is not a fixed plan. "Direction
 - Tests for `settle`'s recipient checks. Nothing asserts `InvalidAsserterTokenAccount`, `InvalidDisputerTokenAccount` or `InvalidTreasuryAccount`, and they are all that stops a finalizer redirecting a payout. Add them with the settlement refactor.
 - Known gaps: a second `dispute_assertion` fails in Anchor's `init` before the `AssertionAlreadyDisputed` guard runs; `anchor build` warns about a program-ID mismatch.
 
-## Open: fee model
+## Resolver trust minimisation: post-MVP
 
-Requirement: disputing your own assertion must cost more than fees.
-
-- Why: only one first dispute can exist. Under the docs' rules (1% fee on every bond), a false asserter who expects to be caught can dispute themselves from a second wallet. They lose about 10 USDC instead of 500, and the honest disputer is locked out and earns nothing, so fewer people watch.
-- What fixes it: the winner doesn't receive the whole losing bond; part goes to the treasury (UMA sends half to its Store). With 20% kept, a self-dispute costs 100 USDC. An honest retraction is still allowed and still cheaper than being caught by someone else.
-
-Models considered, given that integrators create assertions:
-
-- UMA-style: nothing on an undisputed assertion; on a dispute, a share of the losing bond goes to the treasury. Cheapest for integrators; revenue only from disputes, which should be rare.
-- A flat per-assertion fee paid by the integrator at creation, plus the losing-bond share. Predictable revenue; doesn't tax larger bonds.
-- A percentage of every bond (the docs today): taxes the honest path and, alone, doesn't stop self-disputes.
-
-Other points:
-
-- `ResolverUnavailable` stays fee-free, since Opal failed to deliver.
-- Whether `NoConsensus` charges anything.
-- Possibly no voting fee at launch. Voters are the scarcest resource, and it removes the rounding accounting.
-
-## Open: resolver trust minimisation
-
-Undecided. Three things are trusted today: that the resolver fetched sources honestly, ran the stated model on the stated prompt, and posted what the model said.
+Decided for the MVP: a trusted key only, and nothing about the report goes on-chain. The options below are kept for later. Three things are trusted today: that the resolver fetched sources honestly, ran the stated model on the stated prompt, and posted what the model said.
 
 | Option                                      | Removes                                       | Catch                                                                                                   |
 | ------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -116,7 +106,13 @@ Undecided. Three things are trusted today: that the resolver fetched sources hon
 
 ## Open: voting
 
-We want trustlessness for sure. Whether the vote should be private is undecided.
+We want trustlessness for sure. Whether the vote should be private is undecided, so the mechanism is still open. Nothing in the pre-vote program depends on it.
+
+Decided:
+
+- Missed quorum gives `NoConsensus` and refunds every bond, as the docs say. Known consequence: with no bond fee the refund is free, so the loser of an LLM verdict can challenge from a fresh wallet and, on low turnout, void the verdict at no cost.
+- No time-weighted voting, including a late-vote discount to stop sniping. ADR-0003's rejection stands: weighting by time rewards a first-moving attacker.
+- No vote-stage fees at launch (see Fees).
 
 Privacy trade-off:
 
@@ -136,16 +132,30 @@ Mechanisms considered:
 | Multisig arbiter (Devnet)     | n/a                     | The team                                      | One instruction; lets the full lifecycle ship while this is open |
 | Jito NCN                      | n/a                     | Operator set                                  | Poor fit: operators not USDC voters, slashing not live           |
 
-Low turnout:
+Commit-reveal against MagicBlock, the two realistic candidates:
 
-- Chicken-and-egg, agreed. The open question is what a vote that misses quorum does while we grow.
-- Today's docs: missed quorum gives `NoConsensus`, refunding every bond minus fees. The loser of an LLM verdict can always challenge from a fresh wallet and escape for about 10 USDC.
-- Alternative: missed quorum lets the LLM verdict stand and the challenger loses their bond; `NoConsensus` only when quorum is met with no supermajority. This changes ADR-0007.
+|                           | Commit-reveal                                                 | MagicBlock private rollup                                                |
+| ------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Trust                     | Solana only                                                   | Intel TDX, plus MagicBlock as the single operator                        |
+| Hidden while voting       | Choices                                                       | Choices, stake and balances                                              |
+| Attacker sizing an attack | Sees the total, not the split; needs 2x the total to be sure  | Sees nothing                                                             |
+| Honest voters             | See a late stake surge and can answer it                      | See nothing                                                              |
+| Voter effort              | Two transactions; must return to reveal                       | One gasless transaction                                                  |
+| Time to result            | Voting Window plus a reveal period                            | When the window closes                                                   |
+| Vendor outage             | No vendor                                                     | Bonds and unclaimed payouts freeze                                       |
+| Build                     | About 4 instructions in plain Anchor; bonds stay in the vault | Most of `vote-stage.md`, across two runtimes with nothing atomic between |
+| Testing                   | The existing surfpool suite                                   | Privacy only on a TEE-backed environment                                 |
+| Unknowns                  | The non-reveal penalty                                        | The 10-point spike, including "write without read"                       |
+
+- Commit-reveal's one real design problem is stake that is never revealed: the tally becomes visible during the reveal period, so a losing voter would rather stay silent. Slash unrevealed stake exactly like losing stake.
+- The vote is Opal's root of trust: the trusted LLM is acceptable only because the vote backstops it. Whatever the vote trusts, all of Opal trusts.
+- Gas is not a reason for MagicBlock: a Solana transaction costs a fraction of a cent, and rent (paid by the integrator) is about a thousand times that.
+- Not decided. The recommendation on the table is commit-reveal, since trustless is a must and privacy is undecided; MagicBlock only if hidden stake matters more than trust minimisation. ADR-0003 says the rules stay the same either way.
 
 MagicBlock: not needed unless private stake is chosen. VRF only if we use random juror panels.
 
 ## Other considerations
 
-- Unretrievable spec: `protocol.md` says a spec the resolver can't fetch gets no verdict, so bonds refund in full. An asserter could post a URI pointing at nothing and never be slashed. Consider having the resolver post `Unresolvable` after bounded retries (a silent resolver still gives `ResolverUnavailable`).
+- Unretrievable spec: decided. The creating client proves the ID resolves before signing (`protocol.md`, "Before signing"); the program cannot fetch Arweave and only rejects all-zero bytes. If the resolver cannot reach the spec at resolution time it posts no verdict, and the outcome is `ResolverUnavailable` with both bonds refunded. Accepted gap: a custom client can still post an ID that points at nothing and is never slashed.
 - `web/` still describes the old program. `web/AGENTS.md` says the `*_pusd` to `*_usdc` rename is still to come; the landing page names `open_vote`, `finalize_vote_resolution` and `VoteResolutionRound`; one comment cites the deleted `docs/resolution.md`. Fix when the web app starts consuming the IDL.
 - Docs cleanups: "Not in the MVP" is in both `protocol.md` and the glossary; hardcoded 990/495 USDC sit next to the Parameters table; ADR numbers skip 4–6 without explanation; no state-machine or fund-flow diagram.
