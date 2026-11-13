@@ -10,7 +10,6 @@ What the program does today, and what is left to build. The target rules are in 
 | First dispute, resolver verdict, LLM finalization     | Built    | The dispute bond is the same Participant Bond.                                            |
 | Challenge to `PendingVote`                            | Built    | Locks the third bond. Nothing moves the Assertion further until the vote stage exists.    |
 | Push settlement (`settlement.rs`)                     | Built    | All pre-vote payouts go through it.                                                       |
-| Resolver key rotation                                 | To build | `update_resolver`, authority-only, emitting an event. The program emits no events yet.    |
 | Off-chain resolver service                            | To build | Lives in [jewl-labs/opal-resolver](https://github.com/jewl-labs/opal-resolver), not here. |
 | Vote stage                                            | Gated    | [vote-stage.md](vote-stage.md). Waits on the MagicBlock feasibility spike.                |
 
@@ -43,6 +42,7 @@ Dispute and round accounts are seeded by the Assertion key, so Anchor's seeds co
 | `finalize_undisputed`           | anyone            | `Asserted`, no dispute, at or after the liveness deadline                   | settles `Undisputed`, `Resolved` with `True`                                                           |
 | `finalize_llm_resolution`       | anyone            | `AssertedLLM`, at or after the challenge deadline                           | settles `LlmVerdict`, `Resolved` with the verdict                                                      |
 | `finalize_resolver_unavailable` | anyone            | `PendingLLM`, at or after the resolver deadline                             | settles `ResolverUnavailable`: both bonds refund in full, no outcome                                   |
+| `update_resolver`               | config authority  | new key not default, differs from the current one                           | replaces the resolver key, emits `ResolverUpdated`                                                     |
 
 States in code: `Asserted` 0, `PendingLLM` 1, `AssertedLLM` 2, `PendingVote` 3, `Resolved` 5, `ResolverUnavailable` 6. Value 4 is reserved for the vote stage's `Voting`.
 

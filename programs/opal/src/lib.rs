@@ -2,6 +2,7 @@ use anchor_lang::prelude::*;
 
 pub mod constants;
 pub mod errors;
+pub mod events;
 pub mod instructions;
 pub mod settlement;
 pub mod state;
@@ -51,6 +52,10 @@ pub mod opal {
 
     pub fn finalize_resolver_unavailable(ctx: Context<FinalizeResolverUnavailable>) -> Result<()> {
         instructions::finalize_resolver_unavailable::handler(ctx)
+    }
+
+    pub fn update_resolver(ctx: Context<UpdateResolver>, args: UpdateResolverArgs) -> Result<()> {
+        instructions::update_resolver::handler(ctx, args)
     }
 
     pub fn challenge_llm_resolution(ctx: Context<ChallengeLlmResolution>) -> Result<()> {

@@ -30,6 +30,7 @@ programs/opal/src/
   settlement.rs   the only code that moves funds out of a bond vault (pure `plan` + `settle`)
   constants.rs    PDA seeds, state/outcome constants (#[constant] → IDL), sentinels
   errors.rs       OpalError
+  events.rs       #[event] structs, emitted with emit!
   utils.rs        checked_* math, sentinel helpers
   lib.rs          #[program] entry points
 tests/opal.test.ts          the integration suite

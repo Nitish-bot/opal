@@ -10,6 +10,7 @@ pub mod finalize_resolver_unavailable;
 pub mod finalize_undisputed;
 pub mod initialize_protocol_config;
 pub mod submit_llm_resolution;
+pub mod update_resolver;
 
 pub use challenge_llm_resolution::*;
 pub use create_assertion::*;
@@ -19,3 +20,4 @@ pub use finalize_resolver_unavailable::*;
 pub use finalize_undisputed::*;
 pub use initialize_protocol_config::*;
 pub use submit_llm_resolution::*;
+pub use update_resolver::*;

@@ -57,8 +57,7 @@ pub fn handler(
     ctx: Context<InitializeProtocolConfig>,
     args: InitializeProtocolConfigArgs,
 ) -> Result<()> {
-    // The config is immutable after init, so a mis-set resolver would permanently
-    // brick LLM resolution.
+    // A default resolver could never sign a verdict.
     require!(
         !is_pubkey_default(&args.resolver),
         OpalError::ConfigInvariantViolation

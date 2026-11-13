@@ -150,6 +150,16 @@ function randomSpecId(): number[] {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)));
 }
 
+// Reads back the Anchor events a confirmed transaction emitted.
+async function eventsOf(program: Program<Opal>, signature: string) {
+  const tx = await program.provider.connection.getTransaction(signature, {
+    commitment: 'confirmed',
+    maxSupportedTransactionVersion: 0,
+  });
+  const parser = new anchor.EventParser(program.programId, program.coder);
+  return [...parser.parseLogs(tx?.meta?.logMessages ?? [])];
+}
+
 function derivePDAs(asserter: PublicKey, nonce: BN, programId: PublicKey) {
   const [assertion] = PublicKey.findProgramAddressSync(
     [SEEDS.ASSERTION, asserter.toBuffer(), nonce.toArrayLike(Buffer, 'le', 8)],
@@ -400,6 +410,14 @@ class TestContext {
         systemProgram: SystemProgram.programId,
       })
       .signers([this.token.voteDisputer])
+      .rpc({ commitment: 'confirmed' });
+  }
+
+  async updateResolver(newResolver: PublicKey, authority = this.proto.authority) {
+    return this.program.methods
+      .updateResolver({ newResolver })
+      .accounts({ authority: authority.publicKey, protocolConfig: this.proto.configPda })
+      .signers([authority])
       .rpc({ commitment: 'confirmed' });
   }
 
@@ -1126,5 +1144,42 @@ describe('opal', () => {
 
     expect(await balanceOf(connection, wallet)).toBe(walletBefore);
     expect(await balanceOf(connection, a.pdas.bondVault)).toBe(0);
+  });
+
+  // Resolver rotation changes the singleton config, so these run after every test that
+  // relies on the original resolver. `proto.resolver` always tracks the live key.
+  it('error: updateResolver from a wallet that is not the config authority', async () => {
+    await expectProgramError(
+      ctx.updateResolver(Keypair.generate().publicKey, Keypair.generate()),
+      'Unauthorized'
+    );
+  });
+
+  it('error: updateResolver to the default key or the current key', async () => {
+    await expectProgramError(ctx.updateResolver(PublicKey.default), 'ConfigInvariantViolation');
+    await expectProgramError(
+      ctx.updateResolver(proto.resolver.publicKey),
+      'ConfigInvariantViolation'
+    );
+  });
+
+  it('updateResolver rotates the key: the old one is rejected, the new one posts', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Resolved after a key rotation');
+    await ctx.disputeAssertion(a);
+
+    const oldResolver = proto.resolver;
+    const newResolver = Keypair.generate();
+    const signature = await ctx.updateResolver(newResolver.publicKey);
+    proto.resolver = newResolver;
+
+    const events = await eventsOf(program, signature);
+    expect(events.map((e) => e.name)).toEqual(['resolverUpdated']);
+    expect(events[0].data.oldResolver.toBase58()).toBe(oldResolver.publicKey.toBase58());
+    expect(events[0].data.newResolver.toBase58()).toBe(newResolver.publicKey.toBase58());
+
+    await expectProgramError(ctx.submitLlmResolution(a, OUTCOME.TRUE, oldResolver), 'Unauthorized');
+    await ctx.submitLlmResolution(a, OUTCOME.TRUE);
+    expect((await ctx.fetchAssertion(a)).state).toBe(STATE.ASSERTED_LLM);
   });
 });
