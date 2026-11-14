@@ -44,13 +44,11 @@ pub struct PayoutAccounts<'a, 'info> {
     pub assertion: &'a AccountInfo<'info>,
     pub asserter_usdc: &'a Account<'info, TokenAccount>,
     pub llm_disputer_usdc: Option<&'a Account<'info, TokenAccount>>,
-    /// `None` only where the settlement cannot pay the treasury.
-    pub treasury_usdc: Option<&'a Account<'info, TokenAccount>>,
+    pub treasury_usdc: &'a Account<'info, TokenAccount>,
 }
 
 /// Validates recipient owners (`InvalidAsserterTokenAccount` / `InvalidDisputerTokenAccount`)
-/// and the treasury key if one is passed (`InvalidTreasuryAccount`, also raised when the
-/// treasury is owed a payout but no account is passed), plans the payouts, checks the vault covers
+/// and the treasury key (`InvalidTreasuryAccount`), plans the payouts, checks the vault covers
 /// the bonds (`InsufficientVaultBalance`), then transfers every non-zero leg signed by the
 /// assertion PDA. Nothing moves if any check fails.
 pub fn settle(
@@ -80,19 +78,13 @@ pub fn settle(
             OpalError::InvalidDisputerTokenAccount
         );
     }
-    if let Some(treasury_usdc) = accounts.treasury_usdc {
-        require!(
-            treasury_usdc.key() == treasury,
-            OpalError::InvalidTreasuryAccount
-        );
-    }
+    require!(
+        accounts.treasury_usdc.key() == treasury,
+        OpalError::InvalidTreasuryAccount
+    );
 
     let llm_disputer_bond = positions.llm_disputer.map_or(0, |(_, bond)| bond);
     let payouts = plan(s, positions.asserter_bond, llm_disputer_bond, treasury_bps)?;
-    require!(
-        accounts.treasury_usdc.is_some() || payouts.treasury == 0,
-        OpalError::InvalidTreasuryAccount
-    );
 
     let bonds = positions
         .asserter_bond
@@ -117,9 +109,12 @@ pub fn settle(
             signer_seeds,
         )?;
     }
-    if let Some(treasury_usdc) = accounts.treasury_usdc {
-        pay(&accounts, treasury_usdc, payouts.treasury, signer_seeds)?;
-    }
+    pay(
+        &accounts,
+        accounts.treasury_usdc,
+        payouts.treasury,
+        signer_seeds,
+    )?;
 
     Ok(payouts)
 }

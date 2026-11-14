@@ -56,7 +56,7 @@ States in code: `Asserted` 0, `PendingLLM` 1, `AssertedLLM` 2, `PendingVote` 3, 
 settle(Settlement::LlmVerdict { outcome }, &positions, treasury_bps, treasury, accounts, signer_seeds)?;
 ```
 
-`settle` checks the recipient token-account owners, the treasury key (when the instruction takes a treasury account) and vault coverage before moving anything, then transfers each non-zero leg signed by the Assertion PDA. The private `plan` function computes the payouts, and its unit tests pin the numbers and check that payouts always sum to the bonds. When the fee and bond rules change, the change goes in `plan` and its test table. The vote stage does not extend this module: its payouts are claims ([vote-stage.md](vote-stage.md)).
+`settle` checks the recipient token-account owners, the treasury key and vault coverage before moving anything, then transfers each non-zero leg signed by the Assertion PDA. The private `plan` function computes the payouts, and its unit tests pin the numbers and check that payouts always sum to the bonds. When the fee and bond rules change, the change goes in `plan` and its test table. The vote stage does not extend this module: its payouts are claims ([vote-stage.md](vote-stage.md)).
 
 ## Testing
 

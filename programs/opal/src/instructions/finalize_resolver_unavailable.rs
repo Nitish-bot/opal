@@ -60,10 +60,17 @@ pub struct FinalizeResolverUnavailable<'info> {
     )]
     pub llm_disputer_usdc: Account<'info, TokenAccount>,
 
+    // Read-only: a resolver timeout never pays the treasury, but `settle` still checks the
+    // key. Read-only fields are outside Anchor's duplicate-mutable check, so no `dup`.
+    #[account(
+        token::mint = usdc_mint,
+    )]
+    pub treasury_usdc: Account<'info, TokenAccount>,
+
     pub token_program: Program<'info, Token>,
 }
 
-// No treasury account: a resolver timeout refunds every bond in full.
+// A resolver timeout refunds every bond in full; the treasury leg is zero.
 pub fn handler(ctx: Context<FinalizeResolverUnavailable>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
 
@@ -107,7 +114,7 @@ pub fn handler(ctx: Context<FinalizeResolverUnavailable>) -> Result<()> {
             assertion: ctx.accounts.assertion.as_ref(),
             asserter_usdc: &ctx.accounts.asserter_usdc,
             llm_disputer_usdc: Some(&ctx.accounts.llm_disputer_usdc),
-            treasury_usdc: None,
+            treasury_usdc: &ctx.accounts.treasury_usdc,
         },
         signer_seeds,
     )?;

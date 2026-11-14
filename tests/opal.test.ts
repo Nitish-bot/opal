@@ -437,10 +437,12 @@ class TestContext {
       .rpc({ commitment: 'confirmed' });
   }
 
-  // Takes no treasury account: a resolver timeout pays the treasury nothing.
+  // The treasury account is read-only here: a resolver timeout pays the treasury nothing.
   async finalizeResolverUnavailable(
     a: Assertion,
-    overrides: Partial<Pick<FinalizeAccounts, 'asserterUsdc' | 'llmDisputerUsdc'>> = {}
+    overrides: Partial<
+      Pick<FinalizeAccounts, 'asserterUsdc' | 'llmDisputerUsdc' | 'treasuryUsdc'>
+    > = {}
   ) {
     return this.program.methods
       .finalizeResolverUnavailable()
@@ -454,6 +456,7 @@ class TestContext {
         bondVault: a.pdas.bondVault,
         asserterUsdc: this.token.asserterAta,
         llmDisputerUsdc: this.token.llmDisputerAta,
+        treasuryUsdc: this.proto.treasuryAta,
         tokenProgram: TOKEN_PROGRAM_ID,
         ...overrides,
       })
@@ -1148,6 +1151,19 @@ describe('opal', () => {
     );
   });
 
+  it('error: finalizeResolverUnavailable with a wrong treasury token account', async () => {
+    const a = ctx.newAssertion();
+    await ctx.createAssertion(a, 'Timeout, wrong treasury account');
+    await ctx.disputeAssertion(a);
+    await advanceSeconds(connection, RESOLVER_DEADLINE_SECONDS + 1);
+
+    await ctx.expectRejectedWithoutTransfers(
+      a,
+      () => ctx.finalizeResolverUnavailable(a, { treasuryUsdc: token.voteDisputerAta }),
+      'InvalidTreasuryAccount'
+    );
+  });
+
   it('one wallet asserts and disputes, then gets both bonds back on a resolver timeout', async () => {
     const a = ctx.newAssertion();
     const wallet = token.asserterAta;
@@ -1159,6 +1175,41 @@ describe('opal', () => {
     await ctx.finalizeResolverUnavailable(a, { llmDisputerUsdc: wallet });
 
     expect(await balanceOf(connection, wallet)).toBe(walletBefore);
+    expect(await balanceOf(connection, a.pdas.bondVault)).toBe(0);
+  });
+
+  it('the treasury owner asserts, then gets its bond back on a resolver timeout', async () => {
+    const a = ctx.newAssertion(token.treasury.publicKey);
+    const treasuryBefore = await balanceOf(connection, proto.treasuryAta);
+    const disputerBefore = await balanceOf(connection, token.llmDisputerAta);
+
+    await program.methods
+      .createAssertion({
+        nonce: a.nonce,
+        statement: 'Asserted by the treasury owner, resolver silent',
+        resolutionSpecId: randomSpecId(),
+      })
+      .accounts({
+        payer: token.treasury.publicKey,
+        asserter: token.treasury.publicKey,
+        protocolConfig: proto.configPda,
+        usdcMint: token.mint,
+        assertion: a.pdas.assertion,
+        bondVault: a.pdas.bondVault,
+        asserterUsdc: proto.treasuryAta,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([token.treasury])
+      .rpc({ commitment: 'confirmed' });
+    await ctx.disputeAssertion(a);
+    await advanceSeconds(connection, RESOLVER_DEADLINE_SECONDS + 1);
+
+    // The treasury token account is the writable asserter recipient and the read-only treasury.
+    await ctx.finalizeResolverUnavailable(a, { asserterUsdc: proto.treasuryAta });
+
+    expect(await balanceOf(connection, proto.treasuryAta)).toBe(treasuryBefore);
+    expect(await balanceOf(connection, token.llmDisputerAta)).toBe(disputerBefore);
     expect(await balanceOf(connection, a.pdas.bondVault)).toBe(0);
   });
 
