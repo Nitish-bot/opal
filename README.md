@@ -1,36 +1,43 @@
 # Opal
 
-A Solana optimistic oracle for natural-language statements.
+Opal answers questions for markets on Solana. Integrator programs read the answers and settle their own markets. Opal holds no market funds.
 
-An asserter posts a statement, a USDC bond and a Resolution Spec, the rubric for how the statement is judged. The statement resolves `True` unless someone disputes it. The first dispute goes to a trusted LLM resolver, and challenging that verdict escalates to a private staked vote. Opal resolves _rubric-relative_ truth: it applies each assertion's spec rather than judging reality.
+## Integrating with Opal
 
-Target use case: resolving prediction markets on questions no price feed can answer, such as "Kanye West's Delhi concert got postponed".
+Create the Question when you create the market. Upload its Specification to Arweave first: a JSON file of up to 16 KB with this shape.
 
-## Docs
-
-- [Glossary](docs/glossary.md): the vocabulary. Start here.
-- [Protocol](docs/protocol.md): every MVP rule and parameter.
-- [Architecture](docs/architecture.md): the program as built, and what is left to build.
-- [Vote stage](docs/vote-stage.md): the gated private-vote design.
-- [Decisions](docs/adr/): why the four most-questioned choices were made.
-- [AGENTS.md](AGENTS.md): how to work in this repo.
-- [Web frontend](web/README.md): the Next.js app (mock data, no program integration yet).
-
-## Quickstart
-
-Requirements: Solana CLI 3.1+, Anchor 1.1.2, surfpool 1.4+, Bun, Rust 1.89.0.
-
-```bash
-bun install
-anchor build         # program, target/idl and target/types
-anchor test          # TypeScript integration suite on surfpool
-cargo test -p opal   # pure Rust unit tests
+```json
+{
+  "version": 1,
+  "title": "Who wins the 2028 US presidential election?",
+  "outcomes": [
+    { "name": "Alice" },
+    { "name": "Bob" },
+    { "name": "Carol" },
+    { "name": "Other", "description": "Any candidate not listed above" }
+  ],
+  "rules": "The winner is the candidate certified by ..."
+}
 ```
 
-## Security
+A Yes/No Question lists two Outcomes, `{ "name": "Yes" }` and `{ "name": "No" }`. Every Question lists 2 to 32 Outcomes in a fixed order, and `description` is optional. On-chain, the Question stores only the file's Arweave address, byte length and SHA-256 hash, plus how many Outcomes it lists. That keeps Question creation small enough for an ordinary legacy or v0 transaction alongside your own market-creation instructions.
 
-Not audited. Don't use in production.
+Bind each market or bet to the Question's address and an Outcome's index. The Answer is exactly one Outcome, or Void:
 
-## License
+| The Question's Answer | What a market bound to Outcome *i* reads |
+| --- | --- |
+| Outcome *i* | Yes |
+| Another Outcome | No |
+| Void | Void |
 
-Not selected yet.
+If your list might miss the real result, add an "Other" Outcome. Without one, a result you didn't list ends as Void. What Void means for your funds is up to you; disclose it before users trade.
+
+You can settle as soon as a Question is Resolved, or as soon as an Answered Question's Review window ends. At that point the Answer is final and the Reviewer can no longer change it. Anyone can update the stored state to Resolved.
+
+## Prototype resolution
+
+The prototype uses one Parallel Task API job per Attempt, with Chainlink CRE collecting the result and delivering it to Opal. A multi-model Panel and its Threshold come later. Per-Attempt logs stay in CRE monitoring for debugging.
+
+An Attempt counts when Opal accepts the report for the current request, including a report that says it is too early to answer. A request can be renewed after 15 minutes without a report. Counted Attempts are spaced by the Integrator's configured interval, which defaults to 12 hours. After three counted Attempts without an Answer, the Question's Answer is Void, subject to its Review window. When fees apply, the Integrator pays one USDC Fee per Question at creation.
+
+Opal accepts reports for a Pending Question only before its Deadline. At or after the Deadline, anyone can post Void for a Question that is still Pending, and its configured Review window begins when Void is posted. Any Review window already in progress continues to its original end time.
