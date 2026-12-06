@@ -1,7 +1,8 @@
 use {
     crate::{
         error::OpalError, Answer, AnswerPosted, Config, ConfigSettings, Decider, Question,
-        QuestionState, CONFIG_SEED, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
+        QuestionState, CONFIG_SEED, FORWARDER_AUTHORITY_SEED, WORKFLOW_NAME_LENGTH,
+        WORKFLOW_OWNER_LENGTH,
     },
     anchor_lang::prelude::*,
 };
@@ -53,7 +54,7 @@ struct ReportPayload {
 fn get_forwarder_authority(settings: &ConfigSettings) -> Pubkey {
     Pubkey::find_program_address(
         &[
-            b"forwarder",
+            FORWARDER_AUTHORITY_SEED,
             settings.forwarder_state.as_ref(),
             crate::ID.as_ref(),
         ],
@@ -103,7 +104,7 @@ pub fn handle_on_report(
     question.counted_attempts = question
         .counted_attempts
         .checked_add(1)
-        .ok_or(OpalError::TooManyAttempts)?;
+        .ok_or(OpalError::Overflow)?;
     question.last_counted_attempt_at = Some(now);
     question.requested_at = None;
     question.answer = Some(answer);

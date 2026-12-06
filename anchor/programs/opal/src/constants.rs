@@ -3,6 +3,10 @@ use anchor_lang::prelude::*;
 #[constant]
 pub const CONFIG_SEED: &[u8] = b"config";
 
+/// The first seed of the forwarder's authority for Opal, a PDA of Chainlink's
+/// forwarder program.
+pub const FORWARDER_AUTHORITY_SEED: &[u8] = b"forwarder";
+
 /// Length of the workflow owner in a CRE report's metadata.
 pub const WORKFLOW_OWNER_LENGTH: usize = 20;
 

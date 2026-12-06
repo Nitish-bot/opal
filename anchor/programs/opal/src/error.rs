@@ -6,14 +6,10 @@ pub enum OpalError {
     NotUpgradeAuthority,
     #[msg("Only the Admin can update the Config")]
     NotAdmin,
-    #[msg("A time or duration is too large")]
-    TimeOverflow,
+    #[msg("A time, duration or count is too large")]
+    Overflow,
     #[msg("Attempts can't be requested before the Question's Ask time")]
     BeforeAskTime,
-    #[msg("The Question has used every Attempt request number")]
-    TooManyRequests,
-    #[msg("The Question has already counted the most Attempts it can")]
-    TooManyAttempts,
     #[msg("The report didn't come from the forwarder state in the Config")]
     WrongForwarderState,
     #[msg("The report wasn't signed by the forwarder's authority for Opal")]

@@ -35,7 +35,7 @@ pub fn handle_create_question(
     let default_deadline = settings
         .ask_time
         .checked_add(DEFAULT_DEADLINE_AFTER_ASK_TIME)
-        .ok_or(OpalError::TimeOverflow)?;
+        .ok_or(OpalError::Overflow)?;
 
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),

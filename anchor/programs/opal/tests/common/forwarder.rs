@@ -10,18 +10,18 @@ use {
         solana_program::{instruction::Instruction, system_program},
         AnchorSerialize,
     },
-    opal::ConfigSettings,
+    opal::{ConfigSettings, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH},
     solana_keypair::Keypair,
     solana_sha256_hasher::hash,
     solana_signer::Signer,
 };
 
 /// CRE's simulator always reports this workflow owner.
-pub const WORKFLOW_OWNER: [u8; 20] = [0xaa; 20];
+pub const WORKFLOW_OWNER: [u8; WORKFLOW_OWNER_LENGTH] = [0xaa; 20];
 
 /// A workflow name as CRE encodes it: the first 10 hex characters of the
 /// SHA-256 of the name, as ASCII.
-pub const WORKFLOW_NAME: [u8; 10] = *b"5e7a1c9d0b";
+pub const WORKFLOW_NAME: [u8; WORKFLOW_NAME_LENGTH] = *b"5e7a1c9d0b";
 
 /// The metadata the forwarder keeps for itself before the 64 bytes it passes
 /// on: a version byte, the workflow execution ID and 12 more bytes.
@@ -33,8 +33,8 @@ const REPORT_CONTEXT_LENGTH: usize = 96;
 
 /// The workflow a report claims to come from.
 pub struct Workflow {
-    pub owner: [u8; 20],
-    pub name: [u8; 10],
+    pub owner: [u8; WORKFLOW_OWNER_LENGTH],
+    pub name: [u8; WORKFLOW_NAME_LENGTH],
 }
 
 pub const CONFIGURED_WORKFLOW: Workflow = Workflow {
@@ -58,15 +58,19 @@ pub fn create_mock_forwarder_settings(env: &mut TestEnv) -> ConfigSettings {
         treasury: env.create_token_account(&DEVNET_USDC, &Pubkey::new_unique()),
         forwarder_program: MOCK_FORWARDER_PROGRAM,
         forwarder_state: MOCK_FORWARDER_STATE,
-        workflow_owner: WORKFLOW_OWNER,
-        workflow_name: WORKFLOW_NAME,
+        workflow_owner: CONFIGURED_WORKFLOW.owner,
+        workflow_name: CONFIGURED_WORKFLOW.name,
     }
 }
 
 /// The forwarder's authority for Opal, which signs every report it delivers.
 pub fn get_forwarder_authority(forwarder_state: &Pubkey) -> Pubkey {
     Pubkey::find_program_address(
-        &[b"forwarder", forwarder_state.as_ref(), opal::ID.as_ref()],
+        &[
+            opal::FORWARDER_AUTHORITY_SEED,
+            forwarder_state.as_ref(),
+            opal::ID.as_ref(),
+        ],
         &MOCK_FORWARDER_PROGRAM,
     )
     .0
@@ -97,6 +101,20 @@ pub fn create_forwarder_state(env: &mut TestEnv) -> Pubkey {
     state.pubkey()
 }
 
+/// Builds the 64 bytes of metadata the forwarder passes to Opal: workflow CID,
+/// workflow name, workflow owner, report ID.
+pub fn build_report_metadata(workflow: &Workflow) -> Vec<u8> {
+    let workflow_cid = [3; 32];
+    let report_id = [0, 1];
+    [
+        workflow_cid.as_slice(),
+        &workflow.name,
+        &workflow.owner,
+        &report_id,
+    ]
+    .concat()
+}
+
 /// Builds the payload Opal reads: the request number, then the Answer byte.
 pub fn build_report_payload(request_number: u32, answer: u8) -> Vec<u8> {
     [request_number.to_le_bytes().as_slice(), &[answer]].concat()
@@ -118,20 +136,17 @@ pub fn build_forwarder_report_instruction(
     let account_hash =
         hash(&receiver_accounts.map(|address| address.to_bytes()).concat()).to_bytes();
 
+    // The forwarder reads the workflow execution ID from bytes 1 to 33 of its
+    // own metadata, to name the transmission.
     let mut forwarder_metadata = [0; FORWARDER_METADATA_LENGTH];
     forwarder_metadata[1..33].copy_from_slice(&Pubkey::new_unique().to_bytes());
-    let workflow_cid = [3; 32];
-    let report_id = [0, 1];
     let forwarder_report = ForwarderReport {
         account_hash,
         payload,
     };
     let raw_report = [
         forwarder_metadata.as_slice(),
-        &workflow_cid,
-        &workflow.name,
-        &workflow.owner,
-        &report_id,
+        &build_report_metadata(workflow),
         &borsh::to_vec(&forwarder_report).unwrap(),
     ]
     .concat();

@@ -347,8 +347,8 @@
     },
     {
       "code": 6002,
-      "name": "TimeOverflow",
-      "msg": "A time or duration is too large"
+      "name": "Overflow",
+      "msg": "A time, duration or count is too large"
     },
     {
       "code": 6003,
@@ -357,41 +357,31 @@
     },
     {
       "code": 6004,
-      "name": "TooManyRequests",
-      "msg": "The Question has used every Attempt request number"
-    },
-    {
-      "code": 6005,
-      "name": "TooManyAttempts",
-      "msg": "The Question has already counted the most Attempts it can"
-    },
-    {
-      "code": 6006,
       "name": "WrongForwarderState",
       "msg": "The report didn't come from the forwarder state in the Config"
     },
     {
-      "code": 6007,
+      "code": 6005,
       "name": "WrongForwarderAuthority",
       "msg": "The report wasn't signed by the forwarder's authority for Opal"
     },
     {
-      "code": 6008,
+      "code": 6006,
       "name": "InvalidReportMetadata",
       "msg": "The report's metadata isn't the 64 bytes CRE sends"
     },
     {
-      "code": 6009,
+      "code": 6007,
       "name": "WrongWorkflowOwner",
       "msg": "The report came from a workflow owner the Config doesn't trust"
     },
     {
-      "code": 6010,
+      "code": 6008,
       "name": "WrongWorkflowName",
       "msg": "The report came from a workflow name the Config doesn't trust"
     },
     {
-      "code": 6011,
+      "code": 6009,
       "name": "InvalidReportPayload",
       "msg": "The report's payload isn't 5 bytes: a request number, then an Answer"
     }

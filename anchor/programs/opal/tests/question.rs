@@ -76,7 +76,7 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
     assert_eq!(get_error_code(result), u32::from(OpalError::BeforeAskTime));
 
     env.set_unix_timestamp(ASK_TIME);
-    let metadata = env
+    let transaction = env
         .send_transaction(
             &[build_request_attempt_instruction(&question)],
             &[&requester],
@@ -84,7 +84,7 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
         .unwrap();
 
     assert_eq!(
-        get_events::<AttemptRequested>(&metadata),
+        get_events::<AttemptRequested>(&transaction),
         vec![AttemptRequested {
             question,
             request_number: 1

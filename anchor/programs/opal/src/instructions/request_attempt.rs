@@ -17,7 +17,7 @@ pub fn handle_request_attempt(context: Context<RequestAttemptAccountConstraints>
     question.request_number = question
         .request_number
         .checked_add(1)
-        .ok_or(OpalError::TooManyRequests)?;
+        .ok_or(OpalError::Overflow)?;
     question.requested_at = Some(now);
 
     emit!(AttemptRequested {

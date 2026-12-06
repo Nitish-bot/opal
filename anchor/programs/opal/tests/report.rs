@@ -7,9 +7,9 @@ use {
     },
     common::{
         forwarder::{
-            build_forwarder_report_instruction, build_report_payload, create_forwarder_state,
-            create_mock_forwarder_settings, get_forwarder_authority, Workflow, CONFIGURED_WORKFLOW,
-            WORKFLOW_NAME, WORKFLOW_OWNER,
+            build_forwarder_report_instruction, build_report_metadata, build_report_payload,
+            create_forwarder_state, create_mock_forwarder_settings, get_forwarder_authority,
+            Workflow, CONFIGURED_WORKFLOW, WORKFLOW_NAME, WORKFLOW_OWNER,
         },
         get_config_address, get_error_code, get_events,
         question::{build_request_attempt_instruction, create_yes_no_question, ASK_TIME},
@@ -72,9 +72,8 @@ fn build_direct_report_instruction(question: &Pubkey, forwarder_authority: &Pubk
         question: *question,
         config: get_config_address(),
     };
-    let metadata = [[3; 32].as_slice(), &WORKFLOW_NAME, &WORKFLOW_OWNER, &[0, 1]].concat();
     let data = opal::instruction::OnReport {
-        metadata,
+        metadata: build_report_metadata(&CONFIGURED_WORKFLOW),
         report: build_report_payload(1, YES),
     }
     .data();
@@ -99,12 +98,12 @@ fn panel_answer_resolves_a_question_without_a_reviewer() {
         &CONFIGURED_WORKFLOW,
         build_report_payload(1, no),
     );
-    let metadata = env
+    let transaction = env
         .send_transaction(&[instruction], &[&transmitter])
         .unwrap();
 
     assert_eq!(
-        get_events::<AnswerPosted>(&metadata),
+        get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
             answer: Answer::Outcome(no),

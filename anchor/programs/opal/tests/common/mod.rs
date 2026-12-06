@@ -192,8 +192,10 @@ pub fn build_initialize_config_instruction(
 
 /// Decodes the Anchor events of type `T` that a transaction emitted, including
 /// those emitted inside a CPI.
-pub fn get_events<T: AnchorDeserialize + Discriminator>(metadata: &TransactionMetadata) -> Vec<T> {
-    metadata
+pub fn get_events<T: AnchorDeserialize + Discriminator>(
+    transaction: &TransactionMetadata,
+) -> Vec<T> {
+    transaction
         .logs
         .iter()
         .filter_map(|log| log.strip_prefix("Program data: "))
