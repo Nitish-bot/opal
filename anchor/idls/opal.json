@@ -382,56 +382,51 @@
     },
     {
       "code": 6005,
-      "name": "NoAttemptsLeft",
-      "msg": "The Question has no counted Attempts left"
-    },
-    {
-      "code": 6006,
       "name": "QuestionNotPending",
       "msg": "The Question isn't Pending"
     },
     {
-      "code": 6007,
+      "code": 6006,
       "name": "AttemptIntervalNotPassed",
       "msg": "The Question's Attempt interval hasn't passed since its last counted Attempt"
     },
     {
-      "code": 6008,
+      "code": 6007,
       "name": "RequestStillOpen",
       "msg": "Another Attempt request is still open"
     },
     {
-      "code": 6009,
+      "code": 6008,
       "name": "BeforeDeadline",
       "msg": "A Question can't be voided before its Deadline"
     },
     {
-      "code": 6010,
+      "code": 6009,
       "name": "WrongForwarderState",
       "msg": "The report didn't come from the forwarder state in the Config"
     },
     {
-      "code": 6011,
+      "code": 6010,
       "name": "WrongForwarderAuthority",
       "msg": "The report wasn't signed by the forwarder's authority for Opal"
     },
     {
-      "code": 6012,
+      "code": 6011,
       "name": "InvalidReportMetadata",
       "msg": "The report's metadata isn't the 64 bytes CRE sends"
     },
     {
-      "code": 6013,
+      "code": 6012,
       "name": "WrongWorkflowOwner",
       "msg": "The report came from a workflow owner the Config doesn't trust"
     },
     {
-      "code": 6014,
+      "code": 6013,
       "name": "WrongWorkflowName",
       "msg": "The report came from a workflow name the Config doesn't trust"
     },
     {
-      "code": 6015,
+      "code": 6014,
       "name": "InvalidReportPayload",
       "msg": "The report's payload isn't 5 bytes: a request number, then an Answer"
     }

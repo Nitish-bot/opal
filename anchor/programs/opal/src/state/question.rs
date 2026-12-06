@@ -1,4 +1,4 @@
-use anchor_lang::prelude::*;
+use {crate::AnswerPosted, anchor_lang::prelude::*};
 
 /// A Question, at the PDA with seeds `question`, its creator and the creator's
 /// 64-bit ID. The creator and the state come first, at fixed offsets, so
@@ -31,6 +31,28 @@ pub struct Question {
     pub decided_by: Option<Decider>,
     pub posted_at: Option<i64>,
     pub bump: u8,
+}
+
+impl Question {
+    /// Posts a Pending Question's Answer at `now` and emits `AnswerPosted`. A
+    /// Question with a Reviewer becomes Answered, so its Review window starts
+    /// now; one without becomes Resolved at once.
+    pub fn post_answer(&mut self, address: Pubkey, answer: Answer, decided_by: Decider, now: i64) {
+        self.answer = Some(answer);
+        self.decided_by = Some(decided_by);
+        self.posted_at = Some(now);
+        self.state = if self.reviewer.is_some() {
+            QuestionState::Answered
+        } else {
+            QuestionState::Resolved
+        };
+
+        emit!(AnswerPosted {
+            question: address,
+            answer,
+            decided_by,
+        });
+    }
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]

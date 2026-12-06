@@ -1,5 +1,5 @@
 use {
-    crate::{answer::post_answer, error::OpalError, Answer, Decider, Question, QuestionState},
+    crate::{error::OpalError, Answer, Decider, Question, QuestionState},
     anchor_lang::prelude::*,
 };
 
@@ -20,6 +20,9 @@ pub fn handle_void_after_deadline(
     );
     require!(now >= question.deadline, OpalError::BeforeDeadline);
 
-    post_answer(question, Answer::Void, Decider::DeadlineExceeded, now);
+    // No request can be answered any more, so none is open.
+    question.requested_at = None;
+    let address = question.key();
+    question.post_answer(address, Answer::Void, Decider::DeadlineExceeded, now);
     Ok(())
 }

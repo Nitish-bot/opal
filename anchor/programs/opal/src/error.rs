@@ -12,8 +12,6 @@ pub enum OpalError {
     BeforeAskTime,
     #[msg("Attempts can't be requested at or after the Question's Deadline")]
     AtOrAfterDeadline,
-    #[msg("The Question has no counted Attempts left")]
-    NoAttemptsLeft,
     #[msg("The Question isn't Pending")]
     QuestionNotPending,
     #[msg("The Question's Attempt interval hasn't passed since its last counted Attempt")]

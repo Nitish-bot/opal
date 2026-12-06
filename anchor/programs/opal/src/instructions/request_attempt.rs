@@ -1,8 +1,5 @@
 use {
-    crate::{
-        error::OpalError, AttemptRequested, Question, QuestionState, MAX_COUNTED_ATTEMPTS,
-        REQUEST_LIFETIME,
-    },
+    crate::{error::OpalError, AttemptRequested, Question, QuestionState, REQUEST_LIFETIME},
     anchor_lang::prelude::*,
 };
 
@@ -17,12 +14,8 @@ pub fn handle_request_attempt(context: Context<RequestAttemptAccountConstraints>
     let question = &mut context.accounts.question;
     require!(now >= question.ask_time, OpalError::BeforeAskTime);
     require!(now < question.deadline, OpalError::AtOrAfterDeadline);
-    // Checked before the state: the third counted Attempt always leaves the
-    // Question Answered or Resolved, and this names why.
-    require!(
-        question.counted_attempts < MAX_COUNTED_ATTEMPTS,
-        OpalError::NoAttemptsLeft
-    );
+    // The third counted Attempt always posts an Answer, so this also refuses
+    // requests after three counted Attempts.
     require!(
         question.state == QuestionState::Pending,
         OpalError::QuestionNotPending

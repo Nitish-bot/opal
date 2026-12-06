@@ -1,8 +1,8 @@
 use {
     crate::{
-        answer::post_answer, error::OpalError, Answer, Config, ConfigSettings, Decider, Question,
-        QuestionState, CONFIG_SEED, FORWARDER_AUTHORITY_SEED, MAX_COUNTED_ATTEMPTS,
-        WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
+        error::OpalError, Answer, Config, ConfigSettings, Decider, Question, QuestionState,
+        CONFIG_SEED, FORWARDER_AUTHORITY_SEED, MAX_COUNTED_ATTEMPTS, WORKFLOW_NAME_LENGTH,
+        WORKFLOW_OWNER_LENGTH,
     },
     anchor_lang::prelude::*,
 };
@@ -106,15 +106,16 @@ pub fn handle_on_report(
     question.requested_at = None;
 
     // 255, or any index the Question has no Outcome at, means "no Answer".
+    let address = question.key();
     if payload.answer < question.outcome_count {
-        post_answer(
-            question,
+        question.post_answer(
+            address,
             Answer::Outcome(payload.answer),
             Decider::Panel,
             now,
         );
     } else if question.counted_attempts == MAX_COUNTED_ATTEMPTS {
-        post_answer(question, Answer::Void, Decider::AttemptsExceeded, now);
+        question.post_answer(address, Answer::Void, Decider::AttemptsExceeded, now);
     } else {
         msg!("No Answer: the Attempt is counted and the Question stays Pending");
     }
