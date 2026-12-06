@@ -175,6 +175,7 @@ fn initialize_with_admin(env: &mut TestEnv) -> Keypair {
 fn admin_updates_every_config_field() {
     let mut env = TestEnv::new();
     let admin = initialize_with_admin(&mut env);
+    // The only way to show the Fee mint can change is to move it off devnet USDC.
     let new_mint = env.create_mint();
     let new_treasury = env.create_token_account(&new_mint, &Keypair::new().pubkey());
     let new_admin = Keypair::new().pubkey();
