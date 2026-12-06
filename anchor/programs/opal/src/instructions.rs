@@ -1,3 +1,3 @@
-pub mod config;
+pub mod admin;
 
-pub use config::*;
+pub use admin::*;

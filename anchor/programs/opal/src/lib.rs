@@ -15,13 +15,17 @@ declare_id!("9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji");
 pub mod opal {
     use super::*;
 
-    pub fn initialize_config(ctx: Context<InitializeConfig>, settings: Config) -> Result<()> {
-        ctx.accounts.config.set_inner(settings);
-        Ok(())
+    pub fn initialize_config(
+        context: Context<InitializeConfigAccountConstraints>,
+        settings: ConfigSettings,
+    ) -> Result<()> {
+        instructions::admin::initialize_config::handle_initialize_config(context, settings)
     }
 
-    pub fn update_config(ctx: Context<UpdateConfig>, settings: Config) -> Result<()> {
-        ctx.accounts.config.set_inner(settings);
-        Ok(())
+    pub fn update_config(
+        context: Context<UpdateConfigAccountConstraints>,
+        settings: ConfigSettings,
+    ) -> Result<()> {
+        instructions::admin::update_config::handle_update_config(context, settings)
     }
 }

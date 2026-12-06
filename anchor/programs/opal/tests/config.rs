@@ -10,18 +10,18 @@ use {
         },
         InstructionData, ToAccountMetas,
     },
-    common::{error_code, TestEnv, DEVNET_USDC},
-    opal::{error::OpalError, Config},
+    common::{get_error_code, TestEnv, DEVNET_USDC},
+    opal::{error::OpalError, Config, ConfigSettings},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
-fn config_address() -> Pubkey {
+fn get_config_address() -> Pubkey {
     Pubkey::find_program_address(&[opal::CONFIG_SEED], &opal::ID).0
 }
 
-fn usdc_config(env: &mut TestEnv, admin: Pubkey) -> Config {
-    Config {
+fn create_usdc_settings(env: &mut TestEnv, admin: Pubkey) -> ConfigSettings {
+    ConfigSettings {
         admin,
         fee_mint: DEVNET_USDC,
         fee_amount: 1_000_000,
@@ -33,10 +33,10 @@ fn usdc_config(env: &mut TestEnv, admin: Pubkey) -> Config {
     }
 }
 
-fn initialize_config(signer: &Keypair, settings: Config) -> Instruction {
-    let accounts = opal::accounts::InitializeConfig {
+fn build_initialize_config_instruction(signer: &Keypair, settings: ConfigSettings) -> Instruction {
+    let accounts = opal::accounts::InitializeConfigAccountConstraints {
         upgrade_authority: signer.pubkey(),
-        config: config_address(),
+        config: get_config_address(),
         program: opal::ID,
         program_data: get_program_data_address(&opal::ID),
         treasury: settings.treasury,
@@ -46,10 +46,10 @@ fn initialize_config(signer: &Keypair, settings: Config) -> Instruction {
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 
-fn update_config(signer: &Keypair, settings: Config) -> Instruction {
-    let accounts = opal::accounts::UpdateConfig {
+fn build_update_config_instruction(signer: &Keypair, settings: ConfigSettings) -> Instruction {
+    let accounts = opal::accounts::UpdateConfigAccountConstraints {
         admin: signer.pubkey(),
-        config: config_address(),
+        config: get_config_address(),
         treasury: settings.treasury,
     };
     let data = opal::instruction::UpdateConfig { settings }.data();
@@ -60,27 +60,28 @@ fn update_config(signer: &Keypair, settings: Config) -> Instruction {
 fn upgrade_authority_initializes_the_config() {
     let mut env = TestEnv::new();
     let authority = env.upgrade_authority.insecure_clone();
-    let settings = usdc_config(&mut env, Pubkey::new_unique());
+    let settings = create_usdc_settings(&mut env, Pubkey::new_unique());
 
-    env.send(
-        &[initialize_config(&authority, settings.clone())],
-        &[&authority],
-    )
-    .unwrap();
+    let instruction = build_initialize_config_instruction(&authority, settings.clone());
+    env.send_transaction(&[instruction], &[&authority]).unwrap();
 
-    assert_eq!(env.read::<Config>(&config_address()), settings);
+    assert_eq!(
+        env.read_account::<Config>(&get_config_address()).settings,
+        settings
+    );
 }
 
 #[test]
 fn only_the_upgrade_authority_can_initialize_the_config() {
     let mut env = TestEnv::new();
-    let impostor = env.funded_keypair();
-    let settings = usdc_config(&mut env, impostor.pubkey());
+    let impostor = env.create_funded_keypair();
+    let settings = create_usdc_settings(&mut env, impostor.pubkey());
 
-    let result = env.send(&[initialize_config(&impostor, settings)], &[&impostor]);
+    let instruction = build_initialize_config_instruction(&impostor, settings);
+    let result = env.send_transaction(&[instruction], &[&impostor]);
 
     assert_eq!(
-        error_code(result),
+        get_error_code(result),
         u32::from(OpalError::NotUpgradeAuthority)
     );
 }
@@ -89,37 +90,39 @@ fn only_the_upgrade_authority_can_initialize_the_config() {
 fn only_the_admin_can_update_the_config() {
     let mut env = TestEnv::new();
     let authority = env.upgrade_authority.insecure_clone();
-    let admin = env.funded_keypair();
-    let impostor = env.funded_keypair();
-    let settings = usdc_config(&mut env, admin.pubkey());
-    env.send(&[initialize_config(&authority, settings)], &[&authority])
-        .unwrap();
-    let new_settings = usdc_config(&mut env, impostor.pubkey());
+    let admin = env.create_funded_keypair();
+    let impostor = env.create_funded_keypair();
+    let settings = create_usdc_settings(&mut env, admin.pubkey());
+    let instruction = build_initialize_config_instruction(&authority, settings);
+    env.send_transaction(&[instruction], &[&authority]).unwrap();
+    let new_settings = create_usdc_settings(&mut env, impostor.pubkey());
 
-    let result = env.send(
-        &[update_config(&impostor, new_settings.clone())],
-        &[&impostor],
+    let instruction = build_update_config_instruction(&impostor, new_settings.clone());
+    let result = env.send_transaction(&[instruction], &[&impostor]);
+    assert_eq!(get_error_code(result), u32::from(OpalError::NotAdmin));
+
+    let instruction = build_update_config_instruction(&admin, new_settings.clone());
+    env.send_transaction(&[instruction], &[&admin]).unwrap();
+    assert_eq!(
+        env.read_account::<Config>(&get_config_address()).settings,
+        new_settings
     );
-    assert_eq!(error_code(result), u32::from(OpalError::NotAdmin));
-
-    env.send(&[update_config(&admin, new_settings.clone())], &[&admin])
-        .unwrap();
-    assert_eq!(env.read::<Config>(&config_address()), new_settings);
 }
 
 #[test]
 fn the_treasury_must_hold_the_fee_mint() {
     let mut env = TestEnv::new();
     let authority = env.upgrade_authority.insecure_clone();
-    let settings = Config {
+    let settings = ConfigSettings {
         fee_mint: Pubkey::new_unique(),
-        ..usdc_config(&mut env, Pubkey::new_unique())
+        ..create_usdc_settings(&mut env, Pubkey::new_unique())
     };
 
-    let result = env.send(&[initialize_config(&authority, settings)], &[&authority]);
+    let instruction = build_initialize_config_instruction(&authority, settings);
+    let result = env.send_transaction(&[instruction], &[&authority]);
 
     assert_eq!(
-        error_code(result),
+        get_error_code(result),
         u32::from(ErrorCode::ConstraintTokenMint)
     );
 }

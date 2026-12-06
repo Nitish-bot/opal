@@ -39,10 +39,10 @@ impl TestEnv {
             svm,
             upgrade_authority: Keypair::new(),
         };
-        env.upgrade_authority = env.funded_keypair();
+        env.upgrade_authority = env.create_funded_keypair();
 
         // LiteSVM deploys with no upgrade authority. ProgramData is a 4-byte tag,
-        // an 8-byte slot, then an Option<Pubkey> for the authority.
+        // an 8-byte slot, then an Option<Pubkey> for the upgrade authority.
         let program_data = get_program_data_address(&opal::ID);
         let mut account = env.svm.get_account(&program_data).unwrap();
         account.data[12] = 1;
@@ -51,14 +51,14 @@ impl TestEnv {
         env
     }
 
-    pub fn funded_keypair(&mut self) -> Keypair {
+    pub fn create_funded_keypair(&mut self) -> Keypair {
         let keypair = Keypair::new();
         self.svm.airdrop(&keypair.pubkey(), 10_000_000_000).unwrap();
         keypair
     }
 
     /// Sends one legacy transaction, paid by the first signer.
-    pub fn send(
+    pub fn send_transaction(
         &mut self,
         instructions: &[Instruction],
         signers: &[&Keypair],
@@ -67,34 +67,39 @@ impl TestEnv {
         let blockhash = self.svm.latest_blockhash();
         let message =
             Message::new_with_blockhash(instructions, Some(&signers[0].pubkey()), &blockhash);
-        let tx = VersionedTransaction::try_new(VersionedMessage::Legacy(message), signers).unwrap();
-        self.svm.send_transaction(tx)
+        let transaction =
+            VersionedTransaction::try_new(VersionedMessage::Legacy(message), signers).unwrap();
+        self.svm.send_transaction(transaction)
     }
 
     pub fn create_token_account(&mut self, mint: &Pubkey, owner: &Pubkey) -> Pubkey {
-        let payer = self.funded_keypair();
-        let account = Keypair::new();
-        let len = spl_token::state::Account::LEN;
-        let lamports = self.svm.minimum_balance_for_rent_exemption(len);
-        let create = system_instruction::create_account(
+        let payer = self.create_funded_keypair();
+        let token_account = Keypair::new();
+        let space = spl_token::state::Account::LEN;
+        let lamports = self.svm.minimum_balance_for_rent_exemption(space);
+        let create_account_instruction = system_instruction::create_account(
             &payer.pubkey(),
-            &account.pubkey(),
+            &token_account.pubkey(),
             lamports,
-            len as u64,
+            space as u64,
             &spl_token::ID,
         );
-        let init = spl_token::instruction::initialize_account3(
+        let initialize_account_instruction = spl_token::instruction::initialize_account3(
             &spl_token::ID,
-            &account.pubkey(),
+            &token_account.pubkey(),
             mint,
             owner,
         )
         .unwrap();
-        self.send(&[create, init], &[&payer, &account]).unwrap();
-        account.pubkey()
+        self.send_transaction(
+            &[create_account_instruction, initialize_account_instruction],
+            &[&payer, &token_account],
+        )
+        .unwrap();
+        token_account.pubkey()
     }
 
-    pub fn read<T: AccountDeserialize>(&self, address: &Pubkey) -> T {
+    pub fn read_account<T: AccountDeserialize>(&self, address: &Pubkey) -> T {
         let account = self.svm.get_account(address).unwrap();
         T::try_deserialize(&mut account.data.as_slice()).unwrap()
     }
@@ -103,23 +108,23 @@ impl TestEnv {
 /// Loads an account saved with `solana account <address> --output json`.
 fn load_fixture(svm: &mut LiteSVM, name: &str) {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-    let json: serde_json::Value =
+    let fixture: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let account = &json["account"];
+    let saved_account = &fixture["account"];
     let account = solana_account::Account {
-        lamports: account["lamports"].as_u64().unwrap(),
+        lamports: saved_account["lamports"].as_u64().unwrap(),
         data: STANDARD
-            .decode(account["data"][0].as_str().unwrap())
+            .decode(saved_account["data"][0].as_str().unwrap())
             .unwrap(),
-        owner: account["owner"].as_str().unwrap().parse().unwrap(),
-        executable: account["executable"].as_bool().unwrap(),
+        owner: saved_account["owner"].as_str().unwrap().parse().unwrap(),
+        executable: saved_account["executable"].as_bool().unwrap(),
         rent_epoch: 0,
     };
-    svm.set_account(json["pubkey"].as_str().unwrap().parse().unwrap(), account)
-        .unwrap();
+    let address = fixture["pubkey"].as_str().unwrap().parse().unwrap();
+    svm.set_account(address, account).unwrap();
 }
 
-pub fn error_code(result: TransactionResult) -> u32 {
+pub fn get_error_code(result: TransactionResult) -> u32 {
     match result.unwrap_err().err {
         TransactionError::InstructionError(_, InstructionError::Custom(code)) => code,
         other => panic!("expected a program error, got {other:?}"),

@@ -21,9 +21,9 @@ custom-panic = []
 
 
 [dependencies]
+# Pinned to match anchor-cli 1.1.2, which builds the program; a caret requirement resolves 1.2.x.
 anchor-lang = "=1.1.2"
-# token_2022 only because anchor-spl's IDL build needs it.
-anchor-spl = { version = "=1.1.2", default-features = false, features = ["token", "token_2022"] }
+anchor-spl = "=1.1.2"
 
 [dev-dependencies]
 litesvm = "0.10.0"
