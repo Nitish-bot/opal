@@ -6,6 +6,7 @@ resolver = "2"
 
 [workspace.package]
 edition = "2021"
+# At most the Rust in platform-tools, which compiles the program; see the README.
 rust-version = "1.89.0"
 
 [profile.release]
