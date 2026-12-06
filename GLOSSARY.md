@@ -17,12 +17,16 @@ Opal's own key. It sets the **Fee** and which CRE workflow Opal accepts reports 
 _Avoid_: Owner, authority, operator
 
 **Panel**:
-The LLMs that answer a **Question**, each on its own. Until several models are supported, it is a single Parallel Task job.
+The LLMs that answer a **Question**, each on its own. Until several models are supported, it is a single Parallel Decisions call.
 _Avoid_: Engine, model, oracle
 
 **Threshold**:
 How many **Panel** members must pick the same **Outcome** for it to become the **Answer**. The **Integrator** sets it per **Question** once Panels support several models.
 _Avoid_: Quorum, consensus
+
+**Minimum confidence**:
+How sure the **Panel** must be of its pick, as a whole percent from 51 to 100, for that **Outcome** to become the **Answer**. Below it, the **Attempt** ends with no Answer. The **Integrator** sets it per **Question**, with a default of 67.
+_Avoid_: Threshold, certainty, probability cutoff
 
 **Answer**:
 What was decided for a **Question**: exactly one of its **Outcomes**, or **Void**. It never changes once the Question is **Resolved**.
@@ -33,7 +37,7 @@ The **Answer** for a **Question** when no **Outcome** is picked: after a **Veto*
 _Avoid_: Unresolved, invalid, cancelled
 
 **Reviewer**:
-An optional key that the **Integrator** names when creating a **Question**. It can **Veto** the Question and, if the Integrator allows, **Overrule** it, until the Question is **Resolved**.
+An optional key that the **Integrator** names when creating a **Question**. It can **Veto** the Question while it's **Pending** or **Answered** and, if the Integrator allows, **Overrule** it while it's Answered.
 _Avoid_: Veto key, override key, operator, admin
 
 **Veto**:
@@ -68,7 +72,11 @@ _Avoid_: End time, expiry
 
 **Attempt**:
 A run to answer a **Question**, counted when Opal accepts its report, including a report that says it is too early to answer. Anyone can request one from the **Ask time** onward, and a Question gets at most three counted Attempts.
-_Avoid_: Retry, request, round
+_Avoid_: Retry, round
+
+**Attempt request**:
+A call asking for an **Attempt**. It has a number, and it can be renewed after 15 minutes without a report. It becomes a counted Attempt only when Opal accepts a report for it.
+_Avoid_: Job, trigger
 
 **Deadline**:
 The cutoff for accepting **Attempt** reports while a **Question** is **Pending**, and the earliest time anyone can give it a **Void** **Answer**. The **Integrator** may set it, with a default of 7 days after the **Ask time**.
