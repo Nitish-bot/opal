@@ -77,18 +77,26 @@ impl TestEnv {
         create_funded_keypair(&mut self.svm)
     }
 
-    /// Sends one legacy transaction, paid by the first signer.
+    /// Builds one legacy transaction, paid by the first signer, with a fresh
+    /// blockhash.
+    pub fn build_transaction(
+        &mut self,
+        instructions: &[Instruction],
+        signers: &[&Keypair],
+    ) -> VersionedTransaction {
+        self.svm.expire_blockhash();
+        let blockhash = self.svm.latest_blockhash();
+        let message =
+            Message::new_with_blockhash(instructions, Some(&signers[0].pubkey()), &blockhash);
+        VersionedTransaction::try_new(VersionedMessage::Legacy(message), signers).unwrap()
+    }
+
     pub fn send_transaction(
         &mut self,
         instructions: &[Instruction],
         signers: &[&Keypair],
     ) -> TransactionResult {
-        self.svm.expire_blockhash();
-        let blockhash = self.svm.latest_blockhash();
-        let message =
-            Message::new_with_blockhash(instructions, Some(&signers[0].pubkey()), &blockhash);
-        let transaction =
-            VersionedTransaction::try_new(VersionedMessage::Legacy(message), signers).unwrap();
+        let transaction = self.build_transaction(instructions, signers);
         self.svm.send_transaction(transaction)
     }
 

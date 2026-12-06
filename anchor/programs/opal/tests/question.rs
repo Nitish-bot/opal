@@ -212,3 +212,33 @@ fn creation_accepts_settings_at_every_limit() {
             .unwrap();
     }
 }
+
+/// The most an Integrator's creation transaction can take, leaving the rest
+/// of a 1,232-byte legacy transaction for its own instructions.
+const MAXIMUM_CREATION_TRANSACTION_SIZE: usize = 700;
+
+#[test]
+fn creation_fits_in_700_bytes_of_a_legacy_transaction() {
+    let mut env = set_up();
+    let creator = env.create_funded_keypair();
+    let payer = create_payer(&mut env, 0);
+    // Every optional setting is set, so the instruction is at its largest.
+    let settings = QuestionSettings {
+        deadline: Some(ASK_TIME + SECONDS_PER_DAY),
+        attempt_interval: Some(SECONDS_PER_HOUR),
+        minimum_confidence: Some(90),
+        reviewer: Some(Pubkey::new_unique()),
+        reviewer_can_overrule: true,
+        review_window: SECONDS_PER_HOUR,
+        ..create_yes_no_settings()
+    };
+    let instruction =
+        build_create_question_instruction(&env, &creator.pubkey(), &payer, 1, settings);
+
+    let transaction = env.build_transaction(&[instruction], &[&payer.keypair, &creator]);
+
+    // A one-byte signature count, the signatures, then the message.
+    let size = 1 + 64 * transaction.signatures.len() + transaction.message.serialize().len();
+    assert!(size <= MAXIMUM_CREATION_TRANSACTION_SIZE, "{size} bytes");
+    env.svm.send_transaction(transaction).unwrap();
+}
