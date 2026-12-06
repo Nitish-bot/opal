@@ -62,9 +62,9 @@ pub enum Decider {
     Panel,
     Reviewer,
     /// The Question ran out of Attempts.
-    Attempts,
+    AttemptsExceeded,
     /// The Deadline passed while the Question was Pending.
-    Deadline,
+    DeadlineExceeded,
 }
 
 /// What an Integrator chooses when creating a Question. `None` takes the
