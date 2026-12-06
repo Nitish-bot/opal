@@ -1,12 +1,12 @@
 use {
-    super::{get_config_address, TestEnv},
+    super::{forwarder::create_mock_forwarder_settings, get_config_address, TestEnv},
     anchor_lang::{
         prelude::Pubkey,
         solana_program::{instruction::Instruction, system_program},
         InstructionData, ToAccountMetas,
     },
     anchor_spl::token::spl_token,
-    opal::{QuestionSettings, Specification},
+    opal::{ConfigSettings, QuestionSettings, Specification},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -39,6 +39,18 @@ pub fn create_yes_no_settings() -> QuestionSettings {
         reviewer_can_overrule: false,
         review_window: 0,
     }
+}
+
+/// A Config that trusts the mock forwarder and charges `fee_amount` of devnet
+/// USDC.
+pub fn set_up_with_fee(fee_amount: u64) -> TestEnv {
+    let mut env = TestEnv::new();
+    let settings = create_mock_forwarder_settings(&mut env);
+    env.initialize_config(ConfigSettings {
+        fee_amount,
+        ..settings
+    });
+    env
 }
 
 /// A funded signer that pays for Questions from its own token account of the
@@ -96,16 +108,16 @@ pub fn build_request_attempt_instruction(question: &Pubkey) -> Instruction {
 /// creator holding exactly the Config's Fee, and returns its address.
 pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
     let fee_amount = env.read_config().fee_amount;
-    let creator = create_payer(env, fee_amount);
-    let creator_address = creator.keypair.pubkey();
+    let creator_and_payer = create_payer(env, fee_amount);
+    let creator = creator_and_payer.keypair.pubkey();
     let instruction = build_create_question_instruction(
         env,
-        &creator_address,
         &creator,
+        &creator_and_payer,
         id,
         create_yes_no_settings(),
     );
-    env.send_transaction(&[instruction], &[&creator.keypair])
+    env.send_transaction(&[instruction], &[&creator_and_payer.keypair])
         .unwrap();
-    get_question_address(&creator_address, id)
+    get_question_address(&creator, id)
 }

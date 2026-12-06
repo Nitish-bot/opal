@@ -1970,6 +1970,7 @@ dependencies = [
  "anchor-spl",
  "base64 0.22.1",
  "litesvm",
+ "opal-test-caller",
  "serde_json",
  "solana-account",
  "solana-keypair",

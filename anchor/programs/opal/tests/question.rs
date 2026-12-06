@@ -3,12 +3,11 @@ mod common;
 use {
     anchor_lang::prelude::Pubkey,
     common::{
-        forwarder::create_mock_forwarder_settings,
         get_error_code, get_events,
         question::{
             build_create_question_instruction, build_request_attempt_instruction, create_payer,
-            create_yes_no_question, create_yes_no_settings, get_question_address, ASK_TIME,
-            SPECIFICATION,
+            create_yes_no_question, create_yes_no_settings, get_question_address, set_up_with_fee,
+            ASK_TIME, SPECIFICATION,
         },
         TestEnv,
     },
@@ -21,10 +20,7 @@ const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 
 /// A Config with a Fee of zero.
 fn set_up() -> TestEnv {
-    let mut env = TestEnv::new();
-    let settings = create_mock_forwarder_settings(&mut env);
-    env.initialize_config(settings);
-    env
+    set_up_with_fee(0)
 }
 
 #[test]
@@ -111,10 +107,11 @@ type ChangeSettings = fn(&mut QuestionSettings);
 /// Creates a Question with `settings` and returns the error code it was
 /// refused with.
 fn get_creation_error(env: &mut TestEnv, settings: QuestionSettings) -> u32 {
-    let creator = create_payer(env, 0);
+    let creator_and_payer = create_payer(env, 0);
+    let creator = creator_and_payer.keypair.pubkey();
     let instruction =
-        build_create_question_instruction(env, &creator.keypair.pubkey(), &creator, 1, settings);
-    get_error_code(env.send_transaction(&[instruction], &[&creator.keypair]))
+        build_create_question_instruction(env, &creator, &creator_and_payer, 1, settings);
+    get_error_code(env.send_transaction(&[instruction], &[&creator_and_payer.keypair]))
 }
 
 #[test]
@@ -184,7 +181,8 @@ fn creation_refuses_invalid_settings() {
 #[test]
 fn creation_accepts_settings_at_every_limit() {
     let mut env = set_up();
-    let creator = create_payer(&mut env, 0);
+    let creator_and_payer = create_payer(&mut env, 0);
+    let creator = creator_and_payer.keypair.pubkey();
     let limits: [ChangeSettings; 6] = [
         |settings| settings.outcome_count = 32,
         |settings| settings.specification.length = 16_384,
@@ -201,14 +199,9 @@ fn creation_accepts_settings_at_every_limit() {
     for (id, change) in (0..).zip(limits) {
         let mut settings = create_yes_no_settings();
         change(&mut settings);
-        let instruction = build_create_question_instruction(
-            &env,
-            &creator.keypair.pubkey(),
-            &creator,
-            id,
-            settings,
-        );
-        env.send_transaction(&[instruction], &[&creator.keypair])
+        let instruction =
+            build_create_question_instruction(&env, &creator, &creator_and_payer, id, settings);
+        env.send_transaction(&[instruction], &[&creator_and_payer.keypair])
             .unwrap();
     }
 }

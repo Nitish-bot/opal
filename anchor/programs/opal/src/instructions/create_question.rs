@@ -43,7 +43,11 @@ pub struct CreateQuestionAccountConstraints<'info> {
     )]
     pub payer_token_account: InterfaceAccount<'info, TokenAccount>,
 
-    #[account(mut, address = config.settings.treasury)]
+    #[account(
+        mut,
+        address = config.settings.treasury,
+        token::token_program = token_program
+    )]
     pub treasury: InterfaceAccount<'info, TokenAccount>,
 
     pub token_program: Interface<'info, TokenInterface>,
