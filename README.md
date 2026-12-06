@@ -38,7 +38,7 @@ You can settle as soon as a Question is Resolved, or as soon as an Answered Ques
 
 ### Reading a Question
 
-Read the Question account with types generated from Opal's IDL, not by byte offset. In an Anchor program, put the IDL in an `idls/` folder and use `declare_program!(opal)`. That gives you a typed `Account<'info, opal::accounts::Question>` and checks the account's owner and discriminator. Anywhere else, `anchor codama generate` builds JavaScript, Rust or Go clients from the same IDL.
+Read the Question account with types generated from Opal's IDL, not by byte offset. The IDL is committed at `anchor/idls/opal.json`, and `anchor build` rewrites it there. In an Anchor program, copy it into an `idls/` folder and use `declare_program!(opal)`. That gives you a typed `Account<'info, opal::accounts::Question>` and checks the account's owner and discriminator. Anywhere else, `anchor codama generate` builds JavaScript, Rust or Go clients from the same IDL.
 
 The Answer is final when:
 
@@ -47,6 +47,15 @@ state == Resolved || (state == Answered && now >= posted_at + review_window)
 ```
 
 An SDK with helpers for this is planned.
+
+## A Question Moves From Creation to Its Answer
+
+The **Question** account lives at a PDA with seeds `question`, the creator's address and a 64-bit ID the creator chooses, as little-endian bytes. Its creator and its state come first, so indexers can filter on them at fixed offsets.
+
+1. The Integrator calls `create_question` in the same transaction as its market. The creator signs, and a payer, which may be the same signer, pays the account's rent. The Question stores the Specification's Arweave transaction ID, byte length and SHA-256 hash, the number of Outcomes, the Ask time and the optional Reviewer settings. Unless the Integrator sets them, the Deadline is 7 days after the Ask time, Attempts are 12 hours apart and the minimum confidence is 67. The Question starts Pending.
+2. Anyone calls `request_attempt` once the Ask time has passed. It numbers the request, records when it was made and emits `AttemptRequested` with the Question's address and the request number. Before the Ask time it fails with `BeforeAskTime`.
+3. The CRE workflow answers through Chainlink's forwarder, which calls Opal's `on_report` with four accounts in this order: the forwarder state, the forwarder's authority for Opal, the Question and the Config. `on_report` fails unless the forwarder state is the Config's, the authority is the PDA with seeds `forwarder`, the forwarder state and Opal's program ID under the Config's forwarder program, and that authority signed. It then fails unless the report's metadata names the Config's workflow owner and workflow name, and its payload is exactly 5 bytes: the request number as a little-endian `u32`, then an Outcome index.
+4. A report for the open request that names one of the Question's Outcomes counts the Attempt and posts that Outcome as the Answer, decided by the Panel, at the current time. A Question with no Reviewer becomes Resolved at once; one with a Reviewer becomes Answered. `on_report` emits `AnswerPosted`. A report for a Question that isn't Pending, or for any request but the open one, succeeds and changes nothing, so the forwarder doesn't retry it.
 
 ## The Admin Sets the Fee and the Trusted Workflow
 
@@ -78,6 +87,11 @@ anchor build
 anchor test
 ```
 
-`anchor test` runs the LiteSVM integration tests in `anchor/programs/opal/tests/` against the program `anchor build` compiled, so build again after every program change. The tests load Circle's devnet USDC mint, the Fee mint in every test, from a saved copy of the devnet account. They also load devnet's wrapped SOL mint, to give a treasury the wrong token.
+`anchor test` runs the LiteSVM integration tests in `anchor/programs/opal/tests/` against the program `anchor build` compiled, so build again after every program change. The tests load Circle's devnet USDC mint, the Fee mint in every test, from a saved copy of the devnet account. They also load devnet's wrapped SOL mint, to give a treasury the wrong token, and Chainlink's mock forwarder program and its devnet state account, so every report reaches Opal through the forwarder as it does on devnet. To refresh the forwarder from devnet, run from `anchor/programs/opal/tests/fixtures/`:
+
+```
+solana -ud program dump 7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK mock-forwarder.so
+solana -ud account 5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7 --output json > devnet-mock-forwarder-state.json
+```
 
 The program's private key is `anchor/target/deploy/opal-keypair.json`. It is gitignored, and deploying to the program ID `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji` needs it, so keep a copy somewhere safe.

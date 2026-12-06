@@ -1,19 +1,26 @@
 #![allow(dead_code, clippy::result_large_err)]
 
+pub mod forwarder;
+pub mod question;
+
 use {
     anchor_lang::{
-        prelude::Pubkey,
+        prelude::{Clock, Pubkey},
         solana_program::{
             bpf_loader_upgradeable::get_program_data_address,
             instruction::{error::InstructionError, Instruction},
             program_pack::Pack,
-            system_instruction,
+            system_instruction, system_program,
         },
-        AccountDeserialize,
+        AccountDeserialize, AnchorDeserialize, Discriminator, InstructionData, ToAccountMetas,
     },
     anchor_spl::token::spl_token,
     base64::{engine::general_purpose::STANDARD, Engine},
-    litesvm::{types::TransactionResult, LiteSVM},
+    litesvm::{
+        types::{TransactionMetadata, TransactionResult},
+        LiteSVM,
+    },
+    opal::ConfigSettings,
     solana_keypair::Keypair,
     solana_message::{Message, VersionedMessage},
     solana_signer::Signer,
@@ -23,6 +30,12 @@ use {
 
 pub const DEVNET_USDC: Pubkey =
     anchor_lang::pubkey!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+
+pub const MOCK_FORWARDER_PROGRAM: Pubkey =
+    anchor_lang::pubkey!("7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK");
+
+pub const MOCK_FORWARDER_STATE: Pubkey =
+    anchor_lang::pubkey!("5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7");
 
 pub struct TestEnv {
     pub svm: LiteSVM,
@@ -35,6 +48,13 @@ impl TestEnv {
         // `anchor build` writes the program to target/deploy, and CARGO_TARGET_TMPDIR is target/tmp.
         let program = include_bytes!(concat!(env!("CARGO_TARGET_TMPDIR"), "/../deploy/opal.so"));
         svm.add_program(opal::ID, program).unwrap();
+        // Chainlink's mock forwarder, as CRE's simulator calls it on devnet.
+        svm.add_program(
+            MOCK_FORWARDER_PROGRAM,
+            include_bytes!("../fixtures/mock-forwarder.so"),
+        )
+        .unwrap();
+        load_fixture(&mut svm, "devnet-mock-forwarder-state.json");
         load_fixture(&mut svm, "devnet-usdc-mint.json");
         load_fixture(&mut svm, "devnet-wrapped-sol-mint.json");
         let upgrade_authority = create_funded_keypair(&mut svm);
@@ -99,6 +119,19 @@ impl TestEnv {
         token_account.pubkey()
     }
 
+    pub fn initialize_config(&mut self, settings: ConfigSettings) {
+        let upgrade_authority = self.upgrade_authority.insecure_clone();
+        let instruction = build_initialize_config_instruction(&upgrade_authority, settings);
+        self.send_transaction(&[instruction], &[&upgrade_authority])
+            .unwrap();
+    }
+
+    pub fn set_unix_timestamp(&mut self, unix_timestamp: i64) {
+        let mut clock = self.svm.get_sysvar::<Clock>();
+        clock.unix_timestamp = unix_timestamp;
+        self.svm.set_sysvar(&clock);
+    }
+
     pub fn read_account<T: AccountDeserialize>(&self, address: &Pubkey) -> T {
         let account = self.svm.get_account(address).unwrap();
         T::try_deserialize(&mut account.data.as_slice()).unwrap()
@@ -135,4 +168,41 @@ pub fn get_error_code(result: TransactionResult) -> u32 {
         TransactionError::InstructionError(_, InstructionError::Custom(code)) => code,
         other => panic!("expected a program error, got {other:?}"),
     }
+}
+
+pub fn get_config_address() -> Pubkey {
+    Pubkey::find_program_address(&[opal::CONFIG_SEED], &opal::ID).0
+}
+
+pub fn build_initialize_config_instruction(
+    signer: &Keypair,
+    settings: ConfigSettings,
+) -> Instruction {
+    let accounts = opal::accounts::InitializeConfigAccountConstraints {
+        upgrade_authority: signer.pubkey(),
+        config: get_config_address(),
+        program: opal::ID,
+        program_data: get_program_data_address(&opal::ID),
+        treasury: settings.treasury,
+        system_program: system_program::ID,
+    };
+    let data = opal::instruction::InitializeConfig { settings }.data();
+    Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
+}
+
+/// Decodes the Anchor events of type `T` that a transaction emitted, including
+/// those emitted inside a CPI.
+pub fn get_events<T: AnchorDeserialize + Discriminator>(
+    transaction: &TransactionMetadata,
+) -> Vec<T> {
+    transaction
+        .logs
+        .iter()
+        .filter_map(|log| log.strip_prefix("Program data: "))
+        .filter_map(|encoded| STANDARD.decode(encoded).ok())
+        .filter_map(|data| {
+            data.strip_prefix(T::DISCRIMINATOR)
+                .and_then(|event| T::try_from_slice(event).ok())
+        })
+        .collect()
 }
