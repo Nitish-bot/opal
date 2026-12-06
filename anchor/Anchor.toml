@@ -7,7 +7,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-anchor = "3TXtwd7cuQapbhCWiVVGDLr6gwa9BrZCauC5qxcdPpNs"
+opal = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji"
+
+[programs.devnet]
+opal = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji"
 
 [provider]
 cluster = "localnet"
