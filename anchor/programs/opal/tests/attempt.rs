@@ -11,18 +11,17 @@ use {
         question::{build_request_attempt_instruction, create_yes_no_question, ASK_TIME},
         TestEnv,
     },
-    opal::{error::OpalError, AttemptRequested, Question},
+    opal::{
+        error::OpalError, AttemptRequested, Question, DEFAULT_ATTEMPT_INTERVAL,
+        DEFAULT_DEADLINE_AFTER_ASK_TIME, REQUEST_LIFETIME,
+    },
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
-const DEADLINE: i64 = ASK_TIME + 7 * 24 * 60 * 60;
+const DEADLINE: i64 = ASK_TIME + DEFAULT_DEADLINE_AFTER_ASK_TIME;
 
-/// The default interval between counted Attempts.
-const ATTEMPT_INTERVAL: i64 = 12 * 60 * 60;
-
-/// How long an Attempt request stays open without a report.
-const REQUEST_LIFETIME: i64 = 15 * 60;
+const ATTEMPT_INTERVAL: i64 = DEFAULT_ATTEMPT_INTERVAL as i64;
 
 const NO_ANSWER: u8 = 255;
 

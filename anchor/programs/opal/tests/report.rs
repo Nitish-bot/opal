@@ -16,7 +16,10 @@ use {
         TestEnv, MOCK_FORWARDER_STATE,
     },
     litesvm::types::TransactionMetadata,
-    opal::{error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState},
+    opal::{
+        error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState,
+        DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, REQUEST_LIFETIME,
+    },
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -25,12 +28,13 @@ const REPORT_TIME: i64 = ASK_TIME + 90;
 
 const YES: u8 = 0;
 
+const NO: u8 = 1;
+
 const NO_ANSWER: u8 = 255;
 
-/// The default interval between counted Attempts.
-const ATTEMPT_INTERVAL: i64 = 12 * 60 * 60;
+const ATTEMPT_INTERVAL: i64 = DEFAULT_ATTEMPT_INTERVAL as i64;
 
-const DEADLINE: i64 = ASK_TIME + 7 * 24 * 60 * 60;
+const DEADLINE: i64 = ASK_TIME + DEFAULT_DEADLINE_AFTER_ASK_TIME;
 
 /// A Config trusting the mock forwarder, and a Yes/No Question with an open
 /// Attempt request, number 1. Returns the Question's address and a funded
@@ -122,14 +126,13 @@ fn assert_still_pending(env: &TestEnv, question: &Pubkey) {
 #[test]
 fn panel_answer_resolves_a_question_without_a_reviewer() {
     let (mut env, question, transmitter) = set_up_open_request();
-    let no = 1;
 
     let instruction = build_forwarder_report_instruction(
         &transmitter.pubkey(),
         &MOCK_FORWARDER_STATE,
         &question,
         &CONFIGURED_WORKFLOW,
-        build_report_payload(1, no),
+        build_report_payload(1, NO),
     );
     let transaction = env
         .send_transaction(&[instruction], &[&transmitter])
@@ -139,13 +142,13 @@ fn panel_answer_resolves_a_question_without_a_reviewer() {
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
-            answer: Answer::Outcome(no),
+            answer: Answer::Outcome(NO),
             decided_by: Decider::Panel,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(Answer::Outcome(no)));
+    assert_eq!(stored.answer, Some(Answer::Outcome(NO)));
     assert_eq!(stored.decided_by, Some(Decider::Panel));
     assert_eq!(stored.posted_at, Some(REPORT_TIME));
     assert_eq!(stored.counted_attempts, 1);
@@ -299,7 +302,7 @@ fn third_attempt_without_an_answer_voids_the_question() {
 #[test]
 fn reports_for_another_request_change_nothing() {
     let (mut env, question, transmitter) = set_up_open_request();
-    let renewal_time = ASK_TIME + 15 * 60;
+    let renewal_time = ASK_TIME + REQUEST_LIFETIME;
     request_attempt(&mut env, &question, &transmitter, renewal_time);
     let before = env.read_account::<Question>(&question);
 
@@ -316,7 +319,7 @@ fn reports_for_a_question_that_is_not_pending_change_nothing() {
     send_report(&mut env, &transmitter, &question, 1, YES);
     let before = env.read_account::<Question>(&question);
 
-    send_report(&mut env, &transmitter, &question, 1, 1);
+    send_report(&mut env, &transmitter, &question, 1, NO);
 
     assert_eq!(env.read_account::<Question>(&question), before);
 }

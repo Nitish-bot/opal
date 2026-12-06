@@ -10,10 +10,13 @@ use {
         question::{create_yes_no_question, ASK_TIME},
         TestEnv,
     },
-    opal::{error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState},
+    opal::{
+        error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState,
+        DEFAULT_DEADLINE_AFTER_ASK_TIME,
+    },
 };
 
-const DEADLINE: i64 = ASK_TIME + 7 * 24 * 60 * 60;
+const DEADLINE: i64 = ASK_TIME + DEFAULT_DEADLINE_AFTER_ASK_TIME;
 
 fn build_void_after_deadline_instruction(question: &Pubkey) -> Instruction {
     let accounts = opal::accounts::VoidAfterDeadlineAccountConstraints {
