@@ -3,9 +3,10 @@ mod common;
 use {
     anchor_lang::prelude::Pubkey,
     common::{
+        forwarder::create_mock_forwarder_settings,
         get_error_code, get_events,
         question::{
-            build_create_question_instruction, build_request_attempt_instruction,
+            build_create_question_instruction, build_request_attempt_instruction, create_payer,
             create_yes_no_question, create_yes_no_settings, get_question_address, ASK_TIME,
             SPECIFICATION,
         },
@@ -18,20 +19,29 @@ use {
 const SECONDS_PER_HOUR: u64 = 60 * 60;
 const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 
+/// A Config with a Fee of zero.
+fn set_up() -> TestEnv {
+    let mut env = TestEnv::new();
+    let settings = create_mock_forwarder_settings(&mut env);
+    env.initialize_config(settings);
+    env
+}
+
 #[test]
 fn integrator_creates_a_yes_no_question_with_defaults() {
-    let mut env = TestEnv::new();
+    let mut env = set_up();
     let creator = env.create_funded_keypair();
-    let payer = env.create_funded_keypair();
+    let payer = create_payer(&mut env, 0);
     let id = 42;
 
     let instruction = build_create_question_instruction(
+        &env,
         &creator.pubkey(),
-        &payer.pubkey(),
+        &payer,
         id,
         create_yes_no_settings(),
     );
-    env.send_transaction(&[instruction], &[&payer, &creator])
+    env.send_transaction(&[instruction], &[&payer.keypair, &creator])
         .unwrap();
 
     let address = get_question_address(&creator.pubkey(), id);
@@ -65,7 +75,7 @@ fn integrator_creates_a_yes_no_question_with_defaults() {
 
 #[test]
 fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
-    let mut env = TestEnv::new();
+    let mut env = set_up();
     let question = create_yes_no_question(&mut env, 1);
     let requester = env.create_funded_keypair();
 
@@ -96,19 +106,21 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
     assert_eq!(stored.requested_at, Some(ASK_TIME));
 }
 
+type ChangeSettings = fn(&mut QuestionSettings);
+
 /// Creates a Question with `settings` and returns the error code it was
 /// refused with.
 fn get_creation_error(env: &mut TestEnv, settings: QuestionSettings) -> u32 {
-    let creator = env.create_funded_keypair();
+    let creator = create_payer(env, 0);
     let instruction =
-        build_create_question_instruction(&creator.pubkey(), &creator.pubkey(), 1, settings);
-    get_error_code(env.send_transaction(&[instruction], &[&creator]))
+        build_create_question_instruction(env, &creator.keypair.pubkey(), &creator, 1, settings);
+    get_error_code(env.send_transaction(&[instruction], &[&creator.keypair]))
 }
 
 #[test]
 fn creation_refuses_invalid_settings() {
-    let mut env = TestEnv::new();
-    let refusals: [(fn(&mut QuestionSettings), OpalError); 12] = [
+    let mut env = set_up();
+    let refusals: [(ChangeSettings, OpalError); 12] = [
         (
             |settings| settings.outcome_count = 1,
             OpalError::InvalidOutcomeCount,
@@ -171,9 +183,9 @@ fn creation_refuses_invalid_settings() {
 
 #[test]
 fn creation_accepts_settings_at_every_limit() {
-    let mut env = TestEnv::new();
-    let creator = env.create_funded_keypair();
-    let limits: [fn(&mut QuestionSettings); 6] = [
+    let mut env = set_up();
+    let creator = create_payer(&mut env, 0);
+    let limits: [ChangeSettings; 6] = [
         |settings| settings.outcome_count = 32,
         |settings| settings.specification.length = 16_384,
         |settings| settings.deadline = Some(ASK_TIME + 1),
@@ -189,8 +201,14 @@ fn creation_accepts_settings_at_every_limit() {
     for (id, change) in (0..).zip(limits) {
         let mut settings = create_yes_no_settings();
         change(&mut settings);
-        let instruction =
-            build_create_question_instruction(&creator.pubkey(), &creator.pubkey(), id, settings);
-        env.send_transaction(&[instruction], &[&creator]).unwrap();
+        let instruction = build_create_question_instruction(
+            &env,
+            &creator.keypair.pubkey(),
+            &creator,
+            id,
+            settings,
+        );
+        env.send_transaction(&[instruction], &[&creator.keypair])
+            .unwrap();
     }
 }

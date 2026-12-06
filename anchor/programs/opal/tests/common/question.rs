@@ -1,11 +1,13 @@
 use {
-    super::TestEnv,
+    super::{get_config_address, TestEnv},
     anchor_lang::{
         prelude::Pubkey,
         solana_program::{instruction::Instruction, system_program},
         InstructionData, ToAccountMetas,
     },
+    anchor_spl::token::spl_token,
     opal::{QuestionSettings, Specification},
+    solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
@@ -39,16 +41,43 @@ pub fn create_yes_no_settings() -> QuestionSettings {
     }
 }
 
+/// A funded signer that pays for Questions from its own token account of the
+/// Fee mint.
+pub struct Payer {
+    pub keypair: Keypair,
+    pub token_account: Pubkey,
+}
+
+/// Creates a payer holding `balance` of the Config's Fee mint.
+pub fn create_payer(env: &mut TestEnv, balance: u64) -> Payer {
+    let keypair = env.create_funded_keypair();
+    let fee_mint = env.read_config().fee_mint;
+    let token_account = env.create_token_account(&fee_mint, &keypair.pubkey());
+    env.set_token_balance(&token_account, balance);
+    Payer {
+        keypair,
+        token_account,
+    }
+}
+
+/// Builds `create_question` for the initialized Config's Fee mint and treasury.
 pub fn build_create_question_instruction(
+    env: &TestEnv,
     creator: &Pubkey,
-    payer: &Pubkey,
+    payer: &Payer,
     id: u64,
     settings: QuestionSettings,
 ) -> Instruction {
+    let config = env.read_config();
     let accounts = opal::accounts::CreateQuestionAccountConstraints {
         creator: *creator,
-        payer: *payer,
+        payer: payer.keypair.pubkey(),
         question: get_question_address(creator, id),
+        config: get_config_address(),
+        fee_mint: config.fee_mint,
+        payer_token_account: payer.token_account,
+        treasury: config.treasury,
+        token_program: spl_token::ID,
         system_program: system_program::ID,
     };
     let data = opal::instruction::CreateQuestion { id, settings }.data();
@@ -64,15 +93,19 @@ pub fn build_request_attempt_instruction(question: &Pubkey) -> Instruction {
 }
 
 /// Creates a Yes/No Question with no Reviewer, signed and paid for by a fresh
-/// creator, and returns its address.
+/// creator holding exactly the Config's Fee, and returns its address.
 pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
-    let creator = env.create_funded_keypair();
+    let fee_amount = env.read_config().fee_amount;
+    let creator = create_payer(env, fee_amount);
+    let creator_address = creator.keypair.pubkey();
     let instruction = build_create_question_instruction(
-        &creator.pubkey(),
-        &creator.pubkey(),
+        env,
+        &creator_address,
+        &creator,
         id,
         create_yes_no_settings(),
     );
-    env.send_transaction(&[instruction], &[&creator]).unwrap();
-    get_question_address(&creator.pubkey(), id)
+    env.send_transaction(&[instruction], &[&creator.keypair])
+        .unwrap();
+    get_question_address(&creator_address, id)
 }

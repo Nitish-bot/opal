@@ -1,10 +1,14 @@
 use {
     crate::{
-        error::OpalError, Question, QuestionSettings, QuestionState, DEFAULT_ATTEMPT_INTERVAL,
-        DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE, MINIMUM_ATTEMPT_INTERVAL,
-        MINIMUM_CONFIDENCES, OUTCOME_COUNTS, QUESTION_SEED, SPECIFICATION_LENGTHS,
+        error::OpalError, Config, Question, QuestionSettings, QuestionState, CONFIG_SEED,
+        DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE,
+        MINIMUM_ATTEMPT_INTERVAL, MINIMUM_CONFIDENCES, OUTCOME_COUNTS, QUESTION_SEED,
+        SPECIFICATION_LENGTHS,
     },
     anchor_lang::prelude::*,
+    anchor_spl::token_interface::{
+        transfer_checked, Mint, TokenAccount, TokenInterface, TransferChecked,
+    },
 };
 
 #[derive(Accounts)]
@@ -24,6 +28,25 @@ pub struct CreateQuestionAccountConstraints<'info> {
         bump
     )]
     pub question: Account<'info, Question>,
+
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(address = config.settings.fee_mint)]
+    pub fee_mint: InterfaceAccount<'info, Mint>,
+
+    #[account(
+        mut,
+        token::mint = fee_mint,
+        token::authority = payer,
+        token::token_program = token_program
+    )]
+    pub payer_token_account: InterfaceAccount<'info, TokenAccount>,
+
+    #[account(mut, address = config.settings.treasury)]
+    pub treasury: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
 
     pub system_program: Program<'info, System>,
 }
@@ -100,5 +123,20 @@ pub fn handle_create_question(
         posted_at: None,
         bump: context.bumps.question,
     });
+
+    let fee_amount = context.accounts.config.settings.fee_amount;
+    if fee_amount > 0 {
+        let accounts = TransferChecked {
+            from: context.accounts.payer_token_account.to_account_info(),
+            mint: context.accounts.fee_mint.to_account_info(),
+            to: context.accounts.treasury.to_account_info(),
+            authority: context.accounts.payer.to_account_info(),
+        };
+        transfer_checked(
+            CpiContext::new(context.accounts.token_program.key(), accounts),
+            fee_amount,
+            context.accounts.fee_mint.decimals,
+        )?;
+    }
     Ok(())
 }
