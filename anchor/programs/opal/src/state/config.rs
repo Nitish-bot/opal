@@ -1,7 +1,10 @@
-use anchor_lang::prelude::*;
+use {
+    crate::{WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH},
+    anchor_lang::prelude::*,
+};
 
 #[account]
-#[derive(InitSpace, PartialEq, Debug)]
+#[derive(InitSpace)]
 pub struct Config {
     pub settings: ConfigSettings,
     pub bump: u8,
@@ -16,6 +19,6 @@ pub struct ConfigSettings {
     pub treasury: Pubkey,
     pub forwarder_program: Pubkey,
     pub forwarder_state: Pubkey,
-    pub workflow_owner: [u8; 20],
-    pub workflow_name: [u8; 10],
+    pub workflow_owner: [u8; WORKFLOW_OWNER_LENGTH],
+    pub workflow_name: [u8; WORKFLOW_NAME_LENGTH],
 }

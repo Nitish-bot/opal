@@ -59,11 +59,12 @@ fn build_update_config_instruction(signer: &Keypair, settings: ConfigSettings) -
 #[test]
 fn upgrade_authority_initializes_the_config() {
     let mut env = TestEnv::new();
-    let authority = env.upgrade_authority.insecure_clone();
+    let upgrade_authority = env.upgrade_authority.insecure_clone();
     let settings = create_usdc_settings(&mut env, Pubkey::new_unique());
 
-    let instruction = build_initialize_config_instruction(&authority, settings.clone());
-    env.send_transaction(&[instruction], &[&authority]).unwrap();
+    let instruction = build_initialize_config_instruction(&upgrade_authority, settings.clone());
+    env.send_transaction(&[instruction], &[&upgrade_authority])
+        .unwrap();
 
     assert_eq!(
         env.read_account::<Config>(&get_config_address()).settings,
@@ -89,13 +90,19 @@ fn only_the_upgrade_authority_can_initialize_the_config() {
 #[test]
 fn only_the_admin_can_update_the_config() {
     let mut env = TestEnv::new();
-    let authority = env.upgrade_authority.insecure_clone();
+    let upgrade_authority = env.upgrade_authority.insecure_clone();
     let admin = env.create_funded_keypair();
     let impostor = env.create_funded_keypair();
     let settings = create_usdc_settings(&mut env, admin.pubkey());
-    let instruction = build_initialize_config_instruction(&authority, settings);
-    env.send_transaction(&[instruction], &[&authority]).unwrap();
-    let new_settings = create_usdc_settings(&mut env, impostor.pubkey());
+    let instruction = build_initialize_config_instruction(&upgrade_authority, settings);
+    env.send_transaction(&[instruction], &[&upgrade_authority])
+        .unwrap();
+    let new_settings = ConfigSettings {
+        fee_amount: 2_000_000,
+        workflow_owner: [0xbb; 20],
+        workflow_name: *b"9876543210",
+        ..create_usdc_settings(&mut env, impostor.pubkey())
+    };
 
     let instruction = build_update_config_instruction(&impostor, new_settings.clone());
     let result = env.send_transaction(&[instruction], &[&impostor]);
@@ -112,14 +119,14 @@ fn only_the_admin_can_update_the_config() {
 #[test]
 fn the_treasury_must_hold_the_fee_mint() {
     let mut env = TestEnv::new();
-    let authority = env.upgrade_authority.insecure_clone();
+    let upgrade_authority = env.upgrade_authority.insecure_clone();
     let settings = ConfigSettings {
         fee_mint: Pubkey::new_unique(),
         ..create_usdc_settings(&mut env, Pubkey::new_unique())
     };
 
-    let instruction = build_initialize_config_instruction(&authority, settings);
-    let result = env.send_transaction(&[instruction], &[&authority]);
+    let instruction = build_initialize_config_instruction(&upgrade_authority, settings);
+    let result = env.send_transaction(&[instruction], &[&upgrade_authority]);
 
     assert_eq!(
         get_error_code(result),

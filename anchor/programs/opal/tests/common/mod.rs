@@ -32,29 +32,28 @@ pub struct TestEnv {
 impl TestEnv {
     pub fn new() -> Self {
         let mut svm = LiteSVM::new();
+        // `anchor build` writes the program to target/deploy, and CARGO_TARGET_TMPDIR is target/tmp.
         let program = include_bytes!(concat!(env!("CARGO_TARGET_TMPDIR"), "/../deploy/opal.so"));
         svm.add_program(opal::ID, program).unwrap();
         load_fixture(&mut svm, "devnet-usdc-mint.json");
-        let mut env = Self {
-            svm,
-            upgrade_authority: Keypair::new(),
-        };
-        env.upgrade_authority = env.create_funded_keypair();
+        let upgrade_authority = create_funded_keypair(&mut svm);
 
         // LiteSVM deploys with no upgrade authority. ProgramData is a 4-byte tag,
         // an 8-byte slot, then an Option<Pubkey> for the upgrade authority.
         let program_data = get_program_data_address(&opal::ID);
-        let mut account = env.svm.get_account(&program_data).unwrap();
+        let mut account = svm.get_account(&program_data).unwrap();
         account.data[12] = 1;
-        account.data[13..45].copy_from_slice(env.upgrade_authority.pubkey().as_ref());
-        env.svm.set_account(program_data, account).unwrap();
-        env
+        account.data[13..45].copy_from_slice(upgrade_authority.pubkey().as_ref());
+        svm.set_account(program_data, account).unwrap();
+
+        Self {
+            svm,
+            upgrade_authority,
+        }
     }
 
     pub fn create_funded_keypair(&mut self) -> Keypair {
-        let keypair = Keypair::new();
-        self.svm.airdrop(&keypair.pubkey(), 10_000_000_000).unwrap();
-        keypair
+        create_funded_keypair(&mut self.svm)
     }
 
     /// Sends one legacy transaction, paid by the first signer.
@@ -103,6 +102,12 @@ impl TestEnv {
         let account = self.svm.get_account(address).unwrap();
         T::try_deserialize(&mut account.data.as_slice()).unwrap()
     }
+}
+
+fn create_funded_keypair(svm: &mut LiteSVM) -> Keypair {
+    let keypair = Keypair::new();
+    svm.airdrop(&keypair.pubkey(), 10_000_000_000).unwrap();
+    keypair
 }
 
 /// Loads an account saved with `solana account <address> --output json`.
