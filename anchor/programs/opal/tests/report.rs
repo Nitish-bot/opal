@@ -15,6 +15,7 @@ use {
         question::{build_request_attempt_instruction, create_yes_no_question, ASK_TIME},
         TestEnv, MOCK_FORWARDER_STATE,
     },
+    litesvm::types::TransactionMetadata,
     opal::{error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState},
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -23,6 +24,13 @@ use {
 const REPORT_TIME: i64 = ASK_TIME + 90;
 
 const YES: u8 = 0;
+
+const NO_ANSWER: u8 = 255;
+
+/// The default interval between counted Attempts.
+const ATTEMPT_INTERVAL: i64 = 12 * 60 * 60;
+
+const DEADLINE: i64 = ASK_TIME + 7 * 24 * 60 * 60;
 
 /// A Config trusting the mock forwarder, and a Yes/No Question with an open
 /// Attempt request, number 1. Returns the Question's address and a funded
@@ -78,6 +86,31 @@ fn build_direct_report_instruction(question: &Pubkey, forwarder_authority: &Pubk
     }
     .data();
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
+}
+
+/// Sends a report through the mock forwarder, which Opal accepts.
+fn send_report(
+    env: &mut TestEnv,
+    transmitter: &Keypair,
+    question: &Pubkey,
+    request_number: u32,
+    answer: u8,
+) -> TransactionMetadata {
+    let instruction = build_forwarder_report_instruction(
+        &transmitter.pubkey(),
+        &MOCK_FORWARDER_STATE,
+        question,
+        &CONFIGURED_WORKFLOW,
+        build_report_payload(request_number, answer),
+    );
+    env.send_transaction(&[instruction], &[transmitter])
+        .unwrap()
+}
+
+fn request_attempt(env: &mut TestEnv, question: &Pubkey, requester: &Keypair, now: i64) {
+    env.set_unix_timestamp(now);
+    env.send_transaction(&[build_request_attempt_instruction(question)], &[requester])
+        .unwrap();
 }
 
 fn assert_still_pending(env: &TestEnv, question: &Pubkey) {
@@ -215,4 +248,88 @@ fn report_payloads_must_be_exactly_five_bytes() {
     }
 
     assert_still_pending(&env, &question);
+}
+
+#[test]
+fn no_answer_and_invalid_index_reports_count_an_attempt_and_leave_the_question_pending() {
+    let invalid_indexes = [2, 31, 32, 254];
+    for answer in [&[NO_ANSWER][..], &invalid_indexes].concat() {
+        let (mut env, question, transmitter) = set_up_open_request();
+
+        let transaction = send_report(&mut env, &transmitter, &question, 1, answer);
+
+        assert!(get_events::<AnswerPosted>(&transaction).is_empty());
+        let stored = env.read_account::<Question>(&question);
+        assert_eq!(stored.counted_attempts, 1);
+        assert_eq!(stored.last_counted_attempt_at, Some(REPORT_TIME));
+        assert_eq!(stored.requested_at, None);
+        assert_still_pending(&env, &question);
+    }
+}
+
+#[test]
+fn third_attempt_without_an_answer_voids_the_question() {
+    let (mut env, question, transmitter) = set_up_open_request();
+    send_report(&mut env, &transmitter, &question, 1, NO_ANSWER);
+    let second_report_time = REPORT_TIME + ATTEMPT_INTERVAL;
+    request_attempt(&mut env, &question, &transmitter, second_report_time);
+    send_report(&mut env, &transmitter, &question, 2, NO_ANSWER);
+    assert_still_pending(&env, &question);
+
+    let third_report_time = second_report_time + ATTEMPT_INTERVAL;
+    request_attempt(&mut env, &question, &transmitter, third_report_time);
+    let transaction = send_report(&mut env, &transmitter, &question, 3, NO_ANSWER);
+
+    assert_eq!(
+        get_events::<AnswerPosted>(&transaction),
+        vec![AnswerPosted {
+            question,
+            answer: Answer::Void,
+            decided_by: Decider::AttemptsExceeded,
+        }]
+    );
+    let stored = env.read_account::<Question>(&question);
+    assert_eq!(stored.state, QuestionState::Resolved);
+    assert_eq!(stored.answer, Some(Answer::Void));
+    assert_eq!(stored.decided_by, Some(Decider::AttemptsExceeded));
+    assert_eq!(stored.posted_at, Some(third_report_time));
+    assert_eq!(stored.counted_attempts, 3);
+}
+
+#[test]
+fn reports_for_another_request_change_nothing() {
+    let (mut env, question, transmitter) = set_up_open_request();
+    let renewal_time = ASK_TIME + 15 * 60;
+    request_attempt(&mut env, &question, &transmitter, renewal_time);
+    let before = env.read_account::<Question>(&question);
+
+    for request_number in [1, 3] {
+        send_report(&mut env, &transmitter, &question, request_number, YES);
+    }
+
+    assert_eq!(env.read_account::<Question>(&question), before);
+}
+
+#[test]
+fn reports_for_a_question_that_is_not_pending_change_nothing() {
+    let (mut env, question, transmitter) = set_up_open_request();
+    send_report(&mut env, &transmitter, &question, 1, YES);
+    let before = env.read_account::<Question>(&question);
+
+    send_report(&mut env, &transmitter, &question, 1, 1);
+
+    assert_eq!(env.read_account::<Question>(&question), before);
+}
+
+#[test]
+fn reports_at_or_after_the_deadline_change_nothing() {
+    let (mut env, question, transmitter) = set_up_open_request();
+    env.set_unix_timestamp(DEADLINE);
+    let before = env.read_account::<Question>(&question);
+
+    for answer in [YES, NO_ANSWER] {
+        send_report(&mut env, &transmitter, &question, 1, answer);
+    }
+
+    assert_eq!(env.read_account::<Question>(&question), before);
 }

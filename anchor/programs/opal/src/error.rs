@@ -10,6 +10,18 @@ pub enum OpalError {
     Overflow,
     #[msg("Attempts can't be requested before the Question's Ask time")]
     BeforeAskTime,
+    #[msg("Attempts can't be requested at or after the Question's Deadline")]
+    AtOrAfterDeadline,
+    #[msg("The Question has used all three of its counted Attempts")]
+    NoAttemptsLeft,
+    #[msg("The Question isn't Pending")]
+    QuestionNotPending,
+    #[msg("The Question's Attempt interval hasn't passed since its last counted Attempt")]
+    AttemptIntervalNotPassed,
+    #[msg("Another Attempt request is open and less than 15 minutes old")]
+    RequestStillOpen,
+    #[msg("A Question can't be voided before its Deadline")]
+    BeforeDeadline,
     #[msg("The report didn't come from the forwarder state in the Config")]
     WrongForwarderState,
     #[msg("The report wasn't signed by the forwarder's authority for Opal")]

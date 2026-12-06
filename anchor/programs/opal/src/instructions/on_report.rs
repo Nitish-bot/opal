@@ -1,8 +1,8 @@
 use {
     crate::{
-        error::OpalError, Answer, AnswerPosted, Config, ConfigSettings, Decider, Question,
-        QuestionState, CONFIG_SEED, FORWARDER_AUTHORITY_SEED, WORKFLOW_NAME_LENGTH,
-        WORKFLOW_OWNER_LENGTH,
+        answer::post_answer, error::OpalError, Answer, Config, ConfigSettings, Decider, Question,
+        QuestionState, CONFIG_SEED, FORWARDER_AUTHORITY_SEED, MAX_COUNTED_ATTEMPTS,
+        WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
     },
     anchor_lang::prelude::*,
 };
@@ -83,6 +83,7 @@ pub fn handle_on_report(
         ReportPayload::try_from_slice(&report).map_err(|_| OpalError::InvalidReportPayload)?;
 
     let question = &mut context.accounts.question;
+    let now = Clock::get()?.unix_timestamp;
     // Reports that change nothing succeed, so the forwarder doesn't retry them.
     if question.state != QuestionState::Pending {
         msg!("Ignoring the report: the Question isn't Pending");
@@ -92,34 +93,30 @@ pub fn handle_on_report(
         msg!("Ignoring the report: it isn't for the open Attempt request");
         return Ok(());
     }
-    // TODO(https://github.com/jewl-labs/opal/issues/38): count a "no Answer"
-    // report as an Attempt, and ignore reports at or after the Deadline.
-    if payload.answer >= question.outcome_count {
-        msg!("Ignoring the report: it names no Outcome of the Question");
+    if now >= question.deadline {
+        msg!("Ignoring the report: the Question's Deadline has passed");
         return Ok(());
     }
 
-    let now = Clock::get()?.unix_timestamp;
-    let answer = Answer::Outcome(payload.answer);
     question.counted_attempts = question
         .counted_attempts
         .checked_add(1)
         .ok_or(OpalError::Overflow)?;
     question.last_counted_attempt_at = Some(now);
     question.requested_at = None;
-    question.answer = Some(answer);
-    question.decided_by = Some(Decider::Panel);
-    question.posted_at = Some(now);
-    question.state = if question.reviewer.is_some() {
-        QuestionState::Answered
-    } else {
-        QuestionState::Resolved
-    };
 
-    emit!(AnswerPosted {
-        question: question.key(),
-        answer,
-        decided_by: Decider::Panel,
-    });
+    // 255, or any index the Question has no Outcome at, means "no Answer".
+    if payload.answer < question.outcome_count {
+        post_answer(
+            question,
+            Answer::Outcome(payload.answer),
+            Decider::Panel,
+            now,
+        );
+    } else if question.counted_attempts == MAX_COUNTED_ATTEMPTS {
+        post_answer(question, Answer::Void, Decider::AttemptsExceeded, now);
+    } else {
+        msg!("No Answer: the Attempt is counted and the Question stays Pending");
+    }
     Ok(())
 }
