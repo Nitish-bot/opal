@@ -1,1 +1,4 @@
 anchor/target
+# The test-only caller program is never deployed, so its IDL is not published
+# with Opal's.
+anchor/idls/opal_test_caller.json
