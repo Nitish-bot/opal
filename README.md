@@ -62,7 +62,7 @@ Opal accepts reports for a Pending Question only before its Deadline. At or afte
 
 ## Building and Testing
 
-You need the Solana CLI 3.x and Anchor CLI 1.1.2; `anchor/rust-toolchain.toml` sets Rust 1.89. From `anchor/`:
+You need the Solana CLI 3.1.13 or newer (Anchor recommends 4.1.2) and Anchor CLI 1.2.2, which `anchor/Anchor.toml` pins (`avm install 1.2.2 && avm use 1.2.2`). `anchor/rust-toolchain.toml` sets Rust 1.100.1. `anchor build` compiles the program for SBPF v3 with platform-tools v1.57. From `anchor/`:
 
 ```
 anchor build

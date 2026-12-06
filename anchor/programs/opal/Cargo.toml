@@ -21,18 +21,18 @@ custom-panic = []
 
 
 [dependencies]
-# Pinned to match anchor-cli 1.1.2, which builds the program; a caret requirement resolves 1.2.x.
-anchor-lang = "=1.1.2"
-anchor-spl = "=1.1.2"
+# Pinned to the anchor-cli version set in Anchor.toml, which builds the program.
+anchor-lang = "=1.2.2"
+anchor-spl = "=1.2.2"
 
 [dev-dependencies]
-litesvm = "0.10.0"
-solana-message = "3.0.1"
-solana-transaction = "3.0.2"
-solana-signer = "3.0.0"
-solana-keypair = "3.0.1"
-solana-transaction-error = "3.0.0"
-solana-account = "3.2.0"
+litesvm = "0.18.3"
+solana-message = "4.2.4"
+solana-transaction = "4.1.5"
+solana-signer = "3.0.1"
+solana-keypair = "3.1.2"
+solana-transaction-error = "3.4.0"
+solana-account = "4.3.0"
 serde_json = "1"
 base64 = "0.22"
 
