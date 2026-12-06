@@ -537,10 +537,10 @@
             "name": "Reviewer"
           },
           {
-            "name": "Attempts"
+            "name": "AttemptsExceeded"
           },
           {
-            "name": "Deadline"
+            "name": "DeadlineExceeded"
           }
         ]
       }
