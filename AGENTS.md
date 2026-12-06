@@ -1,10 +1,16 @@
 # Opal: agent guide
 
+## Spec
+
+[jewl-labs/opal#33](https://github.com/jewl-labs/opal/issues/33) specifies the devnet prototype: its user stories, then the implementation and testing decisions. Its sub-issues are the tickets, each blocked by the tickets it builds on. Read #33 and the ticket before starting work.
+
+When a change alters a decision, update #33, `README.md` or `GLOSSARY.md` in the same PR, so they stay true.
+
 ## Agent skills
 
 - **Issue tracker:** GitHub Issues on the upstream repo `jewl-labs/opal`, not the fork. See `docs/agents/issue-tracker.md`.
 - **Triage labels:** the five defaults, `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`. See `docs/agents/triage-labels.md`.
-- **Domain docs:** a single context, with one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+- **Domain docs:** a single context, with one `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
 - **Solana:** load the `solana-finance:solana` skill for every Solana or Anchor task, including program code, LiteSVM tests, `Anchor.toml` and Solana clients, and follow it unless this file says otherwise.
 
 ## Code
