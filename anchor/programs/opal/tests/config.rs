@@ -2,24 +2,18 @@ mod common;
 
 use {
     anchor_lang::{
-        error::ErrorCode,
-        prelude::Pubkey,
-        solana_program::{
-            bpf_loader_upgradeable::get_program_data_address, instruction::Instruction,
-            system_program,
-        },
+        error::ErrorCode, prelude::Pubkey, solana_program::instruction::Instruction,
         InstructionData, ToAccountMetas,
     },
     anchor_spl::token::spl_token::native_mint,
-    common::{get_error_code, TestEnv, DEVNET_USDC},
+    common::{
+        build_initialize_config_instruction, get_config_address, get_error_code, TestEnv,
+        DEVNET_USDC,
+    },
     opal::{error::OpalError, Config, ConfigSettings},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
-
-fn get_config_address() -> Pubkey {
-    Pubkey::find_program_address(&[opal::CONFIG_SEED], &opal::ID).0
-}
 
 fn create_usdc_settings(env: &mut TestEnv, admin: Pubkey) -> ConfigSettings {
     ConfigSettings {
@@ -32,19 +26,6 @@ fn create_usdc_settings(env: &mut TestEnv, admin: Pubkey) -> ConfigSettings {
         workflow_owner: [0xaa; 20],
         workflow_name: *b"0123456789",
     }
-}
-
-fn build_initialize_config_instruction(signer: &Keypair, settings: ConfigSettings) -> Instruction {
-    let accounts = opal::accounts::InitializeConfigAccountConstraints {
-        upgrade_authority: signer.pubkey(),
-        config: get_config_address(),
-        program: opal::ID,
-        program_data: get_program_data_address(&opal::ID),
-        treasury: settings.treasury,
-        system_program: system_program::ID,
-    };
-    let data = opal::instruction::InitializeConfig { settings }.data();
-    Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 
 fn build_update_config_instruction(signer: &Keypair, settings: ConfigSettings) -> Instruction {

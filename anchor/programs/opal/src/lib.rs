@@ -1,11 +1,13 @@
 pub mod constants;
 pub mod error;
+pub mod events;
 pub mod instructions;
 pub mod state;
 
 use anchor_lang::prelude::*;
 
 pub use constants::*;
+pub use events::*;
 pub use instructions::*;
 pub use state::*;
 
@@ -27,5 +29,27 @@ pub mod opal {
         settings: ConfigSettings,
     ) -> Result<()> {
         instructions::admin::update_config::handle_update_config(context, settings)
+    }
+
+    pub fn create_question(
+        context: Context<CreateQuestionAccountConstraints>,
+        id: u64,
+        settings: QuestionSettings,
+    ) -> Result<()> {
+        instructions::create_question::handle_create_question(context, id, settings)
+    }
+
+    pub fn request_attempt(context: Context<RequestAttemptAccountConstraints>) -> Result<()> {
+        instructions::request_attempt::handle_request_attempt(context)
+    }
+
+    /// Receives a report from Chainlink's forwarder, which calls it by Anchor's
+    /// discriminator for the name `on_report`.
+    pub fn on_report(
+        context: Context<OnReportAccountConstraints>,
+        metadata: Vec<u8>,
+        report: Vec<u8>,
+    ) -> Result<()> {
+        instructions::on_report::handle_on_report(context, metadata, report)
     }
 }

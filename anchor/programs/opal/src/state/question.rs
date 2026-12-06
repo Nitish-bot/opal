@@ -1,0 +1,86 @@
+use anchor_lang::prelude::*;
+
+/// A Question, at the PDA with seeds `question`, its creator and the creator's
+/// 64-bit ID. The creator and the state come first, at fixed offsets, so
+/// indexers can filter on them.
+#[account]
+#[derive(InitSpace, PartialEq, Debug)]
+pub struct Question {
+    pub creator: Pubkey,
+    pub state: QuestionState,
+    pub id: u64,
+    pub specification: Specification,
+    pub outcome_count: u8,
+    pub reviewer: Option<Pubkey>,
+    pub reviewer_can_overrule: bool,
+    /// Seconds after the Answer is posted during which the Reviewer can act.
+    pub review_window: u64,
+    /// Whole percent, from 51 to 100.
+    pub minimum_confidence: u8,
+    pub ask_time: i64,
+    pub deadline: i64,
+    /// Seconds between counted Attempts.
+    pub attempt_interval: u64,
+    pub counted_attempts: u8,
+    /// The number of the latest Attempt request, or 0 before the first.
+    pub request_number: u32,
+    /// When the open Attempt request was made, or `None` if no request is open.
+    pub requested_at: Option<i64>,
+    pub last_counted_attempt_at: Option<i64>,
+    pub answer: Option<Answer>,
+    pub decided_by: Option<Decider>,
+    pub posted_at: Option<i64>,
+    pub bump: u8,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum QuestionState {
+    Pending,
+    Answered,
+    Resolved,
+}
+
+/// The Question's Specification file on Arweave.
+#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
+pub struct Specification {
+    /// The 32 bytes behind the 43-character base64url Arweave transaction ID.
+    pub arweave_transaction_id: [u8; 32],
+    /// Byte length.
+    pub length: u32,
+    pub sha256: [u8; 32],
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Answer {
+    /// The index of an Outcome in the Specification's `outcomes`.
+    Outcome(u8),
+    Void,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Decider {
+    Panel,
+    Reviewer,
+    /// The Question ran out of Attempts.
+    Attempts,
+    /// The Deadline passed while the Question was Pending.
+    Deadline,
+}
+
+/// What an Integrator chooses when creating a Question. `None` takes the
+/// default.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, PartialEq, Debug)]
+pub struct QuestionSettings {
+    pub specification: Specification,
+    pub outcome_count: u8,
+    pub ask_time: i64,
+    /// Defaults to 7 days after the Ask time.
+    pub deadline: Option<i64>,
+    /// Defaults to 12 hours.
+    pub attempt_interval: Option<u64>,
+    /// Defaults to 67.
+    pub minimum_confidence: Option<u8>,
+    pub reviewer: Option<Pubkey>,
+    pub reviewer_can_overrule: bool,
+    pub review_window: u64,
+}
