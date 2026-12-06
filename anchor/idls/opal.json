@@ -384,6 +384,41 @@
       "code": 6009,
       "name": "InvalidReportPayload",
       "msg": "The report's payload isn't 5 bytes: a request number, then an Answer"
+    },
+    {
+      "code": 6010,
+      "name": "InvalidOutcomeCount",
+      "msg": "A Question lists 2 to 32 Outcomes"
+    },
+    {
+      "code": 6011,
+      "name": "InvalidSpecificationLength",
+      "msg": "A Specification is 1 to 16,384 bytes long"
+    },
+    {
+      "code": 6012,
+      "name": "DeadlineNotAfterAskTime",
+      "msg": "The Deadline must be after the Ask time"
+    },
+    {
+      "code": 6013,
+      "name": "AttemptIntervalTooShort",
+      "msg": "Attempts must be at least 15 minutes apart"
+    },
+    {
+      "code": 6014,
+      "name": "InvalidMinimumConfidence",
+      "msg": "The minimum confidence is a whole percent from 51 to 100"
+    },
+    {
+      "code": 6015,
+      "name": "ReviewWithoutReviewer",
+      "msg": "Overrule permission and a Review window need a Reviewer"
+    },
+    {
+      "code": 6016,
+      "name": "ZeroReviewWindow",
+      "msg": "A Reviewer needs a Review window longer than zero"
     }
   ],
   "types": [

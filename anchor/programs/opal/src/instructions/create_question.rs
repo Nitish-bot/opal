@@ -1,7 +1,8 @@
 use {
     crate::{
         error::OpalError, Question, QuestionSettings, QuestionState, DEFAULT_ATTEMPT_INTERVAL,
-        DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE, QUESTION_SEED,
+        DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE, MINIMUM_ATTEMPT_INTERVAL,
+        MINIMUM_CONFIDENCES, OUTCOME_COUNTS, QUESTION_SEED, SPECIFICATION_LENGTHS,
     },
     anchor_lang::prelude::*,
 };
@@ -32,10 +33,50 @@ pub fn handle_create_question(
     id: u64,
     settings: QuestionSettings,
 ) -> Result<()> {
-    let default_deadline = settings
-        .ask_time
-        .checked_add(DEFAULT_DEADLINE_AFTER_ASK_TIME)
-        .ok_or(OpalError::Overflow)?;
+    require!(
+        OUTCOME_COUNTS.contains(&settings.outcome_count),
+        OpalError::InvalidOutcomeCount
+    );
+    require!(
+        SPECIFICATION_LENGTHS.contains(&settings.specification.length),
+        OpalError::InvalidSpecificationLength
+    );
+
+    let deadline = match settings.deadline {
+        Some(deadline) => deadline,
+        None => settings
+            .ask_time
+            .checked_add(DEFAULT_DEADLINE_AFTER_ASK_TIME)
+            .ok_or(OpalError::Overflow)?,
+    };
+    require!(
+        deadline > settings.ask_time,
+        OpalError::DeadlineNotAfterAskTime
+    );
+
+    let attempt_interval = settings
+        .attempt_interval
+        .unwrap_or(DEFAULT_ATTEMPT_INTERVAL);
+    require!(
+        attempt_interval >= MINIMUM_ATTEMPT_INTERVAL,
+        OpalError::AttemptIntervalTooShort
+    );
+
+    let minimum_confidence = settings
+        .minimum_confidence
+        .unwrap_or(DEFAULT_MINIMUM_CONFIDENCE);
+    require!(
+        MINIMUM_CONFIDENCES.contains(&minimum_confidence),
+        OpalError::InvalidMinimumConfidence
+    );
+
+    match settings.reviewer {
+        Some(_) => require!(settings.review_window > 0, OpalError::ZeroReviewWindow),
+        None => require!(
+            !settings.reviewer_can_overrule && settings.review_window == 0,
+            OpalError::ReviewWithoutReviewer
+        ),
+    }
 
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),
@@ -46,14 +87,10 @@ pub fn handle_create_question(
         reviewer: settings.reviewer,
         reviewer_can_overrule: settings.reviewer_can_overrule,
         review_window: settings.review_window,
-        minimum_confidence: settings
-            .minimum_confidence
-            .unwrap_or(DEFAULT_MINIMUM_CONFIDENCE),
+        minimum_confidence,
         ask_time: settings.ask_time,
-        deadline: settings.deadline.unwrap_or(default_deadline),
-        attempt_interval: settings
-            .attempt_interval
-            .unwrap_or(DEFAULT_ATTEMPT_INTERVAL),
+        deadline,
+        attempt_interval,
         counted_attempts: 0,
         request_number: 0,
         requested_at: None,

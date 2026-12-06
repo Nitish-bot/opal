@@ -1,6 +1,7 @@
 mod common;
 
 use {
+    anchor_lang::prelude::Pubkey,
     common::{
         get_error_code, get_events,
         question::{
@@ -10,7 +11,7 @@ use {
         },
         TestEnv,
     },
-    opal::{error::OpalError, AttemptRequested, Question, QuestionState},
+    opal::{error::OpalError, AttemptRequested, Question, QuestionSettings, QuestionState},
     solana_signer::Signer,
 };
 
@@ -93,4 +94,103 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.request_number, 1);
     assert_eq!(stored.requested_at, Some(ASK_TIME));
+}
+
+/// Creates a Question with `settings` and returns the error code it was
+/// refused with.
+fn get_creation_error(env: &mut TestEnv, settings: QuestionSettings) -> u32 {
+    let creator = env.create_funded_keypair();
+    let instruction =
+        build_create_question_instruction(&creator.pubkey(), &creator.pubkey(), 1, settings);
+    get_error_code(env.send_transaction(&[instruction], &[&creator]))
+}
+
+#[test]
+fn creation_refuses_invalid_settings() {
+    let mut env = TestEnv::new();
+    let refusals: [(fn(&mut QuestionSettings), OpalError); 12] = [
+        (
+            |settings| settings.outcome_count = 1,
+            OpalError::InvalidOutcomeCount,
+        ),
+        (
+            |settings| settings.outcome_count = 33,
+            OpalError::InvalidOutcomeCount,
+        ),
+        (
+            |settings| settings.specification.length = 0,
+            OpalError::InvalidSpecificationLength,
+        ),
+        (
+            |settings| settings.specification.length = 16_385,
+            OpalError::InvalidSpecificationLength,
+        ),
+        (
+            |settings| settings.deadline = Some(ASK_TIME),
+            OpalError::DeadlineNotAfterAskTime,
+        ),
+        (
+            |settings| settings.attempt_interval = Some(15 * 60 - 1),
+            OpalError::AttemptIntervalTooShort,
+        ),
+        (
+            |settings| settings.minimum_confidence = Some(50),
+            OpalError::InvalidMinimumConfidence,
+        ),
+        (
+            |settings| settings.minimum_confidence = Some(101),
+            OpalError::InvalidMinimumConfidence,
+        ),
+        (
+            |settings| settings.reviewer_can_overrule = true,
+            OpalError::ReviewWithoutReviewer,
+        ),
+        (
+            |settings| settings.review_window = SECONDS_PER_HOUR,
+            OpalError::ReviewWithoutReviewer,
+        ),
+        (
+            |settings| settings.reviewer = Some(Pubkey::new_unique()),
+            OpalError::ZeroReviewWindow,
+        ),
+        (
+            |settings| {
+                settings.reviewer = Some(Pubkey::new_unique());
+                settings.reviewer_can_overrule = true;
+            },
+            OpalError::ZeroReviewWindow,
+        ),
+    ];
+    for (change, error) in refusals {
+        let mut settings = create_yes_no_settings();
+        change(&mut settings);
+        let code = get_creation_error(&mut env, settings.clone());
+        assert_eq!(code, u32::from(error), "{settings:?}");
+    }
+}
+
+#[test]
+fn creation_accepts_settings_at_every_limit() {
+    let mut env = TestEnv::new();
+    let creator = env.create_funded_keypair();
+    let limits: [fn(&mut QuestionSettings); 6] = [
+        |settings| settings.outcome_count = 32,
+        |settings| settings.specification.length = 16_384,
+        |settings| settings.deadline = Some(ASK_TIME + 1),
+        |settings| settings.attempt_interval = Some(15 * 60),
+        |settings| settings.minimum_confidence = Some(51),
+        |settings| {
+            settings.minimum_confidence = Some(100);
+            settings.reviewer = Some(Pubkey::new_unique());
+            settings.reviewer_can_overrule = true;
+            settings.review_window = 1;
+        },
+    ];
+    for (id, change) in (0..).zip(limits) {
+        let mut settings = create_yes_no_settings();
+        change(&mut settings);
+        let instruction =
+            build_create_question_instruction(&creator.pubkey(), &creator.pubkey(), id, settings);
+        env.send_transaction(&[instruction], &[&creator]).unwrap();
+    }
 }
