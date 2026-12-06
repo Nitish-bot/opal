@@ -1,69 +1,14 @@
 mod common;
 
 use {
-    anchor_lang::prelude::Pubkey,
     common::{
-        forwarder::{
-            build_forwarder_report_instruction, build_report_payload,
-            create_mock_forwarder_settings, CONFIGURED_WORKFLOW,
+        attempt::{
+            count_attempt, request_attempt, set_up_question, ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
         },
-        get_error_code, get_events,
-        question::{build_request_attempt_instruction, create_yes_no_question, ASK_TIME},
-        TestEnv,
+        question::ASK_TIME,
     },
-    opal::{
-        error::OpalError, AttemptRequested, Question, DEFAULT_ATTEMPT_INTERVAL,
-        DEFAULT_DEADLINE_AFTER_ASK_TIME, REQUEST_LIFETIME,
-    },
-    solana_keypair::Keypair,
-    solana_signer::Signer,
+    opal::{error::OpalError, Question, MAX_COUNTED_ATTEMPTS, REQUEST_LIFETIME},
 };
-
-const DEADLINE: i64 = ASK_TIME + DEFAULT_DEADLINE_AFTER_ASK_TIME;
-
-const ATTEMPT_INTERVAL: i64 = DEFAULT_ATTEMPT_INTERVAL as i64;
-
-const NO_ANSWER: u8 = 255;
-
-/// A Config trusting the mock forwarder and a Yes/No Question with no
-/// requests yet. Returns the Question's address and a funded signer that
-/// requests Attempts and pays for reports.
-fn set_up_question() -> (TestEnv, Pubkey, Keypair) {
-    let mut env = TestEnv::new();
-    let settings = create_mock_forwarder_settings(&mut env);
-    env.initialize_config(settings);
-    let question = create_yes_no_question(&mut env, 1);
-    let signer = env.create_funded_keypair();
-    (env, question, signer)
-}
-
-fn request_attempt(
-    env: &mut TestEnv,
-    question: &Pubkey,
-    signer: &Keypair,
-    now: i64,
-) -> Result<u32, u32> {
-    env.set_unix_timestamp(now);
-    let result = env.send_transaction(&[build_request_attempt_instruction(question)], &[signer]);
-    match result {
-        Ok(transaction) => Ok(get_events::<AttemptRequested>(&transaction)[0].request_number),
-        Err(_) => Err(get_error_code(result)),
-    }
-}
-
-/// Requests an Attempt at `now` and reports it through the mock forwarder at
-/// the same time, which counts the Attempt.
-fn count_attempt(env: &mut TestEnv, question: &Pubkey, signer: &Keypair, now: i64, answer: u8) {
-    let request_number = request_attempt(env, question, signer, now).unwrap();
-    let instruction = build_forwarder_report_instruction(
-        &signer.pubkey(),
-        &common::MOCK_FORWARDER_STATE,
-        question,
-        &CONFIGURED_WORKFLOW,
-        build_report_payload(request_number, answer),
-    );
-    env.send_transaction(&[instruction], &[signer]).unwrap();
-}
 
 #[test]
 fn requests_fail_at_or_after_the_deadline() {
@@ -81,7 +26,8 @@ fn requests_fail_at_or_after_the_deadline() {
 #[test]
 fn requests_fail_after_three_counted_attempts() {
     let (mut env, question, signer) = set_up_question();
-    for attempt in 0..3 {
+    let attempts = i64::from(MAX_COUNTED_ATTEMPTS);
+    for attempt in 0..attempts {
         count_attempt(
             &mut env,
             &question,
@@ -95,10 +41,10 @@ fn requests_fail_after_three_counted_attempts() {
         &mut env,
         &question,
         &signer,
-        ASK_TIME + 3 * ATTEMPT_INTERVAL,
+        ASK_TIME + attempts * ATTEMPT_INTERVAL,
     );
 
-    assert_eq!(result, Err(u32::from(OpalError::NoAttemptsLeft)));
+    assert_eq!(result, Err(u32::from(OpalError::QuestionNotPending)));
 }
 
 #[test]

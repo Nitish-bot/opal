@@ -5,18 +5,12 @@ use {
         prelude::Pubkey, solana_program::instruction::Instruction, InstructionData, ToAccountMetas,
     },
     common::{
-        forwarder::create_mock_forwarder_settings,
+        attempt::{request_attempt, set_up_question, DEADLINE},
         get_error_code, get_events,
-        question::{create_yes_no_question, ASK_TIME},
-        TestEnv,
+        question::ASK_TIME,
     },
-    opal::{
-        error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState,
-        DEFAULT_DEADLINE_AFTER_ASK_TIME,
-    },
+    opal::{error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState},
 };
-
-const DEADLINE: i64 = ASK_TIME + DEFAULT_DEADLINE_AFTER_ASK_TIME;
 
 fn build_void_after_deadline_instruction(question: &Pubkey) -> Instruction {
     let accounts = opal::accounts::VoidAfterDeadlineAccountConstraints {
@@ -28,11 +22,8 @@ fn build_void_after_deadline_instruction(question: &Pubkey) -> Instruction {
 
 #[test]
 fn anyone_voids_a_pending_question_at_its_deadline() {
-    let mut env = TestEnv::new();
-    let settings = create_mock_forwarder_settings(&mut env);
-    env.initialize_config(settings);
-    let question = create_yes_no_question(&mut env, 1);
-    let anyone = env.create_funded_keypair();
+    let (mut env, question, anyone) = set_up_question();
+    request_attempt(&mut env, &question, &anyone, ASK_TIME).unwrap();
 
     env.set_unix_timestamp(DEADLINE - 1);
     let result = env.send_transaction(
@@ -62,6 +53,7 @@ fn anyone_voids_a_pending_question_at_its_deadline() {
     assert_eq!(stored.answer, Some(Answer::Void));
     assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
     assert_eq!(stored.posted_at, Some(DEADLINE));
+    assert_eq!(stored.requested_at, None);
 
     let result = env.send_transaction(
         &[build_void_after_deadline_instruction(&question)],
