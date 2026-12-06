@@ -59,7 +59,7 @@ _Avoid_: Bond, reward
 ### Asking
 
 **Title**:
-A **Question**'s short text, kept in its **Specification**, not on-chain.
+A **Question**'s short text, kept in its **Specification**, not onchain.
 _Avoid_: Name, label
 
 **Specification**:
@@ -93,5 +93,5 @@ The state of a **Question** whose **Answer** is posted while its **Review window
 _Avoid_: Proposed
 
 **Resolved**:
-The final state of a **Question**: its **Answer** never changes again. A Question is Resolved the moment its Review window ends, even before anyone records that on-chain. The state says the Question is finished; the Answer is recorded alongside it, never in the state's name.
+The final state of a **Question**: its **Answer** never changes again. A Question is Resolved the moment its Review window ends, even before anyone records that onchain. The state says the Question is finished; the Answer is recorded alongside it, never in the state's name.
 _Avoid_: Resolved_Yes, settled, final
