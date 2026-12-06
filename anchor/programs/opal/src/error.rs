@@ -6,6 +6,4 @@ pub enum OpalError {
     NotUpgradeAuthority,
     #[msg("Only the Admin can update the Config")]
     NotAdmin,
-    #[msg("The treasury must be a token account of the Fee mint")]
-    TreasuryMintMismatch,
 }
