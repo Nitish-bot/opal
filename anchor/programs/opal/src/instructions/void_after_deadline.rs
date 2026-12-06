@@ -1,0 +1,25 @@
+use {
+    crate::{answer::post_answer, error::OpalError, Answer, Decider, Question, QuestionState},
+    anchor_lang::prelude::*,
+};
+
+#[derive(Accounts)]
+pub struct VoidAfterDeadlineAccountConstraints<'info> {
+    #[account(mut)]
+    pub question: Account<'info, Question>,
+}
+
+pub fn handle_void_after_deadline(
+    context: Context<VoidAfterDeadlineAccountConstraints>,
+) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let question = &mut context.accounts.question;
+    require!(
+        question.state == QuestionState::Pending,
+        OpalError::QuestionNotPending
+    );
+    require!(now >= question.deadline, OpalError::BeforeDeadline);
+
+    post_answer(question, Answer::Void, Decider::DeadlineExceeded, now);
+    Ok(())
+}

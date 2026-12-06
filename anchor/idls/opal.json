@@ -276,6 +276,26 @@
           }
         }
       ]
+    },
+    {
+      "name": "void_after_deadline",
+      "discriminator": [
+        193,
+        216,
+        161,
+        42,
+        22,
+        228,
+        160,
+        254
+      ],
+      "accounts": [
+        {
+          "name": "question",
+          "writable": true
+        }
+      ],
+      "args": []
     }
   ],
   "accounts": [
