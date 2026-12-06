@@ -36,6 +36,7 @@ impl TestEnv {
         let program = include_bytes!(concat!(env!("CARGO_TARGET_TMPDIR"), "/../deploy/opal.so"));
         svm.add_program(opal::ID, program).unwrap();
         load_fixture(&mut svm, "devnet-usdc-mint.json");
+        load_fixture(&mut svm, "devnet-wrapped-sol-mint.json");
         let upgrade_authority = create_funded_keypair(&mut svm);
 
         // LiteSVM deploys with no upgrade authority. ProgramData is a 4-byte tag,

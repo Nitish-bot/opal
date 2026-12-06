@@ -69,6 +69,6 @@ anchor build
 anchor test
 ```
 
-`anchor test` runs the LiteSVM integration tests in `anchor/programs/opal/tests/` against the program `anchor build` compiled, so build again after every program change. The tests load Circle's devnet USDC mint from a saved copy of the devnet account.
+`anchor test` runs the LiteSVM integration tests in `anchor/programs/opal/tests/` against the program `anchor build` compiled, so build again after every program change. The tests load Circle's devnet USDC mint, the Fee mint in every test, from a saved copy of the devnet account. They also load devnet's wrapped SOL mint, to give a treasury the wrong token.
 
 The program's private key is `anchor/target/deploy/opal-keypair.json`. It is gitignored, and deploying to the program ID `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji` needs it, so keep a copy somewhere safe.

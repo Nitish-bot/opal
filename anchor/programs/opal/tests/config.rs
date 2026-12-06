@@ -10,6 +10,7 @@ use {
         },
         InstructionData, ToAccountMetas,
     },
+    anchor_spl::token::spl_token::native_mint,
     common::{get_error_code, TestEnv, DEVNET_USDC},
     opal::{error::OpalError, Config, ConfigSettings},
     solana_keypair::Keypair,
@@ -120,14 +121,28 @@ fn only_the_admin_can_update_the_config() {
 fn the_treasury_must_hold_the_fee_mint() {
     let mut env = TestEnv::new();
     let upgrade_authority = env.upgrade_authority.insecure_clone();
-    let settings = ConfigSettings {
-        fee_mint: Pubkey::new_unique(),
-        ..create_usdc_settings(&mut env, Pubkey::new_unique())
+    let admin = env.create_funded_keypair();
+    let settings = create_usdc_settings(&mut env, admin.pubkey());
+    let settings_with_wrapped_sol_treasury = ConfigSettings {
+        treasury: env.create_token_account(&native_mint::ID, &Pubkey::new_unique()),
+        ..settings.clone()
     };
 
-    let instruction = build_initialize_config_instruction(&upgrade_authority, settings);
+    let instruction = build_initialize_config_instruction(
+        &upgrade_authority,
+        settings_with_wrapped_sol_treasury.clone(),
+    );
     let result = env.send_transaction(&[instruction], &[&upgrade_authority]);
+    assert_eq!(
+        get_error_code(result),
+        u32::from(ErrorCode::ConstraintTokenMint)
+    );
 
+    let instruction = build_initialize_config_instruction(&upgrade_authority, settings);
+    env.send_transaction(&[instruction], &[&upgrade_authority])
+        .unwrap();
+    let instruction = build_update_config_instruction(&admin, settings_with_wrapped_sol_treasury);
+    let result = env.send_transaction(&[instruction], &[&admin]);
     assert_eq!(
         get_error_code(result),
         u32::from(ErrorCode::ConstraintTokenMint)
