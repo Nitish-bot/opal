@@ -1,9 +1,14 @@
 use {
     crate::{
-        error::OpalError, Question, QuestionSettings, QuestionState, DEFAULT_ATTEMPT_INTERVAL,
-        DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE, QUESTION_SEED,
+        error::OpalError, Config, Question, QuestionSettings, QuestionState, CONFIG_SEED,
+        DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE,
+        MINIMUM_ATTEMPT_INTERVAL, MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED,
+        SPECIFICATION_LENGTH_RANGE,
     },
     anchor_lang::prelude::*,
+    anchor_spl::token_interface::{
+        transfer_checked, Mint, TokenAccount, TokenInterface, TransferChecked,
+    },
 };
 
 #[derive(Accounts)]
@@ -24,6 +29,29 @@ pub struct CreateQuestionAccountConstraints<'info> {
     )]
     pub question: Account<'info, Question>,
 
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(address = config.settings.fee_mint)]
+    pub fee_mint: InterfaceAccount<'info, Mint>,
+
+    #[account(
+        mut,
+        token::mint = fee_mint,
+        token::authority = payer,
+        token::token_program = token_program
+    )]
+    pub payer_token_account: InterfaceAccount<'info, TokenAccount>,
+
+    #[account(
+        mut,
+        address = config.settings.treasury,
+        token::token_program = token_program
+    )]
+    pub treasury: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
+
     pub system_program: Program<'info, System>,
 }
 
@@ -32,10 +60,50 @@ pub fn handle_create_question(
     id: u64,
     settings: QuestionSettings,
 ) -> Result<()> {
-    let default_deadline = settings
-        .ask_time
-        .checked_add(DEFAULT_DEADLINE_AFTER_ASK_TIME)
-        .ok_or(OpalError::Overflow)?;
+    require!(
+        OUTCOME_COUNT_RANGE.contains(&settings.outcome_count),
+        OpalError::InvalidOutcomeCount
+    );
+    require!(
+        SPECIFICATION_LENGTH_RANGE.contains(&settings.specification.length),
+        OpalError::InvalidSpecificationLength
+    );
+
+    let deadline = match settings.deadline {
+        Some(deadline) => deadline,
+        None => settings
+            .ask_time
+            .checked_add(DEFAULT_DEADLINE_AFTER_ASK_TIME)
+            .ok_or(OpalError::Overflow)?,
+    };
+    require!(
+        deadline > settings.ask_time,
+        OpalError::DeadlineNotAfterAskTime
+    );
+
+    let attempt_interval = settings
+        .attempt_interval
+        .unwrap_or(DEFAULT_ATTEMPT_INTERVAL);
+    require!(
+        attempt_interval >= MINIMUM_ATTEMPT_INTERVAL,
+        OpalError::AttemptIntervalTooShort
+    );
+
+    let minimum_confidence = settings
+        .minimum_confidence
+        .unwrap_or(DEFAULT_MINIMUM_CONFIDENCE);
+    require!(
+        MINIMUM_CONFIDENCE_RANGE.contains(&minimum_confidence),
+        OpalError::InvalidMinimumConfidence
+    );
+
+    match settings.reviewer {
+        Some(_) => require!(settings.review_window > 0, OpalError::ZeroReviewWindow),
+        None => require!(
+            !settings.reviewer_can_overrule && settings.review_window == 0,
+            OpalError::ReviewWithoutReviewer
+        ),
+    }
 
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),
@@ -46,14 +114,10 @@ pub fn handle_create_question(
         reviewer: settings.reviewer,
         reviewer_can_overrule: settings.reviewer_can_overrule,
         review_window: settings.review_window,
-        minimum_confidence: settings
-            .minimum_confidence
-            .unwrap_or(DEFAULT_MINIMUM_CONFIDENCE),
+        minimum_confidence,
         ask_time: settings.ask_time,
-        deadline: settings.deadline.unwrap_or(default_deadline),
-        attempt_interval: settings
-            .attempt_interval
-            .unwrap_or(DEFAULT_ATTEMPT_INTERVAL),
+        deadline,
+        attempt_interval,
         counted_attempts: 0,
         request_number: 0,
         requested_at: None,
@@ -63,5 +127,20 @@ pub fn handle_create_question(
         posted_at: None,
         bump: context.bumps.question,
     });
+
+    let fee_amount = context.accounts.config.settings.fee_amount;
+    if fee_amount > 0 {
+        let accounts = TransferChecked {
+            from: context.accounts.payer_token_account.to_account_info(),
+            mint: context.accounts.fee_mint.to_account_info(),
+            to: context.accounts.treasury.to_account_info(),
+            authority: context.accounts.payer.to_account_info(),
+        };
+        transfer_checked(
+            CpiContext::new(context.accounts.token_program.key(), accounts),
+            fee_amount,
+            context.accounts.fee_mint.decimals,
+        )?;
+    }
     Ok(())
 }

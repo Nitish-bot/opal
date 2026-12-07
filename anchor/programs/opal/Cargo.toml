@@ -37,6 +37,8 @@ serde_json = "1"
 base64 = "0.22"
 # Hashes the account list in a report, as the mock forwarder checks it.
 solana-sha256-hasher = "3.1.0"
+# Builds instructions for the test-only caller program, which CPIs into Opal.
+opal-test-caller = { path = "../opal-test-caller", features = ["no-entrypoint"] }
 
 
 [lints.rust]

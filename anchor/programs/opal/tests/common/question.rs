@@ -1,11 +1,13 @@
 use {
-    super::TestEnv,
+    super::{forwarder::create_mock_forwarder_settings, get_config_address, TestEnv},
     anchor_lang::{
         prelude::Pubkey,
         solana_program::{instruction::Instruction, system_program},
         InstructionData, ToAccountMetas,
     },
-    opal::{QuestionSettings, Specification},
+    anchor_spl::token::spl_token,
+    opal::{ConfigSettings, QuestionSettings, Specification},
+    solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
@@ -39,20 +41,69 @@ pub fn create_yes_no_settings() -> QuestionSettings {
     }
 }
 
+/// A Config that trusts the mock forwarder and charges `fee_amount` of devnet
+/// USDC.
+pub fn set_up_with_fee(fee_amount: u64) -> TestEnv {
+    let mut env = TestEnv::new();
+    let settings = create_mock_forwarder_settings(&mut env);
+    env.initialize_config(ConfigSettings {
+        fee_amount,
+        ..settings
+    });
+    env
+}
+
+/// A funded signer that pays for Questions from its own token account of the
+/// Fee mint.
+pub struct Payer {
+    pub keypair: Keypair,
+    pub token_account: Pubkey,
+}
+
+/// Creates a payer holding `balance` of the Config's Fee mint.
+pub fn create_payer(env: &mut TestEnv, balance: u64) -> Payer {
+    let keypair = env.create_funded_keypair();
+    let fee_mint = env.read_config().fee_mint;
+    let token_account = env.create_token_account(&fee_mint, &keypair.pubkey());
+    env.set_token_balance(&token_account, balance);
+    Payer {
+        keypair,
+        token_account,
+    }
+}
+
+/// Builds `create_question` for the initialized Config's Fee mint and treasury.
 pub fn build_create_question_instruction(
+    env: &TestEnv,
     creator: &Pubkey,
-    payer: &Pubkey,
+    payer: &Payer,
     id: u64,
     settings: QuestionSettings,
 ) -> Instruction {
+    let config = env.read_config();
     let accounts = opal::accounts::CreateQuestionAccountConstraints {
         creator: *creator,
-        payer: *payer,
+        payer: payer.keypair.pubkey(),
         question: get_question_address(creator, id),
+        config: get_config_address(),
+        fee_mint: config.fee_mint,
+        payer_token_account: payer.token_account,
+        treasury: config.treasury,
+        token_program: spl_token::ID,
         system_program: system_program::ID,
     };
     let data = opal::instruction::CreateQuestion { id, settings }.data();
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
+}
+
+/// Builds `create_question` with `payer` as the creator too.
+pub fn build_self_paid_create_question_instruction(
+    env: &TestEnv,
+    payer: &Payer,
+    id: u64,
+    settings: QuestionSettings,
+) -> Instruction {
+    build_create_question_instruction(env, &payer.keypair.pubkey(), payer, id, settings)
 }
 
 pub fn build_request_attempt_instruction(question: &Pubkey) -> Instruction {
@@ -64,15 +115,13 @@ pub fn build_request_attempt_instruction(question: &Pubkey) -> Instruction {
 }
 
 /// Creates a Yes/No Question with no Reviewer, signed and paid for by a fresh
-/// creator, and returns its address.
+/// creator holding exactly the Config's Fee, and returns its address.
 pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
-    let creator = env.create_funded_keypair();
-    let instruction = build_create_question_instruction(
-        &creator.pubkey(),
-        &creator.pubkey(),
-        id,
-        create_yes_no_settings(),
-    );
-    env.send_transaction(&[instruction], &[&creator]).unwrap();
-    get_question_address(&creator.pubkey(), id)
+    let fee_amount = env.read_config().fee_amount;
+    let payer = create_payer(env, fee_amount);
+    let instruction =
+        build_self_paid_create_question_instruction(env, &payer, id, create_yes_no_settings());
+    env.send_transaction(&[instruction], &[&payer.keypair])
+        .unwrap();
+    get_question_address(&payer.keypair.pubkey(), id)
 }

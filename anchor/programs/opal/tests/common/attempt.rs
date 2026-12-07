@@ -1,11 +1,12 @@
 use {
     super::{
         forwarder::{
-            build_forwarder_report_instruction, build_report_payload,
-            create_mock_forwarder_settings, CONFIGURED_WORKFLOW,
+            build_forwarder_report_instruction, build_report_payload, CONFIGURED_WORKFLOW,
         },
         get_error_code, get_events,
-        question::{build_request_attempt_instruction, create_yes_no_question, ASK_TIME},
+        question::{
+            build_request_attempt_instruction, create_yes_no_question, set_up_with_fee, ASK_TIME,
+        },
         TestEnv, MOCK_FORWARDER_STATE,
     },
     anchor_lang::prelude::Pubkey,
@@ -21,13 +22,11 @@ pub const ATTEMPT_INTERVAL: i64 = DEFAULT_ATTEMPT_INTERVAL as i64;
 
 pub const NO_ANSWER: u8 = 255;
 
-/// A Config trusting the mock forwarder and a Yes/No Question with no requests
+/// A Config trusting the mock forwarder with a Fee of zero, and a Yes/No Question with no requests
 /// yet. Returns the Question's address and a funded signer that requests
 /// Attempts and pays for reports, as CRE's simulator does.
 pub fn set_up_question() -> (TestEnv, Pubkey, Keypair) {
-    let mut env = TestEnv::new();
-    let settings = create_mock_forwarder_settings(&mut env);
-    env.initialize_config(settings);
+    let mut env = set_up_with_fee(0);
     let question = create_yes_no_question(&mut env, 1);
     let signer = env.create_funded_keypair();
     (env, question, signer)

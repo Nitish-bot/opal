@@ -62,6 +62,38 @@
           }
         },
         {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "fee_mint"
+        },
+        {
+          "name": "payer_token_account",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -429,6 +461,41 @@
       "code": 6014,
       "name": "InvalidReportPayload",
       "msg": "The report's payload isn't 5 bytes: a request number, then an Answer"
+    },
+    {
+      "code": 6015,
+      "name": "InvalidOutcomeCount",
+      "msg": "The Question's Outcome count is out of range"
+    },
+    {
+      "code": 6016,
+      "name": "InvalidSpecificationLength",
+      "msg": "The Specification's byte length is out of range"
+    },
+    {
+      "code": 6017,
+      "name": "DeadlineNotAfterAskTime",
+      "msg": "The Deadline must be after the Ask time"
+    },
+    {
+      "code": 6018,
+      "name": "AttemptIntervalTooShort",
+      "msg": "The Attempt interval is too short"
+    },
+    {
+      "code": 6019,
+      "name": "InvalidMinimumConfidence",
+      "msg": "The minimum confidence is out of range"
+    },
+    {
+      "code": 6020,
+      "name": "ReviewWithoutReviewer",
+      "msg": "Overrule permission and a Review window need a Reviewer"
+    },
+    {
+      "code": 6021,
+      "name": "ZeroReviewWindow",
+      "msg": "A Reviewer needs a Review window longer than zero"
     }
   ],
   "types": [

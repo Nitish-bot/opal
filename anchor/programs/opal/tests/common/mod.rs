@@ -21,7 +21,7 @@ use {
         types::{TransactionMetadata, TransactionResult},
         LiteSVM,
     },
-    opal::ConfigSettings,
+    opal::{Config, ConfigSettings},
     solana_keypair::Keypair,
     solana_message::{Message, VersionedMessage},
     solana_signer::Signer,
@@ -78,18 +78,26 @@ impl TestEnv {
         create_funded_keypair(&mut self.svm)
     }
 
-    /// Sends one legacy transaction, paid by the first signer.
+    /// Builds one legacy transaction, paid by the first signer, with a fresh
+    /// blockhash.
+    pub fn build_transaction(
+        &mut self,
+        instructions: &[Instruction],
+        signers: &[&Keypair],
+    ) -> VersionedTransaction {
+        self.svm.expire_blockhash();
+        let blockhash = self.svm.latest_blockhash();
+        let message =
+            Message::new_with_blockhash(instructions, Some(&signers[0].pubkey()), &blockhash);
+        VersionedTransaction::try_new(VersionedMessage::Legacy(message), signers).unwrap()
+    }
+
     pub fn send_transaction(
         &mut self,
         instructions: &[Instruction],
         signers: &[&Keypair],
     ) -> TransactionResult {
-        self.svm.expire_blockhash();
-        let blockhash = self.svm.latest_blockhash();
-        let message =
-            Message::new_with_blockhash(instructions, Some(&signers[0].pubkey()), &blockhash);
-        let transaction =
-            VersionedTransaction::try_new(VersionedMessage::Legacy(message), signers).unwrap();
+        let transaction = self.build_transaction(instructions, signers);
         self.svm.send_transaction(transaction)
     }
 
@@ -136,6 +144,27 @@ impl TestEnv {
     pub fn read_account<T: AccountDeserialize>(&self, address: &Pubkey) -> T {
         let account = self.svm.get_account(address).unwrap();
         T::try_deserialize(&mut account.data.as_slice()).unwrap()
+    }
+
+    pub fn read_config(&self) -> ConfigSettings {
+        self.read_account::<Config>(&get_config_address()).settings
+    }
+
+    pub fn get_token_balance(&self, token_account: &Pubkey) -> u64 {
+        let account = self.svm.get_account(token_account).unwrap();
+        spl_token::state::Account::unpack(&account.data)
+            .unwrap()
+            .amount
+    }
+
+    /// Writes a token account's balance directly, since tests can't mint
+    /// tokens whose mint authority is held elsewhere, like devnet USDC.
+    pub fn set_token_balance(&mut self, token_account: &Pubkey, amount: u64) {
+        let mut account = self.svm.get_account(token_account).unwrap();
+        let mut state = spl_token::state::Account::unpack(&account.data).unwrap();
+        state.amount = amount;
+        state.pack_into_slice(&mut account.data);
+        self.svm.set_account(*token_account, account).unwrap();
     }
 }
 

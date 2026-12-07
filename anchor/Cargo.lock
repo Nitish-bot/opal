@@ -1970,6 +1970,7 @@ dependencies = [
  "anchor-spl",
  "base64 0.22.1",
  "litesvm",
+ "opal-test-caller",
  "serde_json",
  "solana-account",
  "solana-keypair",
@@ -1978,6 +1979,14 @@ dependencies = [
  "solana-signer",
  "solana-transaction",
  "solana-transaction-error",
+]
+
+[[package]]
+name = "opal-test-caller"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "opal",
 ]
 
 [[package]]

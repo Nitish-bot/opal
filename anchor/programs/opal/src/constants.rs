@@ -21,7 +21,7 @@ pub const MAX_COUNTED_ATTEMPTS: u8 = 3;
 /// Seconds an Attempt request stays open without a report. After that, anyone
 /// can renew it with a new request number.
 #[constant]
-pub const REQUEST_LIFETIME: i64 = 15 * 60;
+pub const REQUEST_LIFETIME: i64 = 15 * SECONDS_PER_MINUTE as i64;
 
 #[constant]
 pub const QUESTION_SEED: &[u8] = b"question";
@@ -32,6 +32,18 @@ pub const DEFAULT_ATTEMPT_INTERVAL: u64 = 12 * SECONDS_PER_HOUR;
 
 pub const DEFAULT_MINIMUM_CONFIDENCE: u8 = 67;
 
-const SECONDS_PER_HOUR: u64 = 60 * 60;
+pub const OUTCOME_COUNT_RANGE: std::ops::RangeInclusive<u8> = 2..=32;
 
-const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
+/// Byte lengths of a Specification file.
+pub const SPECIFICATION_LENGTH_RANGE: std::ops::RangeInclusive<u32> = 1..=16_384;
+
+/// Whole percents.
+pub const MINIMUM_CONFIDENCE_RANGE: std::ops::RangeInclusive<u8> = 51..=100;
+
+pub const MINIMUM_ATTEMPT_INTERVAL: u64 = 15 * SECONDS_PER_MINUTE;
+
+const SECONDS_PER_MINUTE: u64 = 60;
+
+const SECONDS_PER_HOUR: u64 = 60 * SECONDS_PER_MINUTE;
+
+const SECONDS_PER_DAY: i64 = 24 * SECONDS_PER_HOUR as i64;

@@ -32,4 +32,18 @@ pub enum OpalError {
     WrongWorkflowName,
     #[msg("The report's payload isn't 5 bytes: a request number, then an Answer")]
     InvalidReportPayload,
+    #[msg("The Question's Outcome count is out of range")]
+    InvalidOutcomeCount,
+    #[msg("The Specification's byte length is out of range")]
+    InvalidSpecificationLength,
+    #[msg("The Deadline must be after the Ask time")]
+    DeadlineNotAfterAskTime,
+    #[msg("The Attempt interval is too short")]
+    AttemptIntervalTooShort,
+    #[msg("The minimum confidence is out of range")]
+    InvalidMinimumConfidence,
+    #[msg("Overrule permission and a Review window need a Reviewer")]
+    ReviewWithoutReviewer,
+    #[msg("A Reviewer needs a Review window longer than zero")]
+    ZeroReviewWindow,
 }

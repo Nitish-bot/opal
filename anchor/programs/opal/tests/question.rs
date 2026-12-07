@@ -1,16 +1,17 @@
 mod common;
 
 use {
+    anchor_lang::prelude::Pubkey,
     common::{
         get_error_code, get_events,
         question::{
             build_create_question_instruction, build_request_attempt_instruction,
-            create_yes_no_question, create_yes_no_settings, get_question_address, ASK_TIME,
-            SPECIFICATION,
+            build_self_paid_create_question_instruction, create_payer, create_yes_no_question,
+            create_yes_no_settings, get_question_address, set_up_with_fee, ASK_TIME, SPECIFICATION,
         },
         TestEnv,
     },
-    opal::{error::OpalError, AttemptRequested, Question, QuestionState},
+    opal::{error::OpalError, AttemptRequested, Question, QuestionSettings, QuestionState},
     solana_signer::Signer,
 };
 
@@ -19,18 +20,19 @@ const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 
 #[test]
 fn integrator_creates_a_yes_no_question_with_defaults() {
-    let mut env = TestEnv::new();
+    let mut env = set_up_with_fee(0);
     let creator = env.create_funded_keypair();
-    let payer = env.create_funded_keypair();
+    let payer = create_payer(&mut env, 0);
     let id = 42;
 
     let instruction = build_create_question_instruction(
+        &env,
         &creator.pubkey(),
-        &payer.pubkey(),
+        &payer,
         id,
         create_yes_no_settings(),
     );
-    env.send_transaction(&[instruction], &[&payer, &creator])
+    env.send_transaction(&[instruction], &[&payer.keypair, &creator])
         .unwrap();
 
     let address = get_question_address(&creator.pubkey(), id);
@@ -64,7 +66,7 @@ fn integrator_creates_a_yes_no_question_with_defaults() {
 
 #[test]
 fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
-    let mut env = TestEnv::new();
+    let mut env = set_up_with_fee(0);
     let question = create_yes_no_question(&mut env, 1);
     let requester = env.create_funded_keypair();
 
@@ -93,4 +95,134 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.request_number, 1);
     assert_eq!(stored.requested_at, Some(ASK_TIME));
+}
+
+type ChangeSettings = fn(&mut QuestionSettings);
+
+/// Creates a Question with `settings` and returns the error code it was
+/// refused with.
+fn get_creation_error(env: &mut TestEnv, settings: QuestionSettings) -> u32 {
+    let payer = create_payer(env, 0);
+    let instruction = build_self_paid_create_question_instruction(env, &payer, 1, settings);
+    get_error_code(env.send_transaction(&[instruction], &[&payer.keypair]))
+}
+
+#[test]
+fn creation_refuses_invalid_settings() {
+    let mut env = set_up_with_fee(0);
+    let refusals: [(ChangeSettings, OpalError); 12] = [
+        (
+            |settings| settings.outcome_count = 1,
+            OpalError::InvalidOutcomeCount,
+        ),
+        (
+            |settings| settings.outcome_count = 33,
+            OpalError::InvalidOutcomeCount,
+        ),
+        (
+            |settings| settings.specification.length = 0,
+            OpalError::InvalidSpecificationLength,
+        ),
+        (
+            |settings| settings.specification.length = 16_385,
+            OpalError::InvalidSpecificationLength,
+        ),
+        (
+            |settings| settings.deadline = Some(ASK_TIME),
+            OpalError::DeadlineNotAfterAskTime,
+        ),
+        (
+            |settings| settings.attempt_interval = Some(15 * 60 - 1),
+            OpalError::AttemptIntervalTooShort,
+        ),
+        (
+            |settings| settings.minimum_confidence = Some(50),
+            OpalError::InvalidMinimumConfidence,
+        ),
+        (
+            |settings| settings.minimum_confidence = Some(101),
+            OpalError::InvalidMinimumConfidence,
+        ),
+        (
+            |settings| settings.reviewer_can_overrule = true,
+            OpalError::ReviewWithoutReviewer,
+        ),
+        (
+            |settings| settings.review_window = SECONDS_PER_HOUR,
+            OpalError::ReviewWithoutReviewer,
+        ),
+        (
+            |settings| settings.reviewer = Some(Pubkey::new_unique()),
+            OpalError::ZeroReviewWindow,
+        ),
+        (
+            |settings| {
+                settings.reviewer = Some(Pubkey::new_unique());
+                settings.reviewer_can_overrule = true;
+            },
+            OpalError::ZeroReviewWindow,
+        ),
+    ];
+    for (change, error) in refusals {
+        let mut settings = create_yes_no_settings();
+        change(&mut settings);
+        let code = get_creation_error(&mut env, settings.clone());
+        assert_eq!(code, u32::from(error), "{settings:?}");
+    }
+}
+
+#[test]
+fn creation_accepts_settings_at_every_limit() {
+    let mut env = set_up_with_fee(0);
+    let payer = create_payer(&mut env, 0);
+    let limits: [ChangeSettings; 6] = [
+        |settings| settings.outcome_count = 32,
+        |settings| settings.specification.length = 16_384,
+        |settings| settings.deadline = Some(ASK_TIME + 1),
+        |settings| settings.attempt_interval = Some(15 * 60),
+        |settings| settings.minimum_confidence = Some(51),
+        |settings| {
+            settings.minimum_confidence = Some(100);
+            settings.reviewer = Some(Pubkey::new_unique());
+            settings.reviewer_can_overrule = true;
+            settings.review_window = 1;
+        },
+    ];
+    for (id, change) in (0..).zip(limits) {
+        let mut settings = create_yes_no_settings();
+        change(&mut settings);
+        let instruction = build_self_paid_create_question_instruction(&env, &payer, id, settings);
+        env.send_transaction(&[instruction], &[&payer.keypair])
+            .unwrap();
+    }
+}
+
+/// The most an Integrator's creation transaction can take, leaving the rest
+/// of a 1,232-byte legacy transaction for its own instructions.
+const MAXIMUM_CREATION_TRANSACTION_SIZE: usize = 700;
+
+#[test]
+fn creation_fits_in_700_bytes_of_a_legacy_transaction() {
+    let mut env = set_up_with_fee(0);
+    let creator = env.create_funded_keypair();
+    let payer = create_payer(&mut env, 0);
+    // Every optional setting is set, so the instruction is at its largest.
+    let settings = QuestionSettings {
+        deadline: Some(ASK_TIME + SECONDS_PER_DAY),
+        attempt_interval: Some(SECONDS_PER_HOUR),
+        minimum_confidence: Some(90),
+        reviewer: Some(Pubkey::new_unique()),
+        reviewer_can_overrule: true,
+        review_window: SECONDS_PER_HOUR,
+        ..create_yes_no_settings()
+    };
+    let instruction =
+        build_create_question_instruction(&env, &creator.pubkey(), &payer, 1, settings);
+
+    let transaction = env.build_transaction(&[instruction], &[&payer.keypair, &creator]);
+
+    // A one-byte signature count, the signatures, then the message.
+    let size = 1 + 64 * transaction.signatures.len() + transaction.message.serialize().len();
+    assert!(size <= MAXIMUM_CREATION_TRANSACTION_SIZE, "{size} bytes");
+    env.svm.send_transaction(transaction).unwrap();
 }
