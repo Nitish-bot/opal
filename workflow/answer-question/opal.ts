@@ -1,7 +1,8 @@
 // Reads Opal's events and Question accounts, and writes reports to Opal, with
 // the account layouts from Opal's committed IDL. It does by hand what
 // `cre generate-bindings solana` does from an IDL, for the parts the workflow
-// uses.
+// uses. The tests' Codama client isn't used here because it imports all of
+// Solana Kit, whose PDA helpers need crypto.subtle, which QuickJS lacks.
 import {
 	adaptTrigger,
 	bytesToBase64,
@@ -18,7 +19,7 @@ import {
 	solanaAddressToBytes,
 	type Trigger,
 } from '@chainlink/cre-sdk'
-import { type Address, getAddressDecoder } from '@solana/addresses'
+import { getAddressDecoder } from '@solana/addresses'
 import {
 	fixDecoderSize,
 	getBytesDecoder,
@@ -77,9 +78,6 @@ export const decodeAttemptRequestedEvent = (data: Uint8Array): AttemptRequested 
 		stripDiscriminator('AttemptRequested event', ATTEMPT_REQUESTED_DISCRIMINATOR, data),
 	)
 
-// Opal's enums are Borsh enums: a u8 variant index, then the variant's fields.
-const getEnumIndexDecoder = () => getU8Decoder()
-
 const answerDecoder = getDiscriminatedUnionDecoder(
 	[
 		['Outcome', getStructDecoder([['fields', getTupleDecoder([getU8Decoder()])]])],
@@ -90,7 +88,8 @@ const answerDecoder = getDiscriminatedUnionDecoder(
 
 const questionDecoder = getStructDecoder([
 	['creator', getAddressDecoder()],
-	['state', getEnumIndexDecoder()],
+	// Opal's enums are Borsh enums: a u8 variant index, then the variant's fields.
+	['state', getU8Decoder()],
 	['id', getU64Decoder()],
 	[
 		'specification',
@@ -113,7 +112,7 @@ const questionDecoder = getStructDecoder([
 	['requestedAt', getNullableDecoder(getI64Decoder())],
 	['lastCountedAttemptAt', getNullableDecoder(getI64Decoder())],
 	['answer', getNullableDecoder(answerDecoder)],
-	['decidedBy', getNullableDecoder(getEnumIndexDecoder())],
+	['decidedBy', getNullableDecoder(getU8Decoder())],
 	['postedAt', getNullableDecoder(getI64Decoder())],
 	['bump', getU8Decoder()],
 ])
@@ -169,8 +168,7 @@ export const writeReport = (
 	runtime: Runtime<unknown>,
 	client: SolanaClient,
 	accounts: ReportAccounts,
-	question: Address,
-	requestNumber: number,
+	{ question, requestNumber }: AttemptRequested,
 	answer: number,
 ) => {
 	const remainingAccounts: Array<SolanaAccountMeta> = [

@@ -72,7 +72,7 @@ const onAttemptRequested = (
 	const answerByte = getAnswerByte(answer, question)
 	runtime.log(`Parallel answered ${JSON.stringify(answer)}; reporting Answer byte ${answerByte}`)
 
-	const reply = writeReport(runtime, client, config, event.question, event.requestNumber, answerByte)
+	const reply = writeReport(runtime, client, config, event, answerByte)
 	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
 		throw new Error(`Writing the report failed: ${reply.errorMessage ?? reply.txStatus}`)
 	}
