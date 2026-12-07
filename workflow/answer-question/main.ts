@@ -17,8 +17,9 @@ import {
 	decodeQuestionAccount,
 	Opal,
 } from './generated/Opal'
+import { fetchSpecificationFile } from './arweave'
 import { writeReport } from './opal'
-import { fetchSpecification } from './specification'
+import { parseSpecification } from './specification'
 
 const configSchema = z.object({
 	chainSelectorName: z.literal('solana-devnet'),
@@ -29,7 +30,8 @@ const configSchema = z.object({
 	// under the forwarder program. It is configured rather than derived because
 	// @solana/addresses derives PDAs with crypto.subtle, which QuickJS lacks.
 	forwarderAuthority: z.string(),
-	arweaveGateway: z.string(),
+	// Tried in order until one serves the Specification.
+	arweaveGateways: z.array(z.string()).nonempty(),
 	parallelDecisionsUrl: z.string(),
 })
 
@@ -64,10 +66,8 @@ const onAttemptRequested = (
 	runtime.log(`Attempt request ${event.requestNumber} for Question ${event.question}`)
 
 	const question = readQuestion(runtime, client, event.question)
-	const specification = fetchSpecification(
-		runtime,
-		config.arweaveGateway,
-		question.specification.arweaveTransactionId,
+	const specification = parseSpecification(
+		fetchSpecificationFile(runtime, config.arweaveGateways, question.specification.arweaveTransactionId),
 	)
 	const request = buildDecisionsRequest(specification, question, runtime.now())
 	const answer = callDecisions(runtime, config.parallelDecisionsUrl, request)

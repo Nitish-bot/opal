@@ -80,7 +80,7 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 			rpcUrl: surfpool.url,
 			config: {
 				...devnetConfig,
-				arweaveGateway: arweave.url.origin,
+				arweaveGateways: [arweave.url.origin],
 				parallelDecisionsUrl: parallel.server.url.href,
 			},
 			parallelApiKey,
