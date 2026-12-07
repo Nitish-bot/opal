@@ -19,7 +19,7 @@ export type Surfpool = {
 	stop: () => void
 }
 
-const getFreePort = (): number => {
+export const getFreePort = (): number => {
 	const server = Bun.serve({ port: 0, fetch: () => new Response() })
 	const port = server.port
 	server.stop(true)

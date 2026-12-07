@@ -11,14 +11,21 @@ import {
 import type { Address } from '@solana/addresses'
 import { getBase58Decoder } from '@solana/codecs'
 import { z } from 'zod'
-import { buildDecisionsRequest, callDecisions, getAnswerByte } from './decisions'
+import {
+	buildDecisionsRequest,
+	callDecisions,
+	encodeDecisionsRequest,
+	getAnswerByte,
+	MAX_DECISIONS_REQUEST_LENGTH,
+} from './decisions'
 import {
 	type AttemptRequested,
 	decodeQuestionAccount,
 	Opal,
 } from './generated/Opal'
-import { writeReport } from './opal'
-import { fetchSpecification } from './specification'
+import { fetchSpecificationFile } from './arweave'
+import { NO_ANSWER, writeReport } from './opal'
+import { checkSpecification } from './specification'
 
 const configSchema = z.object({
 	chainSelectorName: z.literal('solana-devnet'),
@@ -29,7 +36,8 @@ const configSchema = z.object({
 	// under the forwarder program. It is configured rather than derived because
 	// @solana/addresses derives PDAs with crypto.subtle, which QuickJS lacks.
 	forwarderAuthority: z.string(),
-	arweaveGateway: z.string(),
+	// Tried in order until one serves the Specification.
+	arweaveGateways: z.array(z.string()).nonempty(),
 	parallelDecisionsUrl: z.string(),
 })
 
@@ -55,6 +63,18 @@ const readQuestion = (runtime: Runtime<Config>, client: SolanaClient, address: A
 	return decodeQuestionAccount(reply.value.data.body.value)
 }
 
+/** Writes the report answering an Attempt request, and returns its transaction signature. */
+const reportAnswer = (runtime: Runtime<Config>, event: AttemptRequested, answerByte: number) => {
+	const config = runtime.config
+	const reply = writeReport(runtime, getOpal(config), config, event, answerByte)
+	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
+		throw new Error(`Writing the report failed: ${reply.errorMessage ?? reply.txStatus}`)
+	}
+	const signature = reply.txSignature ? base58Decoder.decode(reply.txSignature) : ''
+	runtime.log(`Report written in transaction ${signature}`)
+	return signature
+}
+
 const onAttemptRequested = (
 	runtime: Runtime<Config>,
 	{ data: event }: SolanaDecodedLog<AttemptRequested>,
@@ -64,23 +84,28 @@ const onAttemptRequested = (
 	runtime.log(`Attempt request ${event.requestNumber} for Question ${event.question}`)
 
 	const question = readQuestion(runtime, client, event.question)
-	const specification = fetchSpecification(
-		runtime,
-		config.arweaveGateway,
-		question.specification.arweaveTransactionId,
-	)
-	const request = buildDecisionsRequest(specification, question, runtime.now())
+	const specificationFile = fetchSpecificationFile(runtime, config.arweaveGateways, question.specification)
+	if (!specificationFile.found) {
+		runtime.log(`The Specification fails its ${specificationFile.error}; reporting no Answer`)
+		return reportAnswer(runtime, event, NO_ANSWER)
+	}
+	const specificationCheck = checkSpecification(specificationFile.file, question)
+	if (!specificationCheck.success) {
+		runtime.log(`The Specification fails its ${specificationCheck.error}; reporting no Answer`)
+		return reportAnswer(runtime, event, NO_ANSWER)
+	}
+	const request = buildDecisionsRequest(specificationCheck.specification, question, runtime.now())
+	const requestLength = encodeDecisionsRequest(request).length
+	if (requestLength > MAX_DECISIONS_REQUEST_LENGTH) {
+		runtime.log(
+			`The Decisions request is ${requestLength} bytes, over ${MAX_DECISIONS_REQUEST_LENGTH}; reporting no Answer`,
+		)
+		return reportAnswer(runtime, event, NO_ANSWER)
+	}
 	const answer = callDecisions(runtime, config.parallelDecisionsUrl, request)
 	const answerByte = getAnswerByte(answer, question)
 	runtime.log(`Parallel answered ${JSON.stringify(answer)}; reporting Answer byte ${answerByte}`)
-
-	const reply = writeReport(runtime, getOpal(config), config, event, answerByte)
-	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
-		throw new Error(`Writing the report failed: ${reply.errorMessage ?? reply.txStatus}`)
-	}
-	const signature = reply.txSignature ? base58Decoder.decode(reply.txSignature) : ''
-	runtime.log(`Report written in transaction ${signature}`)
-	return signature
+	return reportAnswer(runtime, event, answerByte)
 }
 
 const initWorkflow = (config: Config) => [

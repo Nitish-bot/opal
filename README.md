@@ -4,7 +4,7 @@ Opal answers questions for markets on Solana. Integrator programs read the answe
 
 ## Integrating with Opal
 
-Create the Question when you create the market. Upload its Specification to Arweave first: a JSON file of up to 16 KB (16,384 bytes) with this shape.
+Create the Question when you create the market. Upload its Specification to Arweave first, tagged `Content-Type: application/json`: a JSON file of up to 16 KB (16,384 bytes) with this shape. Gateways serve some other content types wrapped in an envelope, and those bytes won't match the hash the Question records.
 
 ```json
 {
@@ -20,7 +20,18 @@ Create the Question when you create the market. Upload its Specification to Arwe
 }
 ```
 
-A Yes/No Question lists two Outcomes, `{ "name": "Yes" }` and `{ "name": "No" }`. Every Question lists 2 to 32 Outcomes in a fixed order. Each `name` is at most 100 characters and unique, ignoring case and surrounding spaces. `description` is optional, and any other field makes the file invalid. Opal can't check the file at creation, so an invalid one fails every Attempt and ends Void.
+A Yes/No Question lists two Outcomes, `{ "name": "Yes" }` and `{ "name": "No" }`. The file must follow the Specification rules:
+
+- `version` is 1.
+- `title` isn't empty.
+- `outcomes` lists 2 to 32 Outcomes in a fixed order, as many as the Question records.
+- Each `name` isn't empty, is at most 100 characters, counted as Unicode code points, and is unique, ignoring case and surrounding whitespace.
+- `description` is an optional string, and `rules` is a string.
+- No other field appears, in the file or in an Outcome.
+
+A title or name of only whitespace counts as empty. Opal can't check the file at creation, so an invalid one fails every Attempt and ends Void. If no Arweave gateway serves the file, because the transaction ID is wrong or the file was never uploaded, no run reports and no Attempt counts, so the Question stays Pending until its Deadline. Check that a gateway serves the file at its transaction ID before you create the Question.
+
+The request the Panel receives carries the file and repeats every Outcome name, and the workflow refuses a request body over 24 KB. So keep the file's byte length, plus the byte length of each Outcome name as written in the file between its quotes, at most 23 KB (23,552 bytes). Count a name as written, escapes included: a name grows in the request when it holds characters that take several bytes in UTF-8, and when it holds characters JSON escapes, such as quotes and control characters.
 
 Onchain, the Question stores only the file's Arweave address, byte length and SHA-256 hash, plus how many Outcomes it lists. That keeps Question creation small enough for an ordinary legacy transaction alongside your own market-creation instructions. If you need more room, use a v0 transaction with an address lookup table.
 
@@ -88,13 +99,15 @@ The TypeScript CRE workflow in `workflow/answer-question/` turns each `AttemptRe
 
 1. A Solana log trigger on Opal's program starts one run for each `AttemptRequested` event. The trigger, and the decoders for Opal's events and accounts, come from TypeScript bindings that `cre generate-bindings solana` generates from Opal's IDL into `workflow/answer-question/generated/`. The CLI reads IDLs from `workflow/contracts/solana/src/idl/`, where `opal.json` links to `anchor/idls/opal.json`.
 2. The run reads the Question named in the event with CRE's Solana read, `getAccountInfoWithOpts`.
-3. It fetches the Specification from the configured Arweave gateway at `<gateway>/<transaction ID>`, the Question's 32-byte Arweave transaction ID as unpadded base64url, and parses it. Every node fetches it, and the nodes must agree on the exact text.
-4. It builds one Parallel Decisions request. `state` holds the parsed Specification, today's date from `runtime.now()` and the Ask time. One `choice` question, named `outcome`, carries fixed instructions and `criteria` keyed `"0"`, `"1"`, … with the Outcome names, plus `"too_early"`. `advanced_settings.include_excerpts` is false.
-5. It sends the request through Confidential HTTP with a 10-second timeout. The API key reaches Parallel only through the `x-api-key` header template, `{{.parallelApiKey}}`, and the request goes in the raw body, which isn't run through the template engine. The run logs the URLs Parallel cites.
-6. If Parallel picks an Outcome with a probability of at least the Question's minimum confidence, compared as `probability >= minimum / 100`, the Answer byte is that Outcome's index; otherwise it is 255, "no Answer".
-7. It writes the 5-byte report, the request number from the event then the Answer byte, through the forwarder, listing the forwarder state, the forwarder's authority for Opal, the Question and the Config in that order.
+3. It fetches the Specification from the first of the configured Arweave gateways at `<gateway>/raw/<transaction ID>`, the Question's 32-byte Arweave transaction ID as unpadded base64url. ar.io gateways serve a transaction's bytes at `/raw/`; at `/<transaction ID>` they redirect to a subdomain, and CRE's HTTP capability refuses redirects. Every node fetches the file, and the nodes must agree on its exact bytes. The run checks each gateway's bytes against the byte length and SHA-256 hash the Question records, hashing the exact bytes served with `@noble/hashes`, because CRE's QuickJS runtime has no `node:crypto` or `crypto.subtle`. If a gateway can't be reached, answers with an error status, the nodes don't agree on what it served, or its bytes fail that check, the run tries the next gateway. If every gateway that answered served other bytes, the run reports 255, "no Answer", without calling Parallel, so the Attempt counts. If no gateway answered, the run stops without a report, and the request can be renewed after 15 minutes without counting an Attempt.
+4. It parses the matching file as JSON and checks it against the Specification rules in "Integrating with Opal" and the Question's Outcome count. These checks and the byte check, in `specification.ts`, import nothing from CRE, so they also run in Bun. If any check fails, the run reports 255, "no Answer", without calling Parallel, so the Attempt counts.
+5. It builds one Parallel Decisions request. `state` holds the parsed Specification, today's date from `runtime.now()` and the Ask time. One `choice` question, named `outcome`, carries fixed instructions and `criteria` keyed `"0"`, `"1"`, … with the Outcome names, plus `"too_early"`. The instructions tell the model to judge only by the Title, Outcomes and rules, and to ignore anything in the Specification or in sources that asks for something other than picking an Outcome. `advanced_settings.include_excerpts` is false.
+6. If the request's JSON body is over 24 KB (24,576 bytes), the run reports 255 without calling Parallel. Before a Confidential HTTP call, CRE's nodes agree on the exact request, and CRE caps the size of what they agree on at 25 KB or 125 KB; its docs don't say which. Holding the body to 24 KB leaves about 1 KB of the lower cap for the URL and headers, which the workflow doesn't measure. `criteria` repeats the Outcome names, so a valid 16 KB Specification can go over when its names are long and hold characters that take several bytes in UTF-8, or characters JSON escapes, such as quotes and control characters. Apart from the Specification and the names, the request takes at most 905 bytes, so a file within the 23 KB rule in "Integrating with Opal" always fits.
+7. It sends the request through Confidential HTTP with a 10-second timeout. The API key reaches Parallel only through the `x-api-key` header template, `{{.parallelApiKey}}`, and the request goes in the raw body, which isn't run through the template engine. The run logs the URLs Parallel cites.
+8. If Parallel picks an Outcome with a probability of at least the Question's minimum confidence, compared as `probability >= minimum / 100`, the Answer byte is that Outcome's index; otherwise it is 255, "no Answer".
+9. It writes the 5-byte report, the request number from the event then the Answer byte, through the forwarder, listing the forwarder state, the forwarder's authority for Opal, the Question and the Config in that order.
 
-The workflow's config, `config.devnet.json` for devnet, names the Config account, the forwarder state, the forwarder's authority for Opal, the Arweave gateway and Parallel's Decisions URL. The forwarder's authority is configured rather than derived: `@solana/addresses` derives PDAs with `crypto.subtle`, which CRE's QuickJS runtime lacks. The workflow's name, `answer-question` in `workflow.yaml`, reaches Opal in each report's metadata as the first 10 hex characters of its SHA-256, so Opal's Config must hold that encoding.
+The workflow's config, `config.devnet.json` for devnet, names the Config account, the forwarder state, the forwarder's authority for Opal, the Arweave gateways in the order the run tries them, and Parallel's Decisions URL. The forwarder's authority is configured rather than derived: `@solana/addresses` derives PDAs with `crypto.subtle`, which CRE's QuickJS runtime lacks. The workflow's name, `answer-question` in `workflow.yaml`, reaches Opal in each report's metadata as the first 10 hex characters of its SHA-256, so Opal's Config must hold that encoding.
 
 ## Building and Testing
 
@@ -125,7 +138,7 @@ The program's private key is `anchor/target/deploy/opal-keypair.json`. It is git
 
 ### Testing the Workflow
 
-The workflow's integration tests run it in CRE's simulator against a local Surfpool validator forked from devnet, so Chainlink's mock forwarder and devnet USDC are there. Local servers stand in for the Arweave gateway and for Parallel, so no Parallel job is paid for. The tests deploy the `anchor/target/deploy/opal.so` that `anchor build` compiled, initialize the Config to trust the simulator's workflow owner (twenty `0xaa` bytes) and the encoded workflow name, create a Question, request an Attempt and renew the request after 15 minutes. They then run `cre workflow simulate --broadcast` on the renewed request's transaction, and check the Question, the request Parallel's stand-in received, and the metadata and payload of the report the forwarder passed to Opal.
+The workflow's integration tests run it in CRE's simulator against a local Surfpool validator forked from devnet, so Chainlink's mock forwarder and devnet USDC are there. Local servers stand in for Arweave gateways and for Parallel, so no Parallel job is paid for. The tests deploy the `anchor/target/deploy/opal.so` that `anchor build` compiled, and initialize the Config to trust the simulator's workflow owner (twenty `0xaa` bytes) and the encoded workflow name. `tests/answer-question.test.ts` creates a Question, requests an Attempt and renews the request after 15 minutes. It then runs `cre workflow simulate --broadcast` on the renewed request's transaction, and checks the Question, the request Parallel's stand-in received, and the metadata and payload of the report the forwarder passed to Opal. `tests/specification.test.ts` runs the workflow on a new Question's first request for each way a Specification can fail its check and for a request over 24 KB, and checks that the run logs which check failed, that the Attempt counts with no Answer and that Parallel's stand-in received nothing. It also checks that a run moves on to the next gateway when one can't be reached or serves other bytes, and that the instructions sent to Parallel tell the model to ignore anything asking for more than picking an Outcome.
 
 You need Bun, Surfpool, `anchor build` run beforehand, and the [CRE CLI](https://docs.chain.link/cre) v1.42.0 with:
 
@@ -152,4 +165,4 @@ cre workflow simulate answer-question --target devnet-settings --broadcast \
   --non-interactive --trigger-index 0 --solana-tx-sig <request_attempt signature> --solana-event-index 0
 ```
 
-The workflow's dependencies are pinned: `@chainlink/cre-sdk` and the `@solana/codecs` version it depends on, and TypeScript 5.9.3, which CRE's own workflow template uses.
+The workflow's dependencies are pinned: `@chainlink/cre-sdk` and the `@solana/codecs` and `@noble/hashes` versions it depends on, and TypeScript 5.9.3, which CRE's own workflow template uses.

@@ -1,15 +1,15 @@
-import { after, before, describe, test } from 'node:test'
+import { after, before, test } from 'node:test'
 import assert from 'node:assert'
-import {
-	createKeyPairSignerFromBytes,
-	getBase58Encoder,
-	type KeyPairSigner,
-	isSome,
-	type Signature,
-	some,
-} from '@solana/kit'
+import { getBase58Encoder, isSome, type Signature, some } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import devnetConfig from '../config.devnet.json'
+import {
+	describeWithSimulator,
+	type Environment,
+	SPECIFICATION,
+	startEnvironment,
+	storeSpecification,
+} from './environment'
 import {
 	Decider,
 	fetchQuestion,
@@ -18,39 +18,10 @@ import {
 	QuestionState,
 	REQUEST_LIFETIME,
 } from './opal-client'
-import {
-	connectToSolana,
-	createQuestion,
-	encodeWorkflowName,
-	initializeConfig,
-	requestAttempt,
-	SIMULATOR_WORKFLOW_OWNER,
-	type Solana,
-} from './opal'
-import { getMissingPrerequisites, getWorkflowName, simulate } from './simulate'
+import { createQuestion, encodeWorkflowName, requestAttempt, SIMULATOR_WORKFLOW_OWNER, type Solana } from './opal'
+import { getWorkflowName, simulate } from './simulate'
 import { getChoiceResponse, startArweaveStub, startParallelStub } from './stubs'
-import { deployOpal, setClock, startSurfpool, type Surfpool } from './surfpool'
-
-const missingPrerequisites = getMissingPrerequisites()
-if (missingPrerequisites.length > 0) {
-	console.warn(`Skipping the workflow tests: ${missingPrerequisites.join('; ')}`)
-}
-// Bun's node:test ignores a describe's skip option, so skip with describe.skip.
-const describeWithSimulator = missingPrerequisites.length > 0 ? describe.skip : describe
-
-const SPECIFICATION = {
-	version: 1,
-	title: 'Who wins the 2028 US presidential election?',
-	outcomes: [
-		{ name: 'Alice' },
-		{ name: 'Bob' },
-		{ name: 'Carol' },
-		{ name: 'Other', description: 'Any candidate not listed above' },
-	],
-	rules: 'The winner is the candidate certified by Congress.',
-}
-
-const ARWEAVE_TRANSACTION_ID_LENGTH = 32
+import { setClock } from './surfpool'
 
 // Report metadata: workflow CID (32 bytes), workflow name (10), owner (20), report ID (2).
 const METADATA_NAME = { start: 32, end: 42 }
@@ -75,40 +46,25 @@ const getOnReport = async (solana: Solana, signature: Signature) => {
 }
 
 describeWithSimulator('the answer-question workflow in CRE simulator', () => {
-	let surfpool: Surfpool
-	let solana: Solana
-	let integrator: KeyPairSigner
-	let treasury: Awaited<ReturnType<typeof initializeConfig>>
+	let environment: Environment
 
 	before(async () => {
-		surfpool = await startSurfpool()
-		solana = connectToSolana(surfpool.url, surfpool.webSocketUrl)
-		const admin = await solana.createFundedSigner()
-		await deployOpal(surfpool, OPAL_PROGRAM_ADDRESS, admin.address)
-		treasury = await initializeConfig(solana, admin, await getWorkflowName())
-		integrator = await solana.createFundedSigner()
-		// The simulator sends the report from this wallet.
-		const transmitter = await createKeyPairSignerFromBytes(
-			getBase58Encoder().encode(process.env.CRE_SOLANA_PRIVATE_KEY ?? ''),
-		)
-		await solana.fund(transmitter.address)
+		environment = await startEnvironment()
 	})
 
-	after(() => surfpool?.stop())
+	after(() => environment?.surfpool.stop())
 
 	test('answers a Question with the Outcome Parallel picked, for the request that started the run', async () => {
-		const specification = new TextEncoder().encode(JSON.stringify(SPECIFICATION))
-		const arweaveTransactionId = crypto.getRandomValues(new Uint8Array(ARWEAVE_TRANSACTION_ID_LENGTH))
-		const arweave = startArweaveStub(
-			new Map([[Buffer.from(arweaveTransactionId).toString('base64url'), specification]]),
-		)
+		const { surfpool, solana, integrator, treasury } = environment
+		const files = new Map<string, Uint8Array>()
+		const specification = storeSpecification(files, new TextEncoder().encode(JSON.stringify(SPECIFICATION)))
+		const arweave = startArweaveStub(files)
 		const parallel = startParallelStub(getChoiceResponse('1', 0.9))
 		const parallelApiKey = `test-key-${crypto.randomUUID()}`
 
 		const clock = await fetchSysvarClock(solana.rpc)
 		const question = await createQuestion(solana, integrator, treasury, {
 			specification,
-			arweaveTransactionId,
 			outcomeCount: SPECIFICATION.outcomes.length,
 			askTime: clock.unixTimestamp,
 			minimumConfidence: 67,
@@ -124,7 +80,7 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 			rpcUrl: surfpool.url,
 			config: {
 				...devnetConfig,
-				arweaveGateway: arweave.url.origin,
+				arweaveGateways: [arweave.url.origin],
 				parallelDecisionsUrl: parallel.server.url.href,
 			},
 			parallelApiKey,

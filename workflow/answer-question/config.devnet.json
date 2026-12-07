@@ -3,6 +3,6 @@
   "opalConfig": "3s1nWwbzZHmFv4Fgnu4tfngLhLnUC4JLCiW2CyK2Km8x",
   "forwarderState": "5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7",
   "forwarderAuthority": "DwNpARDCTDz7wzEJqwqFNxFeqP1t2c6uKpgmRhJQSGn2",
-  "arweaveGateway": "https://arweave.net",
+  "arweaveGateways": ["https://arweave.net", "https://ar-io.dev"],
   "parallelDecisionsUrl": "https://api.parallel.ai/v1/decisions"
 }
