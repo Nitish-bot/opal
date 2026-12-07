@@ -4,7 +4,7 @@ import { NO_ANSWER, type Question } from './opal'
 import type { Specification } from './specification'
 
 /** The Vault DON secret holding the Parallel API key. */
-export const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
+const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 
 // CRE's Confidential HTTP refuses timeouts above 10 seconds.
 const DECISIONS_TIMEOUT = '10s'

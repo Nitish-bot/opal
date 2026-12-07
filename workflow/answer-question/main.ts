@@ -21,7 +21,7 @@ import {
 import { fetchSpecification } from './specification'
 
 const configSchema = z.object({
-	chainSelectorName: z.enum(['solana-devnet', 'solana-mainnet']),
+	chainSelectorName: z.literal('solana-devnet'),
 	// Opal's Config account, at the PDA with seed `config`.
 	opalConfig: z.string(),
 	forwarderState: z.string(),
