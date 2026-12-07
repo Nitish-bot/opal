@@ -91,7 +91,7 @@ const onAttemptRequested = (
 	)
 	const specificationCheck = checkSpecification(specificationFile, question)
 	if (!specificationCheck.success) {
-		runtime.log(`The Specification fails its check: ${specificationCheck.error}; reporting no Answer`)
+		runtime.log(`The Specification fails its ${specificationCheck.error}; reporting no Answer`)
 		return reportAnswer(runtime, event, NO_ANSWER)
 	}
 	const request = buildDecisionsRequest(specificationCheck.specification, question, runtime.now())

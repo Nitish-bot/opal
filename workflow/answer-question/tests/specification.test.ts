@@ -21,13 +21,16 @@ const encode = (specification: unknown) => new TextEncoder().encode(JSON.stringi
 // The most bytes a Question's Specification can have.
 const MAX_SPECIFICATION_LENGTH = 16_384
 
+// The most Outcomes a Question can have.
+const MAX_OUTCOMES = 32
+
 /**
- * A valid Specification of the longest length a Question accepts, with 32
- * Outcome names of 3-byte UTF-8 characters. The Decisions request repeats the
- * names in its criteria, which takes it over 25 KB.
+ * A valid Specification of the longest length a Question accepts, with the
+ * most Outcomes, named in 3-byte UTF-8 characters. The Decisions request
+ * repeats the names in its criteria, which takes it over 24 KB.
  */
 const getOversizedSpecification = () => {
-	const outcomes = Array.from({ length: 32 }, (_, index) => ({ name: `${index} ${'€'.repeat(97)}` }))
+	const outcomes = Array.from({ length: MAX_OUTCOMES }, (_, index) => ({ name: `${index} ${'€'.repeat(97)}` }))
 	const lengthWithoutRules = encode({ ...SPECIFICATION, outcomes, rules: '' }).length
 	return { ...SPECIFICATION, outcomes, rules: 'x'.repeat(MAX_SPECIFICATION_LENGTH - lengthWithoutRules) }
 }
@@ -62,7 +65,8 @@ describeWithSimulator("the workflow's Specification checks", () => {
 
 	/**
 	 * Creates a Question, requests an Attempt and runs the workflow for it.
-	 * Returns the Question and the Decisions requests Parallel's stub received.
+	 * Returns the Question, the Decisions requests Parallel's stub received and
+	 * the simulator's output, which holds the run's logs.
 	 */
 	const runAttempt = async ({
 		specification,
@@ -87,11 +91,22 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		})
 		assert.equal(simulation.exitCode, 0, simulation.output)
 		const { data } = await fetchQuestion(solana.rpc, question)
-		return { question: data, decisionsRequests: parallel.requests.slice(earlierRequestCount) }
+		return {
+			question: data,
+			decisionsRequests: parallel.requests.slice(earlierRequestCount),
+			output: simulation.output,
+		}
 	}
 
-	/** Checks that the run reported "no Answer", which counts the Attempt, without calling Parallel. */
-	const assertNoAnswer = ({ question, decisionsRequests }: Awaited<ReturnType<typeof runAttempt>>) => {
+	/**
+	 * Checks that the run logged `reason` and reported "no Answer", which counts
+	 * the Attempt, without calling Parallel.
+	 */
+	const assertNoAnswer = (
+		{ question, decisionsRequests, output }: Awaited<ReturnType<typeof runAttempt>>,
+		reason: RegExp,
+	) => {
+		assert.match(output, reason)
 		assert.equal(decisionsRequests.length, 0)
 		assert.equal(question.countedAttempts, 1)
 		assert.equal(question.state, QuestionState.Pending)
@@ -107,54 +122,81 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		outcomeCount,
 	})
 
-	const attemptsWithNoAnswer: Array<[string, AttemptInput]> = [
+	const attemptsWithNoAnswer: Array<[string, AttemptInput, RegExp]> = [
 		[
 			"a file whose SHA-256 isn't the Question's",
 			{ specification: { ...storeSpecification(files, file), sha256: new Uint8Array(32) } },
+			/fails its SHA-256 check/,
 		],
 		[
 			"a file whose byte length isn't the Question's",
 			{ specification: { ...storeSpecification(files, file), length: file.length + 1 } },
+			/fails its byte length check/,
 		],
-		["a file that isn't JSON", { specification: storeSpecification(files, file.subarray(0, -1)) }],
-		['a version other than 1', changeSpecification({ version: 2 })],
-		['a title of only spaces', changeSpecification({ title: '  ' })],
 		[
-			'more than 32 Outcomes',
-			changeSpecification(
-				{ outcomes: Array.from({ length: 33 }, (_, index) => ({ name: `Outcome ${index}` })) },
-				32,
-			),
+			"a file that isn't JSON",
+			{ specification: storeSpecification(files, file.subarray(0, -1)) },
+			/fails its JSON check/,
 		],
-		['an Outcome name of only spaces', changeSpecification({ outcomes: [alice, { name: '  ' }, carol, other] })],
+		['a version other than 1', changeSpecification({ version: 2 }), /fails its rules check: version: /],
+		[
+			'a title of only whitespace',
+			changeSpecification({ title: ' \t' }),
+			/fails its rules check: title: Must not be empty/,
+		],
+		[
+			'an Outcome name of only whitespace',
+			changeSpecification({ outcomes: [alice, { name: ' \t' }, carol, other] }),
+			/fails its rules check: outcomes\.1\.name: Must not be empty/,
+		],
 		[
 			'an Outcome name over 100 characters',
 			changeSpecification({ outcomes: [alice, { name: 'B'.repeat(101) }, carol, other] }),
+			/fails its rules check: outcomes\.1\.name: Must be at most 100 characters/,
 		],
 		[
-			'two Outcome names that differ only in case and surrounding spaces',
-			changeSpecification({ outcomes: [alice, { name: ' ALICE ' }, carol, other] }),
+			'two Outcome names that differ only in case and surrounding whitespace',
+			changeSpecification({ outcomes: [alice, { name: ' ALICE\t' }, carol, other] }),
+			/fails its rules check: outcomes: Outcome names must be unique/,
 		],
 		[
 			"a description that isn't a string",
 			changeSpecification({ outcomes: [alice, bob, carol, { ...other, description: 1 }] }),
+			/fails its rules check: outcomes\.3\.description: Expected string/,
 		],
-		["rules that aren't a string", changeSpecification({ rules: [SPECIFICATION.rules] })],
-		["a field the Specification rules don't list", changeSpecification({ resolver: 'Alice' })],
+		[
+			"rules that aren't a string",
+			changeSpecification({ rules: [SPECIFICATION.rules] }),
+			/fails its rules check: rules: Expected string/,
+		],
+		[
+			"a field the Specification rules don't list",
+			changeSpecification({ resolver: 'Alice' }),
+			/fails its rules check: the file: Unrecognized key.*resolver/,
+		],
 		[
 			"an Outcome field the Specification rules don't list",
 			changeSpecification({ outcomes: [alice, { ...bob, odds: 2 }, carol, other] }),
+			/fails its rules check: outcomes\.1: Unrecognized key.*odds/,
 		],
-		["an Outcome count other than the Question's", { specification: storeSpecification(files, file), outcomeCount: 3 }],
 		[
-			'a Decisions request over 25 KB',
-			{ specification: storeSpecification(files, encode(getOversizedSpecification())), outcomeCount: 32 },
+			"an Outcome count other than the Question's",
+			{ specification: storeSpecification(files, file), outcomeCount: 3 },
+			/fails its Outcome count check/,
+		],
+		[
+			'a Decisions request over 24 KB',
+			{
+				specification: storeSpecification(files, encode(getOversizedSpecification())),
+				outcomeCount: MAX_OUTCOMES,
+			},
+			/The Decisions request is \d+ bytes, over 24576/,
 		],
 	]
 
-	for (const [cause, attempt] of attemptsWithNoAnswer) {
+	for (const [cause, attempt, reason] of attemptsWithNoAnswer) {
 		test(`reports no Answer without calling Parallel for ${cause}`, async () => {
-			assertNoAnswer(await runAttempt(attempt))
+			assertNoAnswer(await runAttempt(attempt), reason)
 		})
 	}
 

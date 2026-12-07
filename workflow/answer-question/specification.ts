@@ -1,16 +1,18 @@
 // The Specification check. The workflow runs it in CRE's QuickJS runtime, and
 // the devnet tooling runs it in Bun before uploading a Specification, so it
-// imports nothing from CRE.
+// imports nothing from CRE at runtime. The bindings' import is type-only, which
+// Bun and the workflow's bundler erase.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { z } from 'zod'
 import { ensureError } from './errors'
+import type { Question } from './generated/Opal'
 
 const MIN_OUTCOMES = 2
 const MAX_OUTCOMES = 32
 const MAX_OUTCOME_NAME_LENGTH = 100
 
-// Outcome names are compared ignoring surrounding spaces, so text of only
-// spaces counts as empty.
+// Outcome names are compared ignoring surrounding whitespace, so text of only
+// whitespace counts as empty.
 const nonEmptyText = z.string().refine((text) => text.trim() !== '', 'Must not be empty')
 
 const outcomeSchema = z
@@ -38,23 +40,23 @@ const specificationSchema = z
 			.array(outcomeSchema)
 			.min(MIN_OUTCOMES)
 			.max(MAX_OUTCOMES)
-			.refine(hasUniqueNames, 'Outcome names must be unique, ignoring case and surrounding spaces'),
+			.refine(hasUniqueNames, 'Outcome names must be unique, ignoring case and surrounding whitespace'),
 		rules: z.string(),
 	})
 	.strict()
 
 export type Specification = z.infer<typeof specificationSchema>
 
-/** A Specification, or why a file isn't one. */
+/**
+ * A Specification, or why a file isn't one: the check it fails, then the
+ * details, as in `SHA-256 check: ...`.
+ */
 export type SpecificationCheck = { success: true; specification: Specification } | { success: false; error: string }
 
-/** What a Question records about its Specification. */
-type QuestionRecord = {
-	specification: { length: number; sha256: ArrayLike<number> }
-	outcomeCount: number
-}
-
-const fail = (error: string): SpecificationCheck => ({ success: false, error })
+const fail = (check: string, details: string): SpecificationCheck => ({
+	success: false,
+	error: `${check} check: ${details}`,
+})
 
 const describeIssues = ({ issues }: z.ZodError) =>
 	issues.map(({ path, message }) => `${path.join('.') || 'the file'}: ${message}`).join('; ')
@@ -68,11 +70,11 @@ export const parseSpecification = (file: Uint8Array): SpecificationCheck => {
 	try {
 		json = JSON.parse(new TextDecoder().decode(file))
 	} catch (thrownObject) {
-		return fail(`The file isn't JSON: ${ensureError(thrownObject).message}`)
+		return fail('JSON', ensureError(thrownObject).message)
 	}
 	const result = specificationSchema.safeParse(json)
 	if (!result.success) {
-		return fail(describeIssues(result.error))
+		return fail('rules', describeIssues(result.error))
 	}
 	return { success: true, specification: result.data }
 }
@@ -82,18 +84,22 @@ export const parseSpecification = (file: Uint8Array): SpecificationCheck => {
  * Question records, then against the Specification rules and the Question's
  * Outcome count.
  */
-export const checkSpecification = (file: Uint8Array, question: QuestionRecord): SpecificationCheck => {
+export const checkSpecification = (
+	file: Uint8Array,
+	question: Pick<Question, 'specification' | 'outcomeCount'>,
+): SpecificationCheck => {
 	const { length, sha256: recordedSha256 } = question.specification
 	if (file.length !== length) {
-		return fail(`The file is ${file.length} bytes, but the Question records ${length}`)
+		return fail('byte length', `the file is ${file.length} bytes, but the Question records ${length}`)
 	}
 	if (!isEqual(sha256(file), recordedSha256)) {
-		return fail("The file's SHA-256 isn't the one the Question records")
+		return fail('SHA-256', "the file's hash isn't the one the Question records")
 	}
 	const check = parseSpecification(file)
 	if (check.success && check.specification.outcomes.length !== question.outcomeCount) {
 		return fail(
-			`The file lists ${check.specification.outcomes.length} Outcomes, but the Question records ${question.outcomeCount}`,
+			'Outcome count',
+			`the file lists ${check.specification.outcomes.length} Outcomes, but the Question records ${question.outcomeCount}`,
 		)
 	}
 	return check
