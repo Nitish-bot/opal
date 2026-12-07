@@ -114,6 +114,26 @@
       ]
     },
     {
+      "name": "finalize",
+      "discriminator": [
+        171,
+        61,
+        218,
+        56,
+        127,
+        115,
+        12,
+        217
+      ],
+      "accounts": [
+        {
+          "name": "question",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "initialize_config",
       "discriminator": [
         208,
@@ -239,6 +259,35 @@
       ]
     },
     {
+      "name": "overrule",
+      "discriminator": [
+        45,
+        112,
+        237,
+        150,
+        209,
+        83,
+        76,
+        127
+      ],
+      "accounts": [
+        {
+          "name": "reviewer",
+          "signer": true
+        },
+        {
+          "name": "question",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "outcome",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "request_attempt",
       "discriminator": [
         52,
@@ -308,6 +357,30 @@
           }
         }
       ]
+    },
+    {
+      "name": "veto",
+      "discriminator": [
+        190,
+        152,
+        69,
+        226,
+        61,
+        150,
+        107,
+        215
+      ],
+      "accounts": [
+        {
+          "name": "reviewer",
+          "signer": true
+        },
+        {
+          "name": "question",
+          "writable": true
+        }
+      ],
+      "args": []
     },
     {
       "name": "void_after_deadline",
@@ -383,6 +456,45 @@
         181,
         183,
         62
+      ]
+    },
+    {
+      "name": "Finalized",
+      "discriminator": [
+        4,
+        77,
+        242,
+        80,
+        20,
+        152,
+        247,
+        252
+      ]
+    },
+    {
+      "name": "Overruled",
+      "discriminator": [
+        39,
+        183,
+        13,
+        159,
+        155,
+        250,
+        26,
+        179
+      ]
+    },
+    {
+      "name": "Vetoed",
+      "discriminator": [
+        68,
+        12,
+        174,
+        48,
+        226,
+        126,
+        86,
+        56
       ]
     }
   ],
@@ -496,6 +608,36 @@
       "code": 6021,
       "name": "ZeroReviewWindow",
       "msg": "A Reviewer needs a Review window longer than zero"
+    },
+    {
+      "code": 6022,
+      "name": "NotReviewer",
+      "msg": "Only the Question's Reviewer can Veto or Overrule it"
+    },
+    {
+      "code": 6023,
+      "name": "AnswerFinal",
+      "msg": "The Question's Answer is final"
+    },
+    {
+      "code": 6024,
+      "name": "QuestionNotAnswered",
+      "msg": "The Question isn't Answered"
+    },
+    {
+      "code": 6025,
+      "name": "OverruleNotAllowed",
+      "msg": "The Question's Reviewer isn't allowed to Overrule"
+    },
+    {
+      "code": 6026,
+      "name": "InvalidOutcome",
+      "msg": "The Question has no Outcome at that index"
+    },
+    {
+      "code": 6027,
+      "name": "ReviewWindowOpen",
+      "msg": "The Question's Review window hasn't ended"
     }
   ],
   "types": [
@@ -653,6 +795,42 @@
           },
           {
             "name": "DeadlineExceeded"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Finalized",
+      "docs": [
+        "Emitted when anyone records an Answered Question as Resolved after its",
+        "Review window has ended."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "question",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Overruled",
+      "docs": [
+        "Emitted when the Reviewer Overrules a Question, whose Answer is then the",
+        "Outcome at index `outcome`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "question",
+            "type": "pubkey"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
           }
         ]
       }
@@ -914,6 +1092,21 @@
                 32
               ]
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Vetoed",
+      "docs": [
+        "Emitted when the Reviewer Vetoes a Question, whose Answer is then Void."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "question",
+            "type": "pubkey"
           }
         ]
       }

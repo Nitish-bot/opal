@@ -58,4 +58,16 @@ pub mod opal {
     ) -> Result<()> {
         instructions::void_after_deadline::handle_void_after_deadline(context)
     }
+
+    pub fn veto(context: Context<VetoAccountConstraints>) -> Result<()> {
+        instructions::veto::handle_veto(context)
+    }
+
+    pub fn overrule(context: Context<OverruleAccountConstraints>, outcome: u8) -> Result<()> {
+        instructions::overrule::handle_overrule(context, outcome)
+    }
+
+    pub fn finalize(context: Context<FinalizeAccountConstraints>) -> Result<()> {
+        instructions::finalize::handle_finalize(context)
+    }
 }

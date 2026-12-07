@@ -46,4 +46,16 @@ pub enum OpalError {
     ReviewWithoutReviewer,
     #[msg("A Reviewer needs a Review window longer than zero")]
     ZeroReviewWindow,
+    #[msg("Only the Question's Reviewer can Veto or Overrule it")]
+    NotReviewer,
+    #[msg("The Question's Answer is final")]
+    AnswerFinal,
+    #[msg("The Question isn't Answered")]
+    QuestionNotAnswered,
+    #[msg("The Question's Reviewer isn't allowed to Overrule")]
+    OverruleNotAllowed,
+    #[msg("The Question has no Outcome at that index")]
+    InvalidOutcome,
+    #[msg("The Question's Review window hasn't ended")]
+    ReviewWindowOpen,
 }

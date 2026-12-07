@@ -1,4 +1,7 @@
-use {crate::AnswerPosted, anchor_lang::prelude::*};
+use {
+    crate::{error::OpalError, AnswerPosted},
+    anchor_lang::prelude::*,
+};
 
 /// A Question, at the PDA with seeds `question`, its creator and the creator's
 /// 64-bit ID. The creator and the state come first, at fixed offsets, so
@@ -52,6 +55,41 @@ impl Question {
             answer,
             decided_by,
         });
+    }
+
+    /// Sets the Answer the Reviewer chose at `now`, final at once. No request
+    /// can be answered any more, so none is open.
+    pub fn post_reviewer_answer(&mut self, answer: Answer, now: i64) {
+        self.answer = Some(answer);
+        self.decided_by = Some(Decider::Reviewer);
+        self.posted_at = Some(now);
+        self.state = QuestionState::Resolved;
+        self.requested_at = None;
+    }
+
+    /// Whether the Answer is final at `now`: the Question is Resolved, or it is
+    /// Answered and its Review window has ended, whether or not anyone has
+    /// recorded Resolved yet.
+    pub fn is_final(&self, now: i64) -> Result<bool> {
+        Ok(match self.state {
+            QuestionState::Pending => false,
+            QuestionState::Answered => self
+                .get_review_window_end()?
+                .is_some_and(|review_window_end| now >= review_window_end),
+            QuestionState::Resolved => true,
+        })
+    }
+
+    /// When the Review window ends, or `None` before an Answer is posted.
+    fn get_review_window_end(&self) -> Result<Option<i64>> {
+        let review_window = i64::try_from(self.review_window).map_err(|_| OpalError::Overflow)?;
+        self.posted_at
+            .map(|posted_at| {
+                posted_at
+                    .checked_add(review_window)
+                    .ok_or_else(|| OpalError::Overflow.into())
+            })
+            .transpose()
     }
 }
 

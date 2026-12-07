@@ -12,6 +12,30 @@ pub struct AttemptRequested {
     pub request_number: u32,
 }
 
+/// Emitted when the Reviewer Vetoes a Question, whose Answer is then Void.
+#[event]
+#[derive(PartialEq, Debug)]
+pub struct Vetoed {
+    pub question: Pubkey,
+}
+
+/// Emitted when the Reviewer Overrules a Question, whose Answer is then the
+/// Outcome at index `outcome`.
+#[event]
+#[derive(PartialEq, Debug)]
+pub struct Overruled {
+    pub question: Pubkey,
+    pub outcome: u8,
+}
+
+/// Emitted when anyone records an Answered Question as Resolved after its
+/// Review window has ended.
+#[event]
+#[derive(PartialEq, Debug)]
+pub struct Finalized {
+    pub question: Pubkey,
+}
+
 #[event]
 #[derive(PartialEq, Debug)]
 pub struct AnswerPosted {
