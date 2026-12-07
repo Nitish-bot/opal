@@ -1,4 +1,12 @@
-import { ConfidentialHTTPClient, httpRequest, json, ok, type Runtime } from '@chainlink/cre-sdk'
+import {
+	ConfidentialHTTPClient,
+	DeadlineExceeded,
+	httpRequest,
+	isCapabilityExecutionError,
+	ok,
+	type Runtime,
+	text,
+} from '@chainlink/cre-sdk'
 import { z } from 'zod'
 import { ensureError } from './errors'
 import type { Question } from './generated/Opal'
@@ -85,21 +93,35 @@ export const buildDecisionsRequest = (
 export const encodeDecisionsRequest = (request: ReturnType<typeof buildDecisionsRequest>) =>
 	new TextEncoder().encode(JSON.stringify(request))
 
+// The simulator reports a call that outlasts its timeout as InvalidArgument,
+// with Go's "context deadline exceeded" in the detail, rather than as
+// DeadlineExceeded.
+const isTimeout = (error: Error) =>
+	isCapabilityExecutionError(error) &&
+	(error.code === DeadlineExceeded || error.detail.includes('context deadline exceeded'))
+
+/** Parses a reply body as a Decisions answer, or returns `undefined` if it isn't one. */
+const parseDecisions = (body: string) => {
+	try {
+		const parsed = decisionsResponseSchema.safeParse(JSON.parse(body))
+		return parsed.success ? parsed.data : undefined
+	} catch {
+		// JSON.parse throws on a body that isn't JSON.
+		return undefined
+	}
+}
+
 /**
- * Makes one Parallel Decisions call through Confidential HTTP and returns
- * Parallel's answer. The API key reaches the request only through the header
- * template, and the request goes in the raw body, which isn't run through the
- * template engine. Returns `undefined` if the call fails or times out,
- * Parallel replies with an error status, or the reply isn't a Decisions
- * answer to the `outcome` question; the run reports "no Answer" for each.
+ * Sends the Decisions request, or returns `undefined` if Parallel doesn't reply
+ * within the timeout.
  */
-export const callDecisions = (
+const sendDecisionsRequest = (
 	runtime: Runtime<unknown>,
 	decisionsUrl: string,
 	request: ReturnType<typeof buildDecisionsRequest>,
-): DecisionsAnswer | undefined => {
+) => {
 	try {
-		const response = new ConfidentialHTTPClient()
+		return new ConfidentialHTTPClient()
 			.sendRequest(runtime, {
 				vaultDonSecrets: [{ key: PARALLEL_API_KEY_SECRET }],
 				request: httpRequest({
@@ -114,23 +136,49 @@ export const callDecisions = (
 				}),
 			})
 			.result()
-		if (!ok(response)) {
-			runtime.log(`Parallel replied with status ${response.statusCode}`)
-			return undefined
-		}
-		const decisions = decisionsResponseSchema.parse(json(response))
-		for (const citation of decisions.citations) {
-			runtime.log(`Cited: ${citation.url}`)
-		}
-		const answer = decisions.answers[QUESTION_NAME]
-		runtime.log(`Parallel answered ${JSON.stringify(answer)}`)
-		return answer
 	} catch (thrownObject) {
-		// A call that outlasts its timeout throws, as does parsing a reply that
-		// isn't JSON or isn't the shape above.
-		runtime.log(`No answer from Parallel: ${ensureError(thrownObject).message}`)
+		const error = ensureError(thrownObject)
+		if (!isTimeout(error)) {
+			throw error
+		}
+		runtime.log(`Parallel didn't reply in time: ${error.message}`)
 		return undefined
 	}
+}
+
+/**
+ * Makes one Parallel Decisions call through Confidential HTTP and returns
+ * Parallel's answer. The API key reaches the request only through the header
+ * template, and the request goes in the raw body, which isn't run through the
+ * template engine. Returns `undefined` if the call times out, Parallel replies
+ * with an error status, or the reply isn't a Decisions answer to the `outcome`
+ * question; the run reports "no Answer" for each. Any other failure throws, so
+ * the run writes no report and the request can be renewed.
+ */
+export const callDecisions = (
+	runtime: Runtime<unknown>,
+	decisionsUrl: string,
+	request: ReturnType<typeof buildDecisionsRequest>,
+): DecisionsAnswer | undefined => {
+	const response = sendDecisionsRequest(runtime, decisionsUrl, request)
+	if (response === undefined) {
+		return undefined
+	}
+	if (!ok(response)) {
+		runtime.log(`Parallel replied with status ${response.statusCode}`)
+		return undefined
+	}
+	const decisions = parseDecisions(text(response))
+	if (decisions === undefined) {
+		runtime.log("Parallel's reply isn't a Decisions answer")
+		return undefined
+	}
+	for (const citation of decisions.citations) {
+		runtime.log(`Cited: ${citation.url}`)
+	}
+	const answer = decisions.answers[QUESTION_NAME]
+	runtime.log(`Parallel answered ${JSON.stringify(answer)}`)
+	return answer
 }
 
 /**
