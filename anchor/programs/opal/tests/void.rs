@@ -1,24 +1,13 @@
 mod common;
 
 use {
-    anchor_lang::{
-        prelude::Pubkey, solana_program::instruction::Instruction, InstructionData, ToAccountMetas,
-    },
     common::{
         attempt::{request_attempt, set_up_question, DEADLINE},
         get_error_code, get_events,
-        question::ASK_TIME,
+        question::{build_void_after_deadline_instruction, ASK_TIME},
     },
     opal::{error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState},
 };
-
-fn build_void_after_deadline_instruction(question: &Pubkey) -> Instruction {
-    let accounts = opal::accounts::VoidAfterDeadlineAccountConstraints {
-        question: *question,
-    };
-    let data = opal::instruction::VoidAfterDeadline {}.data();
-    Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
-}
 
 #[test]
 fn anyone_voids_a_pending_question_at_its_deadline() {
