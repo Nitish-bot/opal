@@ -124,6 +124,12 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		await assertNoAnswer(question)
 	})
 
+	test('reports no Answer when Parallel replies with an unexpected body', async () => {
+		const { question, signature } = await createAndRequest()
+		await runWorkflow(signature, { ...getChoiceResponse('1', 0.9), answers: {} })
+		await assertNoAnswer(question)
+	})
+
 	test('reports no Answer when Parallel replies after the timeout', async () => {
 		const { question, signature } = await createAndRequest()
 		await runWorkflow(signature, getChoiceResponse('1', 0.9), { delayMilliseconds: LATE_REPLY_MILLISECONDS })
