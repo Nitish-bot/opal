@@ -7,6 +7,7 @@ import {
 	ok,
 	type Runtime,
 } from '@chainlink/cre-sdk'
+import { ensureError } from './errors'
 
 // An Arweave transaction ID is its 32 bytes in unpadded base64url.
 const getArweaveTransactionId = (bytes: ReadonlyArray<number>): string =>
@@ -23,12 +24,6 @@ const fetchFile = (sendRequester: HTTPSendRequester, url: string): Uint8Array =>
 	}
 	return response.body
 }
-
-// In JS it's possible to throw *anything*. A sensible programmer
-// will only throw Errors but we must still check to satisfy
-// TypeScript (and flag any craziness)
-const ensureError = (thrownObject: unknown): Error =>
-	thrownObject instanceof Error ? thrownObject : new Error(`Non-Error thrown: ${String(thrownObject)}`)
 
 /**
  * Fetches the file stored at an Arweave transaction ID, trying each gateway in

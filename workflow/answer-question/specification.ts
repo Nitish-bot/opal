@@ -1,15 +1,100 @@
+// The Specification check. The workflow runs it in CRE's QuickJS runtime, and
+// the devnet tooling runs it in Bun before uploading a Specification, so it
+// imports nothing from CRE.
+import { sha256 } from '@noble/hashes/sha2.js'
 import { z } from 'zod'
+import { ensureError } from './errors'
 
-// The shape of a Specification file, as the README's "Integrating with Opal"
-// section describes it.
-const specificationSchema = z.object({
-	version: z.literal(1),
-	title: z.string(),
-	outcomes: z.array(z.object({ name: z.string(), description: z.string().optional() })),
-	rules: z.string(),
-})
+const MIN_OUTCOMES = 2
+const MAX_OUTCOMES = 32
+const MAX_OUTCOME_NAME_LENGTH = 100
+
+// Outcome names are compared ignoring surrounding spaces, so text of only
+// spaces counts as empty.
+const nonEmptyText = z.string().refine((text) => text.trim() !== '', 'Must not be empty')
+
+const outcomeSchema = z
+	.object({
+		name: nonEmptyText.refine(
+			// Counts Unicode code points, as most languages count characters. A
+			// string's `length` counts UTF-16 code units.
+			(name) => [...name].length <= MAX_OUTCOME_NAME_LENGTH,
+			`Must be at most ${MAX_OUTCOME_NAME_LENGTH} characters`,
+		),
+		description: z.string().optional(),
+	})
+	.strict()
+
+const hasUniqueNames = (outcomes: Array<{ name: string }>) =>
+	new Set(outcomes.map(({ name }) => name.trim().toLowerCase())).size === outcomes.length
+
+// The Specification rules, as the README's "Integrating with Opal" section
+// describes them. `strict` refuses any field they don't list.
+const specificationSchema = z
+	.object({
+		version: z.literal(1),
+		title: nonEmptyText,
+		outcomes: z
+			.array(outcomeSchema)
+			.min(MIN_OUTCOMES)
+			.max(MAX_OUTCOMES)
+			.refine(hasUniqueNames, 'Outcome names must be unique, ignoring case and surrounding spaces'),
+		rules: z.string(),
+	})
+	.strict()
 
 export type Specification = z.infer<typeof specificationSchema>
 
-export const parseSpecification = (file: Uint8Array): Specification =>
-	specificationSchema.parse(JSON.parse(new TextDecoder().decode(file)))
+/** A Specification, or why a file isn't one. */
+export type SpecificationCheck = { success: true; specification: Specification } | { success: false; error: string }
+
+/** What a Question records about its Specification. */
+type QuestionRecord = {
+	specification: { length: number; sha256: ArrayLike<number> }
+	outcomeCount: number
+}
+
+const fail = (error: string): SpecificationCheck => ({ success: false, error })
+
+const describeIssues = ({ issues }: z.ZodError) =>
+	issues.map(({ path, message }) => `${path.join('.') || 'the file'}: ${message}`).join('; ')
+
+const isEqual = (bytes: Uint8Array, expected: ArrayLike<number>) =>
+	bytes.length === expected.length && bytes.every((byte, index) => byte === expected[index])
+
+/** Parses a Specification file and checks it against the Specification rules. */
+export const parseSpecification = (file: Uint8Array): SpecificationCheck => {
+	let json: unknown
+	try {
+		json = JSON.parse(new TextDecoder().decode(file))
+	} catch (thrownObject) {
+		return fail(`The file isn't JSON: ${ensureError(thrownObject).message}`)
+	}
+	const result = specificationSchema.safeParse(json)
+	if (!result.success) {
+		return fail(describeIssues(result.error))
+	}
+	return { success: true, specification: result.data }
+}
+
+/**
+ * Checks a fetched Specification file against the byte length and SHA-256 its
+ * Question records, then against the Specification rules and the Question's
+ * Outcome count.
+ */
+export const checkSpecification = (file: Uint8Array, question: QuestionRecord): SpecificationCheck => {
+	const { length, sha256: recordedSha256 } = question.specification
+	if (file.length !== length) {
+		return fail(`The file is ${file.length} bytes, but the Question records ${length}`)
+	}
+	if (!isEqual(sha256(file), recordedSha256)) {
+		return fail("The file's SHA-256 isn't the one the Question records")
+	}
+	const check = parseSpecification(file)
+	if (check.success && check.specification.outcomes.length !== question.outcomeCount) {
+		return fail(
+			`The file lists ${check.specification.outcomes.length} Outcomes, but the Question records ${question.outcomeCount}`,
+		)
+	}
+	return check
+}

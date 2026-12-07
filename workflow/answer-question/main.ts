@@ -18,8 +18,8 @@ import {
 	Opal,
 } from './generated/Opal'
 import { fetchSpecificationFile } from './arweave'
-import { writeReport } from './opal'
-import { parseSpecification } from './specification'
+import { NO_ANSWER, writeReport } from './opal'
+import { checkSpecification } from './specification'
 
 const configSchema = z.object({
 	chainSelectorName: z.literal('solana-devnet'),
@@ -57,6 +57,18 @@ const readQuestion = (runtime: Runtime<Config>, client: SolanaClient, address: A
 	return decodeQuestionAccount(reply.value.data.body.value)
 }
 
+/** Writes the report answering an Attempt request, and returns its transaction signature. */
+const reportAnswer = (runtime: Runtime<Config>, event: AttemptRequested, answerByte: number) => {
+	const config = runtime.config
+	const reply = writeReport(runtime, getOpal(config), config, event, answerByte)
+	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
+		throw new Error(`Writing the report failed: ${reply.errorMessage ?? reply.txStatus}`)
+	}
+	const signature = reply.txSignature ? base58Decoder.decode(reply.txSignature) : ''
+	runtime.log(`Report written in transaction ${signature}`)
+	return signature
+}
+
 const onAttemptRequested = (
 	runtime: Runtime<Config>,
 	{ data: event }: SolanaDecodedLog<AttemptRequested>,
@@ -66,21 +78,21 @@ const onAttemptRequested = (
 	runtime.log(`Attempt request ${event.requestNumber} for Question ${event.question}`)
 
 	const question = readQuestion(runtime, client, event.question)
-	const specification = parseSpecification(
-		fetchSpecificationFile(runtime, config.arweaveGateways, question.specification.arweaveTransactionId),
+	const specificationFile = fetchSpecificationFile(
+		runtime,
+		config.arweaveGateways,
+		question.specification.arweaveTransactionId,
 	)
-	const request = buildDecisionsRequest(specification, question, runtime.now())
+	const specificationCheck = checkSpecification(specificationFile, question)
+	if (!specificationCheck.success) {
+		runtime.log(`The Specification fails its check: ${specificationCheck.error}; reporting no Answer`)
+		return reportAnswer(runtime, event, NO_ANSWER)
+	}
+	const request = buildDecisionsRequest(specificationCheck.specification, question, runtime.now())
 	const answer = callDecisions(runtime, config.parallelDecisionsUrl, request)
 	const answerByte = getAnswerByte(answer, question)
 	runtime.log(`Parallel answered ${JSON.stringify(answer)}; reporting Answer byte ${answerByte}`)
-
-	const reply = writeReport(runtime, getOpal(config), config, event, answerByte)
-	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
-		throw new Error(`Writing the report failed: ${reply.errorMessage ?? reply.txStatus}`)
-	}
-	const signature = reply.txSignature ? base58Decoder.decode(reply.txSignature) : ''
-	runtime.log(`Report written in transaction ${signature}`)
-	return signature
+	return reportAnswer(runtime, event, answerByte)
 }
 
 const initWorkflow = (config: Config) => [

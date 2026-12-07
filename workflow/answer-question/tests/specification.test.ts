@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert'
-import { some } from '@solana/kit'
+import { none, some } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import devnetConfig from '../config.devnet.json'
 import {
@@ -72,10 +72,74 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		return { question: data, decisionsRequests: parallel.requests.slice(earlierRequestCount) }
 	}
 
+	/** Checks that the run reported "no Answer", which counts the Attempt, without calling Parallel. */
+	const assertNoAnswer = ({ question, decisionsRequests }: Awaited<ReturnType<typeof runAttempt>>) => {
+		assert.equal(decisionsRequests.length, 0)
+		assert.equal(question.countedAttempts, 1)
+		assert.equal(question.state, QuestionState.Pending)
+		assert.deepEqual(question.answer, none())
+	}
+
+	const file = encode(SPECIFICATION)
+	const [alice, bob, carol, other] = SPECIFICATION.outcomes
+
+	/** An Attempt for a Question whose Specification is SPECIFICATION with `changes`. */
+	const changeSpecification = (changes: Record<string, unknown>, outcomeCount?: number): AttemptInput => ({
+		specification: storeSpecification(files, encode({ ...SPECIFICATION, ...changes })),
+		outcomeCount,
+	})
+
+	const attemptsWithNoAnswer: Array<[string, AttemptInput]> = [
+		[
+			"a file whose SHA-256 isn't the Question's",
+			{ specification: { ...storeSpecification(files, file), sha256: new Uint8Array(32) } },
+		],
+		[
+			"a file whose byte length isn't the Question's",
+			{ specification: { ...storeSpecification(files, file), length: file.length + 1 } },
+		],
+		["a file that isn't JSON", { specification: storeSpecification(files, file.subarray(0, -1)) }],
+		['a version other than 1', changeSpecification({ version: 2 })],
+		['a title of only spaces', changeSpecification({ title: '  ' })],
+		[
+			'more than 32 Outcomes',
+			changeSpecification(
+				{ outcomes: Array.from({ length: 33 }, (_, index) => ({ name: `Outcome ${index}` })) },
+				32,
+			),
+		],
+		['an Outcome name of only spaces', changeSpecification({ outcomes: [alice, { name: '  ' }, carol, other] })],
+		[
+			'an Outcome name over 100 characters',
+			changeSpecification({ outcomes: [alice, { name: 'B'.repeat(101) }, carol, other] }),
+		],
+		[
+			'two Outcome names that differ only in case and surrounding spaces',
+			changeSpecification({ outcomes: [alice, { name: ' ALICE ' }, carol, other] }),
+		],
+		[
+			"a description that isn't a string",
+			changeSpecification({ outcomes: [alice, bob, carol, { ...other, description: 1 }] }),
+		],
+		["rules that aren't a string", changeSpecification({ rules: [SPECIFICATION.rules] })],
+		["a field the Specification rules don't list", changeSpecification({ resolver: 'Alice' })],
+		[
+			"an Outcome field the Specification rules don't list",
+			changeSpecification({ outcomes: [alice, { ...bob, odds: 2 }, carol, other] }),
+		],
+		["an Outcome count other than the Question's", { specification: storeSpecification(files, file), outcomeCount: 3 }],
+	]
+
+	for (const [cause, attempt] of attemptsWithNoAnswer) {
+		test(`reports no Answer without calling Parallel for ${cause}`, async () => {
+			assertNoAnswer(await runAttempt(attempt))
+		})
+	}
+
 	test('fetches the Specification from the second gateway when the first is unreachable', async () => {
 		const unreachableGateway = `http://127.0.0.1:${getFreePort()}`
 		const { question, decisionsRequests } = await runAttempt({
-			specification: storeSpecification(files, encode(SPECIFICATION)),
+			specification: storeSpecification(files, file),
 			arweaveGateways: [unreachableGateway, arweave.url.origin],
 		})
 		assert.equal(decisionsRequests.length, 1)
