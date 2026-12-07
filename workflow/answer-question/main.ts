@@ -24,7 +24,7 @@ import {
 	Opal,
 } from './generated/Opal'
 import { fetchSpecificationFile } from './arweave'
-import { NO_ANSWER, writeReport } from './opal'
+import { getReasonToStop, NO_ANSWER, writeReport } from './opal'
 import { checkSpecification } from './specification'
 
 const configSchema = z.object({
@@ -75,6 +75,10 @@ const reportAnswer = (runtime: Runtime<Config>, event: AttemptRequested, answerB
 	return signature
 }
 
+/**
+ * Answers one Attempt request. Returns the report's transaction signature, or
+ * an empty string if the run stops without reporting.
+ */
 const onAttemptRequested = (
 	runtime: Runtime<Config>,
 	{ data: event }: SolanaDecodedLog<AttemptRequested>,
@@ -84,6 +88,11 @@ const onAttemptRequested = (
 	runtime.log(`Attempt request ${event.requestNumber} for Question ${event.question}`)
 
 	const question = readQuestion(runtime, client, event.question)
+	const reasonToStop = getReasonToStop(question, event, runtime.now())
+	if (reasonToStop !== undefined) {
+		runtime.log(`Stopping without calling Parallel or reporting: ${reasonToStop}`)
+		return ''
+	}
 	const specificationFile = fetchSpecificationFile(runtime, config.arweaveGateways, question.specification)
 	if (!specificationFile.found) {
 		runtime.log(`The Specification fails its ${specificationFile.error}; reporting no Answer`)
