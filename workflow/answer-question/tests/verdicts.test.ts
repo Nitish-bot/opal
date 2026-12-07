@@ -156,6 +156,13 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		await assertNoAnswer(question)
 	})
 
+	// Number() would read "1.0" as Outcome 1, but only "0" and "1" are criteria.
+	test("reports no Answer when Parallel picks a key that isn't a criterion", async () => {
+		const { question, signature } = await createAndRequest()
+		await runWorkflow(signature, getChoiceResponse('1.0', 0.9))
+		await assertNoAnswer(question)
+	})
+
 	test('reports no Answer when Parallel replies after the timeout', async () => {
 		const { question, signature } = await createAndRequest()
 		await runWorkflow(signature, getChoiceResponse('1', 0.9), { delayMilliseconds: LATE_REPLY_MILLISECONDS })

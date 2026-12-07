@@ -142,8 +142,10 @@ export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Que
 	if (answer?.type !== 'choice' || answer.choice === TOO_EARLY) {
 		return NO_ANSWER
 	}
+	// Only an Outcome's own criterion key names it: Number() also reads keys
+	// such as "", " 1", "1.0" and "0x1" as indexes.
 	const index = Number(answer.choice)
-	if (!Number.isInteger(index) || index < 0 || index >= question.outcomeCount) {
+	if (String(index) !== answer.choice || index < 0 || index >= question.outcomeCount) {
 		return NO_ANSWER
 	}
 	const probability = answer.probabilities[answer.choice] ?? 0
