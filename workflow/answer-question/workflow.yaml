@@ -1,0 +1,22 @@
+# CRE workflow settings. Each target names the workflow and points at its code,
+# config and secrets; project.yaml gives the same target its RPCs.
+#
+# The workflow name reaches Opal in every report's metadata as the first 10 hex
+# characters of its SHA-256, so Opal's Config must hold that encoding of it.
+devnet-settings:
+  user-workflow:
+    workflow-name: "answer-question"
+  workflow-artifacts:
+    workflow-path: "./main.ts"
+    config-path: "./config.devnet.json"
+    secrets-path: "../secrets.yaml"
+
+# A local Surfpool validator forked from devnet. The integration tests pass
+# their own config with --config, pointing at their stub servers.
+local-settings:
+  user-workflow:
+    workflow-name: "answer-question"
+  workflow-artifacts:
+    workflow-path: "./main.ts"
+    config-path: "./config.devnet.json"
+    secrets-path: "../secrets.yaml"

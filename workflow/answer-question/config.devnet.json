@@ -1,0 +1,8 @@
+{
+  "chainSelectorName": "solana-devnet",
+  "opalConfig": "3s1nWwbzZHmFv4Fgnu4tfngLhLnUC4JLCiW2CyK2Km8x",
+  "forwarderState": "5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7",
+  "forwarderAuthority": "DwNpARDCTDz7wzEJqwqFNxFeqP1t2c6uKpgmRhJQSGn2",
+  "arweaveGateway": "https://arweave.net",
+  "parallelDecisionsUrl": "https://api.parallel.ai/v1/decisions"
+}

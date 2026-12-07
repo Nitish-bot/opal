@@ -1,0 +1,19 @@
+// `cre-compile` typechecks the workflow with the nearest tsconfig.json before
+// bundling it, so this one covers only the workflow, which runs in CRE's QuickJS
+// runtime. tests/tsconfig.json covers the tests, which run in Bun.
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext"],
+    // The workflow reads Opal's committed IDL, anchor/idls/opal.json.
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": []
+  },
+  "include": ["main.ts"]
+}

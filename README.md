@@ -82,6 +82,20 @@ An Attempt counts when Opal accepts the report for the current request, includin
 
 Opal accepts reports for a Pending Question only before its Deadline. At or after the Deadline, anyone can post Void for a Question that is still Pending, and its configured Review window begins when Void is posted. Any Review window already in progress continues to its original end time.
 
+## The CRE Workflow Answers Each Attempt Request
+
+The TypeScript CRE workflow in `workflow/answer-question/` turns each `AttemptRequested` event into a report. `workflow/` is the CRE project: `project.yaml` gives each target its Solana RPC, and `secrets.yaml` names the Vault DON secret `parallelApiKey`, which the simulator reads from the `PARALLEL_API_KEY` environment variable.
+
+1. A Solana log trigger on Opal's program starts one run for each `AttemptRequested` event. The trigger, and the decoders for Opal's events and accounts, come from TypeScript bindings that `cre generate-bindings solana` generates from Opal's IDL into `workflow/answer-question/generated/`. The CLI reads IDLs from `workflow/contracts/solana/src/idl/`, where `opal.json` links to `anchor/idls/opal.json`.
+2. The run reads the Question named in the event with CRE's Solana read, `getAccountInfoWithOpts`.
+3. It fetches the Specification from the configured Arweave gateway at `<gateway>/<transaction ID>`, the Question's 32-byte Arweave transaction ID as unpadded base64url, and parses it. Every node fetches it, and the nodes must agree on the exact text.
+4. It builds one Parallel Decisions request. `state` holds the parsed Specification, today's date from `runtime.now()` and the Ask time. One `choice` question, named `outcome`, carries fixed instructions and `criteria` keyed `"0"`, `"1"`, … with the Outcome names, plus `"too_early"`. `advanced_settings.include_excerpts` is false.
+5. It sends the request through Confidential HTTP with a 10-second timeout. The API key reaches Parallel only through the `x-api-key` header template, `{{.parallelApiKey}}`, and the request goes in the raw body, which isn't run through the template engine. The run logs the URLs Parallel cites.
+6. If Parallel picks an Outcome with a probability of at least the Question's minimum confidence, compared as `probability >= minimum / 100`, the Answer byte is that Outcome's index; otherwise it is 255, "no Answer".
+7. It writes the 5-byte report, the request number from the event then the Answer byte, through the forwarder, listing the forwarder state, the forwarder's authority for Opal, the Question and the Config in that order.
+
+The workflow's config, `config.devnet.json` for devnet, names the Config account, the forwarder state, the forwarder's authority for Opal, the Arweave gateway and Parallel's Decisions URL. The forwarder's authority is configured rather than derived: `@solana/addresses` derives PDAs with `crypto.subtle`, which CRE's QuickJS runtime lacks. The workflow's name, `answer-question` in `workflow.yaml`, reaches Opal in each report's metadata as the first 10 hex characters of its SHA-256, so Opal's Config must hold that encoding.
+
 ## Building and Testing
 
 You need the Solana CLI 3.1.13 or newer (Anchor recommends 4.1.2) and Anchor CLI 1.2.2, which `anchor/Anchor.toml` pins (`avm install 1.2.2 && avm use 1.2.2`).
@@ -108,3 +122,34 @@ solana -ud account 5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7 --output json > 
 ```
 
 The program's private key is `anchor/target/deploy/opal-keypair.json`. It is gitignored, and deploying to the program ID `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji` needs it, so keep a copy somewhere safe.
+
+### Testing the Workflow
+
+The workflow's integration tests run it in CRE's simulator against a local Surfpool validator forked from devnet, so Chainlink's mock forwarder and devnet USDC are there. Local servers stand in for the Arweave gateway and for Parallel, so no Parallel job is paid for. The tests deploy the `anchor/target/deploy/opal.so` that `anchor build` compiled, initialize the Config to trust the simulator's workflow owner (twenty `0xaa` bytes) and the encoded workflow name, create a Question, request an Attempt and renew the request after 15 minutes. They then run `cre workflow simulate --broadcast` on the renewed request's transaction, and check the Question, the request Parallel's stand-in received, and the metadata and payload of the report the forwarder passed to Opal.
+
+You need Bun, Surfpool, `anchor build` run beforehand, and the [CRE CLI](https://docs.chain.link/cre) v1.42.0 with:
+
+- `CRE_API_KEY` set, or `cre login` run;
+- `CRE_SOLANA_PRIVATE_KEY`, a 64-byte keypair in base58, whose wallet the tests fund on Surfpool to pay for the report;
+- `CRE_ETH_PRIVATE_KEY`, which the simulator requires for every Solana workflow.
+
+The workflow pins `@chainlink/cre-sdk` to 1.23.0: with CRE CLI v1.42.0, a workflow built on SDK 1.24.0 registers no triggers in the simulator, which fails with "no workflow triggers found" ([smartcontractkit/cre-sdk-typescript#345](https://github.com/smartcontractkit/cre-sdk-typescript/issues/345)).
+
+The tests make up their own Parallel API key and set `PARALLEL_API_KEY` for the simulator. Without the CLI or those variables, the tests are skipped with a message saying what is missing. From `workflow/answer-question/`:
+
+```
+bun install
+bun run typecheck
+bun run test
+```
+
+The tests' Solana Kit client for Opal, in `tests/opal-client/`, is generated from the IDL by Codama. After the IDL changes, run `bun run generate-client` for it and `bun run generate-bindings` for the workflow's bindings.
+
+To run the workflow against devnet, put the three variables and `PARALLEL_API_KEY` in `workflow/.env` and run, from `workflow/`:
+
+```
+cre workflow simulate answer-question --target devnet-settings --broadcast \
+  --non-interactive --trigger-index 0 --solana-tx-sig <request_attempt signature> --solana-event-index 0
+```
+
+The workflow's dependencies are pinned: `@chainlink/cre-sdk` and the `@solana/codecs` version it depends on, and TypeScript 5.9.3, which CRE's own workflow template uses.

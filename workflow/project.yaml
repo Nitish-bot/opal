@@ -1,0 +1,13 @@
+# CRE project settings: the RPCs each target uses. The simulator signs Solana
+# transactions with CRE_SOLANA_PRIVATE_KEY, whose wallet pays for them.
+devnet-settings:
+  rpcs:
+    - chain-name: solana-devnet
+      url: https://api.devnet.solana.com
+
+# A local Surfpool validator forked from devnet, so Chainlink's mock forwarder
+# is there. The integration tests start one and set SURFPOOL_RPC_URL.
+local-settings:
+  rpcs:
+    - chain-name: solana-devnet
+      url: ${SURFPOOL_RPC_URL}
