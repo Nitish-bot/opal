@@ -39,17 +39,23 @@ export type Environment = {
 
 export const startEnvironment = async (): Promise<Environment> => {
 	const surfpool = await startSurfpool()
-	const solana = connectToSolana(surfpool.url, surfpool.webSocketUrl)
-	const admin = await solana.createFundedSigner()
-	await deployOpal(surfpool, OPAL_PROGRAM_ADDRESS, admin.address)
-	const treasury = await initializeConfig(solana, admin, await getWorkflowName())
-	const integrator = await solana.createFundedSigner()
-	// The simulator sends the report from this wallet.
-	const transmitter = await createKeyPairSignerFromBytes(
-		getBase58Encoder().encode(process.env.CRE_SOLANA_PRIVATE_KEY ?? ''),
-	)
-	await solana.fund(transmitter.address)
-	return { surfpool, solana, integrator, treasury }
+	// The caller's `after` can only stop a validator it was handed.
+	try {
+		const solana = connectToSolana(surfpool.url, surfpool.webSocketUrl)
+		const admin = await solana.createFundedSigner()
+		await deployOpal(surfpool, OPAL_PROGRAM_ADDRESS, admin.address)
+		const treasury = await initializeConfig(solana, admin, await getWorkflowName())
+		const integrator = await solana.createFundedSigner()
+		// The simulator sends the report from this wallet.
+		const transmitter = await createKeyPairSignerFromBytes(
+			getBase58Encoder().encode(process.env.CRE_SOLANA_PRIVATE_KEY ?? ''),
+		)
+		await solana.fund(transmitter.address)
+		return { surfpool, solana, integrator, treasury }
+	} catch (error) {
+		surfpool.stop()
+		throw error
+	}
 }
 
 /**
