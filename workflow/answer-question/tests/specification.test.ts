@@ -200,12 +200,16 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		})
 	}
 
-	test('fetches the Specification from the second gateway when the first is unreachable', async () => {
+	test('fetches the Specification from the next gateway when one is unreachable or serves other bytes', async () => {
 		const unreachableGateway = `http://127.0.0.1:${getFreePort()}`
+		const specification = storeSpecification(files, file)
+		const transactionId = Buffer.from(specification.arweaveTransactionId).toString('base64url')
+		const wrongGateway = startArweaveStub(new Map([[transactionId, encode({ ...SPECIFICATION, title: 'Other' })]]))
 		const { question, decisionsRequests } = await runAttempt({
-			specification: storeSpecification(files, file),
-			arweaveGateways: [unreachableGateway, arweave.url.origin],
+			specification,
+			arweaveGateways: [unreachableGateway, wrongGateway.url.origin, arweave.url.origin],
 		})
+		wrongGateway.stop(true)
 		assert.equal(decisionsRequests.length, 1)
 		assert.equal(question.state, QuestionState.Resolved)
 		assert.deepEqual(question.answer, some(1))

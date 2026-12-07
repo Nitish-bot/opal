@@ -80,21 +80,28 @@ export const parseSpecification = (file: Uint8Array): SpecificationCheck => {
 }
 
 /**
- * Checks a fetched Specification file against the byte length and SHA-256 its
- * Question records, then against the Specification rules and the Question's
- * Outcome count.
+ * Why a file isn't the one a Question records, by byte length or SHA-256, as
+ * in `SHA-256 check: ...`. Undefined if it is.
  */
-export const checkSpecification = (
+export const findFileMismatch = (
 	file: Uint8Array,
-	question: Pick<Question, 'specification' | 'outcomeCount'>,
-): SpecificationCheck => {
-	const { length, sha256: recordedSha256 } = question.specification
+	{ length, sha256: recordedSha256 }: Question['specification'],
+): string | undefined => {
 	if (file.length !== length) {
-		return fail('byte length', `the file is ${file.length} bytes, but the Question records ${length}`)
+		return `byte length check: the file is ${file.length} bytes, but the Question records ${length}`
 	}
 	if (!isEqual(sha256(file), recordedSha256)) {
-		return fail('SHA-256', "the file's hash isn't the one the Question records")
+		return "SHA-256 check: the file's hash isn't the one the Question records"
 	}
+	return undefined
+}
+
+/**
+ * Checks a Specification file whose bytes are the ones its Question records,
+ * as `findFileMismatch` checks, against the Specification rules and the
+ * Question's Outcome count.
+ */
+export const checkSpecification = (file: Uint8Array, question: Pick<Question, 'outcomeCount'>): SpecificationCheck => {
 	const check = parseSpecification(file)
 	if (check.success && check.specification.outcomes.length !== question.outcomeCount) {
 		return fail(

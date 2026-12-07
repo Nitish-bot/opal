@@ -84,12 +84,12 @@ const onAttemptRequested = (
 	runtime.log(`Attempt request ${event.requestNumber} for Question ${event.question}`)
 
 	const question = readQuestion(runtime, client, event.question)
-	const specificationFile = fetchSpecificationFile(
-		runtime,
-		config.arweaveGateways,
-		question.specification.arweaveTransactionId,
-	)
-	const specificationCheck = checkSpecification(specificationFile, question)
+	const specificationFile = fetchSpecificationFile(runtime, config.arweaveGateways, question.specification)
+	if (!specificationFile.found) {
+		runtime.log(`The Specification fails its ${specificationFile.error}; reporting no Answer`)
+		return reportAnswer(runtime, event, NO_ANSWER)
+	}
+	const specificationCheck = checkSpecification(specificationFile.file, question)
 	if (!specificationCheck.success) {
 		runtime.log(`The Specification fails its ${specificationCheck.error}; reporting no Answer`)
 		return reportAnswer(runtime, event, NO_ANSWER)

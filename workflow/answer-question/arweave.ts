@@ -8,6 +8,8 @@ import {
 	type Runtime,
 } from '@chainlink/cre-sdk'
 import { ensureError } from './errors'
+import type { Question } from './generated/Opal'
+import { findFileMismatch } from './specification'
 
 // An Arweave transaction ID is its 32 bytes in unpadded base64url.
 const getArweaveTransactionId = (bytes: ReadonlyArray<number>): string =>
@@ -25,27 +27,39 @@ const fetchFile = (sendRequester: HTTPSendRequester, url: string): Uint8Array =>
 	return response.body
 }
 
+/** The Question's Specification file, or why the files the gateways served aren't it. */
+export type FetchedSpecification = { found: true; file: Uint8Array } | { found: false; error: string }
+
 /**
- * Fetches the file stored at an Arweave transaction ID, trying each gateway in
- * turn until one serves it. Every node fetches it, and the nodes must agree on
- * its exact bytes. Throws if no gateway serves it.
+ * Fetches a Question's Specification file, trying each gateway in turn until
+ * one serves the bytes the Question records. Every node fetches the file, and
+ * the nodes must agree on its exact bytes. Throws if no gateway answers.
  */
 export const fetchSpecificationFile = (
 	runtime: Runtime<unknown>,
 	arweaveGateways: ReadonlyArray<string>,
-	arweaveTransactionId: ReadonlyArray<number>,
-): Uint8Array => {
-	const transactionId = getArweaveTransactionId(arweaveTransactionId)
+	specification: Question['specification'],
+): FetchedSpecification => {
+	const transactionId = getArweaveTransactionId(specification.arweaveTransactionId)
 	const httpClient = new HTTPClient()
+	let mismatch: string | undefined
 	for (const arweaveGateway of arweaveGateways) {
 		const url = getFileUrl(arweaveGateway, transactionId)
+		let file: Uint8Array
 		try {
-			return httpClient
-				.sendRequest(runtime, fetchFile, consensusIdenticalAggregation<Uint8Array>())(url)
-				.result()
+			file = httpClient.sendRequest(runtime, fetchFile, consensusIdenticalAggregation<Uint8Array>())(url).result()
 		} catch (thrownObject) {
 			runtime.log(`Fetching ${url} failed: ${ensureError(thrownObject).message}`)
+			continue
 		}
+		mismatch = findFileMismatch(file, specification)
+		if (mismatch === undefined) {
+			return { found: true, file }
+		}
+		runtime.log(`${url} served a file that fails its ${mismatch}`)
+	}
+	if (mismatch !== undefined) {
+		return { found: false, error: mismatch }
 	}
 	throw new Error(`No Arweave gateway served the Specification ${transactionId}`)
 }
