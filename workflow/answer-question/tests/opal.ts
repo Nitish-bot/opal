@@ -32,17 +32,16 @@ import {
 	getRequestAttemptInstruction,
 	OPAL_PROGRAM_ADDRESS,
 } from './opal-client'
+import devnetConfig from '../config.devnet.json'
 
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
 
 const MOCK_FORWARDER_PROGRAM = address('7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK')
 
-const MOCK_FORWARDER_STATE = address('5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7')
-
 const BPF_LOADER_UPGRADEABLE = address('BPFLoaderUpgradeab1e11111111111111111111111')
 
 // CRE's simulator always reports this workflow owner.
-const SIMULATOR_WORKFLOW_OWNER = new Uint8Array(20).fill(0xaa)
+export const SIMULATOR_WORKFLOW_OWNER = new Uint8Array(20).fill(0xaa)
 
 // Enough for every transaction the tests send, and for the simulator's report.
 const AIRDROP_AMOUNT = lamports(10_000_000_000n)
@@ -126,7 +125,7 @@ export const initializeConfig = async (
 				feeAmount: 0n,
 				treasury,
 				forwarderProgram: MOCK_FORWARDER_PROGRAM,
-				forwarderState: MOCK_FORWARDER_STATE,
+				forwarderState: address(devnetConfig.forwarderState),
 				workflowOwner: SIMULATOR_WORKFLOW_OWNER,
 				workflowName: encodeWorkflowName(workflowName),
 			},

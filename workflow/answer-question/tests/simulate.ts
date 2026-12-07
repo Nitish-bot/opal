@@ -10,6 +10,10 @@ const WORKFLOW_FOLDER = 'answer-question'
 
 const TARGET = 'local-settings'
 
+// The workflow has one trigger, and each request transaction emits one AttemptRequested event.
+const TRIGGER_INDEX = '0'
+const EVENT_INDEX = '0'
+
 type WorkflowSettings = Record<string, { 'user-workflow': { 'workflow-name': string } }>
 
 /** The workflow name the simulator puts in report metadata. */
@@ -42,7 +46,6 @@ export type SimulationInput = {
 	config: Record<string, unknown>
 	parallelApiKey: string
 	transactionSignature: string
-	eventIndex: number
 }
 
 /** Runs one Attempt-request event through the workflow, broadcasting its report. */
@@ -61,11 +64,11 @@ export const simulate = async (input: SimulationInput) => {
 			configPath,
 			'--non-interactive',
 			'--trigger-index',
-			'0',
+			TRIGGER_INDEX,
 			'--solana-tx-sig',
 			input.transactionSignature,
 			'--solana-event-index',
-			String(input.eventIndex),
+			EVENT_INDEX,
 			'--broadcast',
 		],
 		{

@@ -12,6 +12,7 @@ export const startArweaveStub = (files: Map<string, Uint8Array>) =>
 	})
 
 export type ReceivedRequest = {
+	url: string
 	headers: Headers
 	body: string
 }
@@ -22,7 +23,7 @@ export const startParallelStub = (response: unknown) => {
 	const server = Bun.serve({
 		port: 0,
 		fetch: async (request) => {
-			requests.push({ headers: request.headers, body: await request.text() })
+			requests.push({ url: request.url, headers: request.headers, body: await request.text() })
 			return Response.json(response)
 		},
 	})

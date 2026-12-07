@@ -125,7 +125,7 @@ The program's private key is `anchor/target/deploy/opal-keypair.json`. It is git
 
 ### Testing the Workflow
 
-The workflow's integration tests run it in CRE's simulator against a local Surfpool validator forked from devnet, so Chainlink's mock forwarder and devnet USDC are there. Local servers stand in for the Arweave gateway and for Parallel, so no Parallel job is paid for. The tests deploy the `anchor/target/deploy/opal.so` that `anchor build` compiled, initializes the Config to trust the simulator's workflow owner, twenty `0xaa` bytes, and the encoded workflow name, creates a Question, requests an Attempt and renews the request after 15 minutes, then runs `cre workflow simulate --broadcast` on the renewed request's transaction and checks the Question and the request Parallel's stand-in received.
+The workflow's integration tests run it in CRE's simulator against a local Surfpool validator forked from devnet, so Chainlink's mock forwarder and devnet USDC are there. Local servers stand in for the Arweave gateway and for Parallel, so no Parallel job is paid for. The tests deploy the `anchor/target/deploy/opal.so` that `anchor build` compiled, initialize the Config to trust the simulator's workflow owner (twenty `0xaa` bytes) and the encoded workflow name, create a Question, request an Attempt and renew the request after 15 minutes. They then run `cre workflow simulate --broadcast` on the renewed request's transaction, and check the Question, the request Parallel's stand-in received, and the metadata and payload of the report the forwarder passed to Opal.
 
 You need Bun, Surfpool, `anchor build` run beforehand, and the [CRE CLI](https://docs.chain.link/cre) with:
 

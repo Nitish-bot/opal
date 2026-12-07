@@ -4,19 +4,29 @@ import {
 	createKeyPairSignerFromBytes,
 	getBase58Encoder,
 	type KeyPairSigner,
+	isSome,
+	type Signature,
 	some,
-	unwrapOption,
 } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import devnetConfig from '../config.devnet.json'
 import {
 	Decider,
 	fetchQuestion,
+	getOnReportInstructionDataDecoder,
 	OPAL_PROGRAM_ADDRESS,
 	QuestionState,
 	REQUEST_LIFETIME,
 } from './opal-client'
-import { connectToSolana, createQuestion, initializeConfig, requestAttempt, type Solana } from './opal'
+import {
+	connectToSolana,
+	createQuestion,
+	encodeWorkflowName,
+	initializeConfig,
+	requestAttempt,
+	SIMULATOR_WORKFLOW_OWNER,
+	type Solana,
+} from './opal'
 import { getMissingPrerequisites, getWorkflowName, simulate } from './simulate'
 import { getChoiceResponse, startArweaveStub, startParallelStub } from './stubs'
 import { deployOpal, setClock, startSurfpool, type Surfpool } from './surfpool'
@@ -38,6 +48,32 @@ const SPECIFICATION = {
 		{ name: 'Other', description: 'Any candidate not listed above' },
 	],
 	rules: 'The winner is the candidate certified by Congress.',
+}
+
+const ARWEAVE_TRANSACTION_ID_LENGTH = 32
+
+// Report metadata: workflow CID (32 bytes), workflow name (10), owner (20), report ID (2).
+const METADATA_NAME = { start: 32, end: 42 }
+const METADATA_OWNER = { start: 42, end: 62 }
+
+type DecisionsRequestBody = {
+	state: { specification: unknown }
+	questions: { outcome: { type: string; criteria: Record<string, string> } }
+	advanced_settings: { include_excerpts: boolean }
+}
+
+/** The `on_report` instruction the forwarder sent Opal in a transaction. */
+const getOnReport = async (solana: Solana, signature: Signature) => {
+	const transaction = await solana.rpc
+		.getTransaction(signature, { encoding: 'json', maxSupportedTransactionVersion: 0 })
+		.send()
+	assert.ok(transaction?.meta?.innerInstructions, `${signature} has no inner instructions`)
+	const opalIndex = transaction.transaction.message.accountKeys.indexOf(OPAL_PROGRAM_ADDRESS)
+	const onReport = transaction.meta.innerInstructions
+		.flatMap(({ instructions }) => instructions)
+		.find(({ programIdIndex }) => programIdIndex === opalIndex)
+	assert.ok(onReport, `${signature} didn't call Opal`)
+	return getOnReportInstructionDataDecoder().decode(getBase58Encoder().encode(onReport.data))
 }
 
 describeWithSimulator('the answer-question workflow in CRE simulator', () => {
@@ -64,7 +100,7 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 
 	test('answers a Question with the Outcome Parallel picked, for the request that started the run', async () => {
 		const specification = new TextEncoder().encode(JSON.stringify(SPECIFICATION))
-		const arweaveTransactionId = crypto.getRandomValues(new Uint8Array(32))
+		const arweaveTransactionId = crypto.getRandomValues(new Uint8Array(ARWEAVE_TRANSACTION_ID_LENGTH))
 		const arweave = startArweaveStub(
 			new Map([[Buffer.from(arweaveTransactionId).toString('base64url'), specification]]),
 		)
@@ -82,7 +118,8 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 		// The first request goes unanswered and is renewed, so the run answers request 2.
 		await requestAttempt(solana, integrator, question)
 		const { data: requested } = await fetchQuestion(solana.rpc, question)
-		await setClock(surfpool, unwrapOption(requested.requestedAt)! + REQUEST_LIFETIME)
+		assert.ok(isSome(requested.requestedAt))
+		await setClock(surfpool, requested.requestedAt.value + REQUEST_LIFETIME)
 		const signature = await requestAttempt(solana, integrator, question)
 
 		const simulation = await simulate({
@@ -94,7 +131,6 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 			},
 			parallelApiKey,
 			transactionSignature: signature,
-			eventIndex: 0,
 		})
 		arweave.stop(true)
 		parallel.server.stop(true)
@@ -109,7 +145,7 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 
 		assert.equal(parallel.requests.length, 1)
 		const [decisionsRequest] = parallel.requests
-		const body = JSON.parse(decisionsRequest.body)
+		const body = JSON.parse(decisionsRequest.body) as DecisionsRequestBody
 		const { too_early: tooEarlyCriterion, ...outcomeCriteria } = body.questions.outcome.criteria
 		assert.equal(body.questions.outcome.type, 'choice')
 		assert.deepEqual(outcomeCriteria, { 0: 'Alice', 1: 'Bob', 2: 'Carol', 3: 'Other' })
@@ -117,7 +153,20 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 		assert.deepEqual(body.state.specification, SPECIFICATION)
 		assert.equal(body.advanced_settings.include_excerpts, false)
 
+		// The API key goes only in the x-api-key header.
 		assert.equal(decisionsRequest.headers.get('x-api-key'), parallelApiKey)
+		assert.ok(!decisionsRequest.url.includes(parallelApiKey))
 		assert.ok(!decisionsRequest.body.includes(parallelApiKey))
+		for (const [name, value] of decisionsRequest.headers) {
+			assert.ok(name === 'x-api-key' || !value.includes(parallelApiKey), `the ${name} header holds the API key`)
+		}
+
+		// The newest transaction touching the Question is the simulator's report.
+		const [reportTransaction] = await solana.rpc.getSignaturesForAddress(question, { limit: 1 }).send()
+		const { metadata, report } = await getOnReport(solana, reportTransaction.signature)
+		console.log(`Report metadata: ${Buffer.from(metadata).toString('hex')}`)
+		assert.deepEqual(metadata.slice(METADATA_NAME.start, METADATA_NAME.end), encodeWorkflowName(await getWorkflowName()))
+		assert.deepEqual(metadata.slice(METADATA_OWNER.start, METADATA_OWNER.end), SIMULATOR_WORKFLOW_OWNER)
+		assert.deepEqual(report, new Uint8Array([2, 0, 0, 0, 1]))
 	})
 })

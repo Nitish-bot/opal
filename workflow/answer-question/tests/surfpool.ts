@@ -10,6 +10,8 @@ const PROGRAM_CHUNK_LENGTH = 1024 * 1024
 
 const STARTUP_TIMEOUT_MILLISECONDS = 60_000
 
+const STARTUP_POLL_MILLISECONDS = 500
+
 export type Surfpool = {
 	url: string
 	webSocketUrl: string
@@ -74,7 +76,7 @@ export const startSurfpool = async (): Promise<Surfpool> => {
 				validator.kill()
 				throw new Error(`Surfpool didn't answer at ${url}`)
 			}
-			await Bun.sleep(500)
+			await Bun.sleep(STARTUP_POLL_MILLISECONDS)
 		}
 	}
 	return { url, webSocketUrl: `ws://127.0.0.1:${webSocketPort}`, call, stop: () => validator.kill() }
