@@ -88,7 +88,8 @@ const onAttemptRequested = (
 	runtime.log(`Attempt request ${event.requestNumber} for Question ${event.question}`)
 
 	const question = readQuestion(runtime, client, event.question)
-	const reasonToStop = getReasonToStop(question, event, runtime.now())
+	const now = runtime.now()
+	const reasonToStop = getReasonToStop(question, event, now)
 	if (reasonToStop !== undefined) {
 		runtime.log(`Stopping without calling Parallel or reporting: ${reasonToStop}`)
 		return ''
@@ -103,7 +104,7 @@ const onAttemptRequested = (
 		runtime.log(`The Specification fails its ${specificationCheck.error}; reporting no Answer`)
 		return reportAnswer(runtime, event, NO_ANSWER)
 	}
-	const request = buildDecisionsRequest(specificationCheck.specification, question, runtime.now())
+	const request = buildDecisionsRequest(specificationCheck.specification, question, now)
 	const requestLength = encodeDecisionsRequest(request).length
 	if (requestLength > MAX_DECISIONS_REQUEST_LENGTH) {
 		runtime.log(

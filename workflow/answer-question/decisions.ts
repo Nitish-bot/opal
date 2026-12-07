@@ -10,7 +10,7 @@ import {
 import { z } from 'zod'
 import { ensureError } from './errors'
 import type { Question } from './generated/Opal'
-import { NO_ANSWER } from './opal'
+import { MILLISECONDS_PER_SECOND, NO_ANSWER } from './opal'
 import type { Specification } from './specification'
 
 /** The Vault DON secret holding the Parallel API key. */
@@ -26,8 +26,6 @@ const DECISIONS_TIMEOUT = '10s'
 export const MAX_DECISIONS_REQUEST_LENGTH = 24 * 1024
 
 const QUESTION_NAME = 'outcome'
-
-const MILLISECONDS_PER_SECOND = 1000
 
 // The `YYYY-MM-DD` that starts an ISO 8601 timestamp.
 const getIsoDate = (time: Date) => time.toISOString().split('T')[0]

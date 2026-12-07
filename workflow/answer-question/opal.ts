@@ -9,7 +9,7 @@ import { type AttemptRequested, type Opal, type Question, QuestionState } from '
 /** The Answer byte Opal reads as "no Answer". */
 export const NO_ANSWER = 255
 
-const MILLISECONDS_PER_SECOND = 1000
+export const MILLISECONDS_PER_SECOND = 1000
 
 /**
  * Why Opal would ignore a report for `event`, or `undefined` if it would
