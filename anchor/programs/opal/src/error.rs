@@ -36,8 +36,8 @@ pub enum OpalError {
     InvalidOutcomeCount,
     #[msg("The Specification's byte length is out of range")]
     InvalidSpecificationLength,
-    #[msg("The Deadline must be after the Ask time")]
-    DeadlineNotAfterAskTime,
+    #[msg("The Deadline is out of range")]
+    InvalidDeadline,
     #[msg("The Attempt interval is out of range")]
     InvalidAttemptInterval,
     #[msg("The minimum confidence is out of range")]

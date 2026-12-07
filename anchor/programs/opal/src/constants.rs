@@ -44,10 +44,12 @@ pub const MINIMUM_CONFIDENCE_RANGE: std::ops::RangeInclusive<u8> = 51..=100;
 pub const ATTEMPT_INTERVAL_RANGE: std::ops::RangeInclusive<u64> =
     15 * SECONDS_PER_MINUTE..=10 * SECONDS_PER_DAY;
 
-/// Seconds a Reviewer has to act once an Answer is posted. The upper bound
-/// keeps `posted_at + review_window` far from overflowing, here and in
-/// Integrators' programs.
-pub const REVIEW_WINDOW_RANGE: std::ops::RangeInclusive<u64> = 1..=100 * SECONDS_PER_YEAR;
+/// Seconds a Reviewer has to act once an Answer is posted.
+pub const REVIEW_WINDOW_RANGE: std::ops::RangeInclusive<u64> = 1..=10 * SECONDS_PER_DAY;
+
+/// Seconds from the Ask time to the Deadline.
+pub const DEADLINE_AFTER_ASK_TIME_RANGE: std::ops::RangeInclusive<i64> =
+    1..=100 * SECONDS_PER_YEAR as i64;
 
 const SECONDS_PER_MINUTE: u64 = 60;
 

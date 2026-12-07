@@ -586,8 +586,8 @@
     },
     {
       "code": 6017,
-      "name": "DeadlineNotAfterAskTime",
-      "msg": "The Deadline must be after the Ask time"
+      "name": "InvalidDeadline",
+      "msg": "The Deadline is out of range"
     },
     {
       "code": 6018,

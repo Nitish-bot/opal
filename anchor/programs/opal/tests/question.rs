@@ -18,7 +18,8 @@ use {
 const SECONDS_PER_HOUR: u64 = 60 * 60;
 const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 const MAX_ATTEMPT_INTERVAL: u64 = 10 * 24 * SECONDS_PER_HOUR;
-const MAX_REVIEW_WINDOW: u64 = 100 * 365 * 24 * SECONDS_PER_HOUR;
+const MAX_REVIEW_WINDOW: u64 = 10 * 24 * SECONDS_PER_HOUR;
+const MAX_DEADLINE_AFTER_ASK_TIME: i64 = 100 * 365 * SECONDS_PER_DAY;
 
 #[test]
 fn integrator_creates_a_yes_no_question_with_defaults() {
@@ -112,7 +113,7 @@ fn get_creation_error(env: &mut TestEnv, settings: QuestionSettings) -> u32 {
 #[test]
 fn creation_refuses_invalid_settings() {
     let mut env = set_up_with_fee(0);
-    let refusals: [(ChangeSettings, OpalError); 14] = [
+    let refusals: [(ChangeSettings, OpalError); 15] = [
         (
             |settings| settings.outcome_count = 1,
             OpalError::InvalidOutcomeCount,
@@ -131,7 +132,11 @@ fn creation_refuses_invalid_settings() {
         ),
         (
             |settings| settings.deadline = Some(ASK_TIME),
-            OpalError::DeadlineNotAfterAskTime,
+            OpalError::InvalidDeadline,
+        ),
+        (
+            |settings| settings.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME + 1),
+            OpalError::InvalidDeadline,
         ),
         (
             |settings| settings.attempt_interval = Some(15 * 60 - 1),
@@ -188,10 +193,11 @@ fn creation_refuses_invalid_settings() {
 fn creation_accepts_settings_at_every_limit() {
     let mut env = set_up_with_fee(0);
     let payer = create_payer(&mut env, 0);
-    let limits: [ChangeSettings; 8] = [
+    let limits: [ChangeSettings; 9] = [
         |settings| settings.outcome_count = 32,
         |settings| settings.specification.length = 16_384,
         |settings| settings.deadline = Some(ASK_TIME + 1),
+        |settings| settings.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME),
         |settings| settings.attempt_interval = Some(15 * 60),
         |settings| settings.attempt_interval = Some(MAX_ATTEMPT_INTERVAL),
         |settings| settings.minimum_confidence = Some(51),

@@ -1,9 +1,10 @@
 use {
     crate::{
         error::OpalError, Config, Question, QuestionSettings, QuestionState,
-        ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEFAULT_ATTEMPT_INTERVAL,
-        DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE, MINIMUM_CONFIDENCE_RANGE,
-        OUTCOME_COUNT_RANGE, QUESTION_SEED, REVIEW_WINDOW_RANGE, SPECIFICATION_LENGTH_RANGE,
+        ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE,
+        DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE,
+        MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED, REVIEW_WINDOW_RANGE,
+        SPECIFICATION_LENGTH_RANGE,
     },
     anchor_lang::prelude::*,
     anchor_spl::token_interface::{
@@ -76,9 +77,12 @@ pub fn handle_create_question(
             .checked_add(DEFAULT_DEADLINE_AFTER_ASK_TIME)
             .ok_or(OpalError::Overflow)?,
     };
+    let deadline_after_ask_time = deadline
+        .checked_sub(settings.ask_time)
+        .ok_or(OpalError::Overflow)?;
     require!(
-        deadline > settings.ask_time,
-        OpalError::DeadlineNotAfterAskTime
+        DEADLINE_AFTER_ASK_TIME_RANGE.contains(&deadline_after_ask_time),
+        OpalError::InvalidDeadline
     );
 
     let attempt_interval = settings

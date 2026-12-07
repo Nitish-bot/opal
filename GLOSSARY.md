@@ -79,7 +79,7 @@ A call asking for an **Attempt**. It has a number, and it can be renewed after 1
 _Avoid_: Job, trigger
 
 **Deadline**:
-The cutoff for accepting **Attempt** reports while a **Question** is **Pending**, and the earliest time anyone can give it a **Void** **Answer**. The **Integrator** may set it, with a default of 7 days after the **Ask time**.
+The cutoff for accepting **Attempt** reports while a **Question** is **Pending**, and the earliest time anyone can give it a **Void** **Answer**. The **Integrator** may set it up to 100 years after the **Ask time**, with a default of 7 days after it.
 _Avoid_: Expiry, timeout
 
 ### States
