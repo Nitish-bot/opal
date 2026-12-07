@@ -1,0 +1,28 @@
+use {
+    crate::{error::OpalError, Answer, Question, Vetoed},
+    anchor_lang::prelude::*,
+};
+
+#[derive(Accounts)]
+pub struct VetoAccountConstraints<'info> {
+    pub reviewer: Signer<'info>,
+
+    #[account(
+        mut,
+        constraint = question.reviewer == Some(reviewer.key()) @ OpalError::NotReviewer
+    )]
+    pub question: Account<'info, Question>,
+}
+
+/// Sets a Pending or Answered Question's Answer to Void, final at once.
+pub fn handle_veto(context: Context<VetoAccountConstraints>) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let question = &mut context.accounts.question;
+    require!(!question.is_final(now)?, OpalError::AnswerFinal);
+
+    question.post_reviewer_answer(Answer::Void, now);
+    emit!(Vetoed {
+        question: question.key(),
+    });
+    Ok(())
+}

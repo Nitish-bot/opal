@@ -36,14 +36,26 @@ pub enum OpalError {
     InvalidOutcomeCount,
     #[msg("The Specification's byte length is out of range")]
     InvalidSpecificationLength,
-    #[msg("The Deadline must be after the Ask time")]
-    DeadlineNotAfterAskTime,
-    #[msg("The Attempt interval is too short")]
-    AttemptIntervalTooShort,
+    #[msg("The Deadline is out of range")]
+    InvalidDeadline,
+    #[msg("The Attempt interval is out of range")]
+    InvalidAttemptInterval,
     #[msg("The minimum confidence is out of range")]
     InvalidMinimumConfidence,
     #[msg("Overrule permission and a Review window need a Reviewer")]
     ReviewWithoutReviewer,
-    #[msg("A Reviewer needs a Review window longer than zero")]
-    ZeroReviewWindow,
+    #[msg("The Review window is out of range")]
+    InvalidReviewWindow,
+    #[msg("Only the Question's Reviewer can Veto or Overrule it")]
+    NotReviewer,
+    #[msg("The Question's Answer is final")]
+    AnswerFinal,
+    #[msg("The Question isn't Answered")]
+    QuestionNotAnswered,
+    #[msg("The Question's Reviewer isn't allowed to Overrule")]
+    OverruleNotAllowed,
+    #[msg("The Question has no Outcome at that index")]
+    InvalidOutcome,
+    #[msg("The Question's Review window hasn't ended")]
+    ReviewWindowOpen,
 }

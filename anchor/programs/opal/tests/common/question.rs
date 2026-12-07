@@ -114,13 +114,26 @@ pub fn build_request_attempt_instruction(question: &Pubkey) -> Instruction {
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 
+pub fn build_void_after_deadline_instruction(question: &Pubkey) -> Instruction {
+    let accounts = opal::accounts::VoidAfterDeadlineAccountConstraints {
+        question: *question,
+    };
+    let data = opal::instruction::VoidAfterDeadline {}.data();
+    Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
+}
+
 /// Creates a Yes/No Question with no Reviewer, signed and paid for by a fresh
 /// creator holding exactly the Config's Fee, and returns its address.
 pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
+    create_question(env, id, create_yes_no_settings())
+}
+
+/// Creates a Question with `settings`, signed and paid for by a fresh creator
+/// holding exactly the Config's Fee, and returns its address.
+pub fn create_question(env: &mut TestEnv, id: u64, settings: QuestionSettings) -> Pubkey {
     let fee_amount = env.read_config().fee_amount;
     let payer = create_payer(env, fee_amount);
-    let instruction =
-        build_self_paid_create_question_instruction(env, &payer, id, create_yes_no_settings());
+    let instruction = build_self_paid_create_question_instruction(env, &payer, id, settings);
     env.send_transaction(&[instruction], &[&payer.keypair])
         .unwrap();
     get_question_address(&payer.keypair.pubkey(), id)
