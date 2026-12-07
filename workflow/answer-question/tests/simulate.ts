@@ -48,10 +48,35 @@ export type SimulationInput = {
 	transactionSignature: string
 }
 
+// The simulator ignores a Confidential HTTP request's own timeout and ends the
+// call only at its Confidential HTTP limit, 90 seconds in CRE's production
+// limits, so the tests lower that limit to the timeout the workflow asks for.
+const CONFIDENTIAL_HTTP_TIMEOUT = '10s'
+
+type Limits = { ConfidentialHTTP: Record<string, string> }
+
+/**
+ * Writes CRE's production limits with the lower Confidential HTTP timeout. A
+ * limits file replaces every default rather than adding to them, so it starts
+ * from the exported production limits.
+ */
+const writeLimits = async (path: string) => {
+	const exported = Bun.spawnSync(['cre', 'workflow', 'limits', 'export'])
+	if (exported.exitCode !== 0) {
+		throw new Error(`cre workflow limits export failed: ${exported.stderr.toString()}`)
+	}
+	const limits = JSON.parse(exported.stdout.toString()) as Limits
+	limits.ConfidentialHTTP.ConnectionTimeout = CONFIDENTIAL_HTTP_TIMEOUT
+	await Bun.write(path, JSON.stringify(limits))
+}
+
 /** Runs one Attempt-request event through the workflow, broadcasting its report. */
 export const simulate = async (input: SimulationInput) => {
-	const configPath = join(await mkdtemp(join(tmpdir(), 'opal-workflow-')), 'config.json')
+	const folder = await mkdtemp(join(tmpdir(), 'opal-workflow-'))
+	const configPath = join(folder, 'config.json')
 	await Bun.write(configPath, JSON.stringify(input.config))
+	const limitsPath = join(folder, 'limits.json')
+	await writeLimits(limitsPath)
 	const simulator = Bun.spawn(
 		[
 			'cre',
@@ -70,6 +95,8 @@ export const simulate = async (input: SimulationInput) => {
 			'--solana-event-index',
 			EVENT_INDEX,
 			'--broadcast',
+			'--limits',
+			limitsPath,
 		],
 		{
 			cwd: PROJECT_ROOT,
