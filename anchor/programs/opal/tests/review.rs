@@ -19,8 +19,8 @@ use {
     },
     litesvm::types::TransactionResult,
     opal::{
-        error::OpalError, Answer, Decider, Finalized, Overruled, Question, QuestionSettings,
-        QuestionState, Vetoed,
+        error::OpalError, Decider, Finalized, Overruled, Question, QuestionSettings, QuestionState,
+        Vetoed, VOID_ANSWER,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -105,7 +105,7 @@ fn assert_answer(
     env: &TestEnv,
     question: &Pubkey,
     state: QuestionState,
-    answer: Answer,
+    answer: u8,
     decided_by: Decider,
     at: i64,
 ) {
@@ -124,7 +124,7 @@ fn every_posted_answer_moves_a_reviewed_question_to_answered() {
         &env,
         &question,
         QuestionState::Answered,
-        Answer::Outcome(YES),
+        YES,
         Decider::Panel,
         ASK_TIME,
     );
@@ -140,7 +140,7 @@ fn every_posted_answer_moves_a_reviewed_question_to_answered() {
         &env,
         &question,
         QuestionState::Answered,
-        Answer::Void,
+        VOID_ANSWER,
         decider,
         third_attempt_time,
     );
@@ -153,7 +153,7 @@ fn every_posted_answer_moves_a_reviewed_question_to_answered() {
         &env,
         &question,
         QuestionState::Answered,
-        Answer::Void,
+        VOID_ANSWER,
         decider,
         DEADLINE,
     );
@@ -174,7 +174,7 @@ fn a_veto_of_a_pending_question_is_final_and_a_later_report_changes_nothing() {
         &env,
         &question,
         QuestionState::Resolved,
-        Answer::Void,
+        VOID_ANSWER,
         Decider::Reviewer,
         ASK_TIME,
     );
@@ -201,7 +201,7 @@ fn reviewer_vetoes_an_answered_question() {
         &env,
         &question,
         QuestionState::Resolved,
-        Answer::Void,
+        VOID_ANSWER,
         Decider::Reviewer,
         veto_time,
     );
@@ -223,7 +223,7 @@ fn reviewer_overrules_an_answered_question() {
             outcome: NO
         }]
     );
-    let answer = Answer::Outcome(NO);
+    let answer = NO;
     assert_answer(
         &env,
         &question,
@@ -259,7 +259,7 @@ fn overrule_fails_without_permission_for_a_missing_outcome_and_while_pending() {
         &env,
         &question,
         QuestionState::Answered,
-        Answer::Outcome(YES),
+        YES,
         Decider::Panel,
         ASK_TIME,
     );
@@ -291,7 +291,7 @@ fn veto_and_overrule_fail_for_anyone_but_the_reviewer_and_once_the_window_ends()
         &env,
         &question,
         QuestionState::Answered,
-        Answer::Outcome(YES),
+        YES,
         Decider::Panel,
         ASK_TIME,
     );
@@ -316,7 +316,7 @@ fn anyone_finalizes_an_answered_question_once_its_window_ends() {
         get_events::<Finalized>(&transaction),
         vec![Finalized { question }]
     );
-    let answer = Answer::Outcome(YES);
+    let answer = YES;
     assert_answer(
         &env,
         &question,
@@ -341,7 +341,7 @@ fn a_void_answer_after_the_deadline_can_be_overruled_in_its_window() {
 
     overrule(&mut env, &question, &reviewer, YES).unwrap();
 
-    let answer = Answer::Outcome(YES);
+    let answer = YES;
     assert_answer(
         &env,
         &question,

@@ -30,7 +30,13 @@ pub struct Question {
     /// When the open Attempt request was made, or `None` if no request is open.
     pub requested_at: Option<i64>,
     pub last_counted_attempt_at: Option<i64>,
-    pub answer: Option<Answer>,
+    /// The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
+    /// `None` while Pending.
+    // This would read better as an enum with an `Outcome(u8)` variant, but
+    // `cre generate-bindings solana` can't generate TypeScript for enums whose
+    // variants carry data yet: smartcontractkit/cre-cli#649. Switch back once
+    // it can, unless this index-or-`VOID_ANSWER` shape keeps serving well.
+    pub answer: Option<u8>,
     pub decided_by: Option<Decider>,
     pub posted_at: Option<i64>,
     pub bump: u8,
@@ -40,7 +46,7 @@ impl Question {
     /// Posts a Pending Question's Answer at `now` and emits `AnswerPosted`. A
     /// Question with a Reviewer becomes Answered, so its Review window starts
     /// now; one without becomes Resolved at once.
-    pub fn post_answer(&mut self, address: Pubkey, answer: Answer, decided_by: Decider, now: i64) {
+    pub fn post_answer(&mut self, address: Pubkey, answer: u8, decided_by: Decider, now: i64) {
         self.answer = Some(answer);
         self.decided_by = Some(decided_by);
         self.posted_at = Some(now);
@@ -59,7 +65,7 @@ impl Question {
 
     /// Sets the Answer the Reviewer chose at `now`, final at once. No request
     /// can be answered any more, so none is open.
-    pub fn post_reviewer_answer(&mut self, answer: Answer, now: i64) {
+    pub fn post_reviewer_answer(&mut self, answer: u8, now: i64) {
         self.answer = Some(answer);
         self.decided_by = Some(Decider::Reviewer);
         self.posted_at = Some(now);
@@ -108,13 +114,6 @@ pub struct Specification {
     /// Byte length.
     pub length: u32,
     pub sha256: [u8; 32],
-}
-
-#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Answer {
-    /// The index of an Outcome in the Specification's `outcomes`.
-    Outcome(u8),
-    Void,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]

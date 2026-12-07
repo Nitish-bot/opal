@@ -1,7 +1,4 @@
-use {
-    crate::{Answer, Decider},
-    anchor_lang::prelude::*,
-};
+use {crate::Decider, anchor_lang::prelude::*};
 
 /// Emitted when anyone requests an Attempt. The CRE workflow's Solana log
 /// trigger starts one run for each.
@@ -40,6 +37,7 @@ pub struct Finalized {
 #[derive(PartialEq, Debug)]
 pub struct AnswerPosted {
     pub question: Pubkey,
-    pub answer: Answer,
+    /// An Outcome index, or `VOID_ANSWER`.
+    pub answer: u8,
     pub decided_by: Decider,
 }

@@ -6,7 +6,7 @@ use {
         get_error_code, get_events,
         question::{build_void_after_deadline_instruction, ASK_TIME},
     },
-    opal::{error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState},
+    opal::{error::OpalError, AnswerPosted, Decider, Question, QuestionState, VOID_ANSWER},
 };
 
 #[test]
@@ -33,13 +33,13 @@ fn anyone_voids_a_pending_question_at_its_deadline() {
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
-            answer: Answer::Void,
+            answer: VOID_ANSWER,
             decided_by: Decider::DeadlineExceeded,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(Answer::Void));
+    assert_eq!(stored.answer, Some(VOID_ANSWER));
     assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
     assert_eq!(stored.posted_at, Some(DEADLINE));
     assert_eq!(stored.requested_at, None);
