@@ -7,7 +7,6 @@ import {
 	type Runtime,
 	text,
 } from '@chainlink/cre-sdk'
-import type { ReadonlyUint8Array } from '@solana/codecs'
 import { z } from 'zod'
 
 // The shape of a Specification file, as the README's "Integrating with Opal"
@@ -22,7 +21,7 @@ const specificationSchema = z.object({
 export type Specification = z.infer<typeof specificationSchema>
 
 // An Arweave transaction ID is its 32 bytes in unpadded base64url.
-const getArweaveTransactionId = (bytes: ReadonlyUint8Array): string =>
+const getArweaveTransactionId = (bytes: ReadonlyArray<number>): string =>
 	bytesToBase64(Uint8Array.from(bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
 const fetchText = (sendRequester: HTTPSendRequester, url: string): string => {
@@ -40,7 +39,7 @@ const fetchText = (sendRequester: HTTPSendRequester, url: string): string => {
 export const fetchSpecification = (
 	runtime: Runtime<unknown>,
 	arweaveGateway: string,
-	arweaveTransactionId: ReadonlyUint8Array,
+	arweaveTransactionId: ReadonlyArray<number>,
 ): Specification => {
 	const url = `${arweaveGateway}/${getArweaveTransactionId(arweaveTransactionId)}`
 	const specificationText = new HTTPClient()

@@ -15,9 +15,9 @@ import { buildDecisionsRequest, callDecisions, getAnswerByte } from './decisions
 import {
 	type AttemptRequested,
 	decodeQuestionAccount,
-	getAttemptRequestedTrigger,
-	writeReport,
-} from './opal'
+	Opal,
+} from './generated/Opal'
+import { writeReport } from './opal'
 import { fetchSpecification } from './specification'
 
 const configSchema = z.object({
@@ -39,6 +39,8 @@ const base58Decoder = getBase58Decoder()
 
 const getSolanaClient = (config: Config) =>
 	new SolanaClient(SolanaClient.SUPPORTED_CHAIN_SELECTORS[config.chainSelectorName])
+
+const getOpal = (config: Config) => new Opal(getSolanaClient(config))
 
 const readQuestion = (runtime: Runtime<Config>, client: SolanaClient, address: Address) => {
 	const reply = client
@@ -72,7 +74,7 @@ const onAttemptRequested = (
 	const answerByte = getAnswerByte(answer, question)
 	runtime.log(`Parallel answered ${JSON.stringify(answer)}; reporting Answer byte ${answerByte}`)
 
-	const reply = writeReport(runtime, client, config, event, answerByte)
+	const reply = writeReport(runtime, getOpal(config), config, event, answerByte)
 	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
 		throw new Error(`Writing the report failed: ${reply.errorMessage ?? reply.txStatus}`)
 	}
@@ -82,7 +84,7 @@ const onAttemptRequested = (
 }
 
 const initWorkflow = (config: Config) => [
-	handler(getAttemptRequestedTrigger(getSolanaClient(config)), onAttemptRequested),
+	handler(getOpal(config).logTriggerAttemptRequestedLog('opal-attempt-requested'), onAttemptRequested),
 ]
 
 export async function main() {

@@ -5,6 +5,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "generate-client": "bun tests/generate-client.ts",
+    "generate-bindings": "cd .. && cre generate-bindings solana -l typescript -o answer-question/generated",
     "test": "bun test --timeout 600000"
   },
   "dependencies": {

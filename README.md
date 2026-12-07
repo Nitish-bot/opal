@@ -86,7 +86,7 @@ Opal accepts reports for a Pending Question only before its Deadline. At or afte
 
 The TypeScript CRE workflow in `workflow/answer-question/` turns each `AttemptRequested` event into a report. `workflow/` is the CRE project: `project.yaml` gives each target its Solana RPC, and `secrets.yaml` names the Vault DON secret `parallelApiKey`, which the simulator reads from the `PARALLEL_API_KEY` environment variable.
 
-1. A Solana log trigger on Opal's program starts one run for each `AttemptRequested` event. The workflow decodes Opal's events and accounts with layouts written out in `opal.ts`, checking each against its discriminator in `anchor/idls/opal.json`.
+1. A Solana log trigger on Opal's program starts one run for each `AttemptRequested` event. The trigger, and the decoders for Opal's events and accounts, come from TypeScript bindings that `cre generate-bindings solana` generates from Opal's IDL into `workflow/answer-question/generated/`. The CLI reads IDLs from `workflow/contracts/solana/src/idl/`, where `opal.json` links to `anchor/idls/opal.json`.
 2. The run reads the Question named in the event with CRE's Solana read, `getAccountInfoWithOpts`.
 3. It fetches the Specification from the configured Arweave gateway at `<gateway>/<transaction ID>`, the Question's 32-byte Arweave transaction ID as unpadded base64url, and parses it. Every node fetches it, and the nodes must agree on the exact text.
 4. It builds one Parallel Decisions request. `state` holds the parsed Specification, today's date from `runtime.now()` and the Ask time. One `choice` question, named `outcome`, carries fixed instructions and `criteria` keyed `"0"`, `"1"`, … with the Outcome names, plus `"too_early"`. `advanced_settings.include_excerpts` is false.
@@ -143,7 +143,7 @@ bun run typecheck
 bun run test
 ```
 
-The tests' Solana Kit client for Opal, in `tests/opal-client/`, is generated from the IDL by Codama. Run `bun run generate-client` after the IDL changes.
+The tests' Solana Kit client for Opal, in `tests/opal-client/`, is generated from the IDL by Codama. After the IDL changes, run `bun run generate-client` for it and `bun run generate-bindings` for the workflow's bindings.
 
 To run the workflow against devnet, put the three variables and `PARALLEL_API_KEY` in `workflow/.env` and run, from `workflow/`:
 

@@ -1,6 +1,7 @@
 import { ConfidentialHTTPClient, httpRequest, json, ok, type Runtime } from '@chainlink/cre-sdk'
 import { z } from 'zod'
-import { NO_ANSWER, type Question } from './opal'
+import type { Question } from './generated/Opal'
+import { NO_ANSWER } from './opal'
 import type { Specification } from './specification'
 
 /** The Vault DON secret holding the Parallel API key. */
