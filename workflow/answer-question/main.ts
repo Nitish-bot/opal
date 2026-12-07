@@ -1,0 +1,91 @@
+import {
+	bytesToBase64,
+	handler,
+	Runner,
+	type Runtime,
+	SolanaClient,
+	type SolanaDecodedLog,
+	SolanaTxStatus,
+	solanaAddressToBytes,
+} from '@chainlink/cre-sdk'
+import type { Address } from '@solana/addresses'
+import { getBase58Decoder } from '@solana/codecs'
+import { z } from 'zod'
+import { buildDecisionsRequest, callDecisions, getAnswerByte } from './decisions'
+import {
+	type AttemptRequested,
+	decodeQuestionAccount,
+	getAttemptRequestedTrigger,
+	writeReport,
+} from './opal'
+import { fetchSpecification } from './specification'
+
+const configSchema = z.object({
+	chainSelectorName: z.enum(['solana-devnet', 'solana-mainnet']),
+	// Opal's Config account, at the PDA with seed `config`.
+	opalConfig: z.string(),
+	forwarderState: z.string(),
+	// The PDA with seeds `forwarder`, the forwarder state and Opal's program ID,
+	// under the forwarder program. It is configured rather than derived because
+	// @solana/addresses derives PDAs with crypto.subtle, which QuickJS lacks.
+	forwarderAuthority: z.string(),
+	arweaveGateway: z.string(),
+	parallelDecisionsUrl: z.string(),
+})
+
+type Config = z.infer<typeof configSchema>
+
+const base58Decoder = getBase58Decoder()
+
+const getSolanaClient = (config: Config) =>
+	new SolanaClient(SolanaClient.SUPPORTED_CHAIN_SELECTORS[config.chainSelectorName])
+
+const readQuestion = (runtime: Runtime<Config>, client: SolanaClient, address: Address) => {
+	const reply = client
+		.getAccountInfoWithOpts(runtime, {
+			account: bytesToBase64(solanaAddressToBytes(address)),
+			opts: { encoding: 'ENCODING_TYPE_BASE64', commitment: 'COMMITMENT_TYPE_CONFIRMED' },
+		})
+		.result()
+	if (reply.value?.data?.body.case !== 'raw') {
+		throw new Error(`Question ${address} has no account data`)
+	}
+	return decodeQuestionAccount(reply.value.data.body.value)
+}
+
+const onAttemptRequested = (
+	runtime: Runtime<Config>,
+	{ data: event }: SolanaDecodedLog<AttemptRequested>,
+) => {
+	const config = runtime.config
+	const client = getSolanaClient(config)
+	runtime.log(`Attempt request ${event.requestNumber} for Question ${event.question}`)
+
+	const question = readQuestion(runtime, client, event.question)
+	const specification = fetchSpecification(
+		runtime,
+		config.arweaveGateway,
+		question.specification.arweaveTransactionId,
+	)
+	const request = buildDecisionsRequest(specification, question, runtime.now())
+	const answer = callDecisions(runtime, config.parallelDecisionsUrl, request)
+	const answerByte = getAnswerByte(answer, question)
+	runtime.log(`Parallel answered ${JSON.stringify(answer)}; reporting Answer byte ${answerByte}`)
+
+	const reply = writeReport(runtime, client, config, event.question, event.requestNumber, answerByte)
+	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
+		throw new Error(`Writing the report failed: ${reply.errorMessage ?? reply.txStatus}`)
+	}
+	const signature = reply.txSignature ? base58Decoder.decode(reply.txSignature) : ''
+	runtime.log(`Report written in transaction ${signature}`)
+	return signature
+}
+
+const initWorkflow = (config: Config) => [
+	handler(getAttemptRequestedTrigger(getSolanaClient(config)), onAttemptRequested),
+]
+
+export async function main() {
+	const runner = await Runner.newRunner<Config>({ configSchema })
+	await runner.run(initWorkflow)
+}

@@ -1,0 +1,5 @@
+node_modules/
+# Holds CRE_SOLANA_PRIVATE_KEY, CRE_ETH_PRIVATE_KEY and PARALLEL_API_KEY.
+.env
+# `cre workflow simulate` compiles the workflow here.
+.cre_build_tmp.wasm
