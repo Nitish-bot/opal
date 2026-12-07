@@ -104,7 +104,7 @@ const onAttemptRequested = (
 	}
 	const answer = callDecisions(runtime, config.parallelDecisionsUrl, request)
 	const answerByte = getAnswerByte(answer, question)
-	runtime.log(`Parallel answered ${JSON.stringify(answer)}; reporting Answer byte ${answerByte}`)
+	runtime.log(`Reporting Answer byte ${answerByte}`)
 	return reportAnswer(runtime, event, answerByte)
 }
 

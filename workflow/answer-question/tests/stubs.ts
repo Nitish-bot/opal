@@ -20,14 +20,29 @@ export type ReceivedRequest = {
 	body: string
 }
 
-/** Records every Decisions request and answers each with `response`. */
-export const startParallelStub = (response: unknown) => {
+export type ParallelStubOptions = {
+	status?: number
+	delayMilliseconds?: number
+}
+
+/**
+ * Records every Decisions request and answers each with `response`, with the
+ * given status, after the given delay.
+ */
+export const startParallelStub = (
+	response: unknown,
+	{ status = 200, delayMilliseconds = 0 }: ParallelStubOptions = {},
+) => {
 	const requests: Array<ReceivedRequest> = []
 	const server = Bun.serve({
 		port: 0,
+		// Bun closes a connection after 10 idle seconds by default, which would
+		// end a delayed reply before the simulator's timeout does.
+		idleTimeout: 0,
 		fetch: async (request) => {
 			requests.push({ url: request.url, headers: request.headers, body: await request.text() })
-			return Response.json(response)
+			await Bun.sleep(delayMilliseconds)
+			return Response.json(response, { status })
 		},
 	})
 	return { server, requests }
@@ -43,3 +58,15 @@ export const getChoiceResponse = (choice: string, probability: number) => ({
 	citations: [{ url: 'https://example.com/result', title: null, excerpts: [] }],
 	decision_id: 'decisions_00000000000000000000000000000000',
 })
+
+/** A Decisions answer refusing to pick. */
+export const REFUSAL_RESPONSE = {
+	...getChoiceResponse('0', 1),
+	answers: { outcome: { type: 'refusal' } },
+}
+
+/** The body Parallel sends with an error status. */
+export const ERROR_RESPONSE = {
+	type: 'error',
+	error: { ref_id: '00000000-0000-0000-0000-000000000000', message: 'Internal server error' },
+}

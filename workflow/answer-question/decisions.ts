@@ -1,5 +1,6 @@
 import { ConfidentialHTTPClient, httpRequest, json, ok, type Runtime } from '@chainlink/cre-sdk'
 import { z } from 'zod'
+import { ensureError } from './errors'
 import type { Question } from './generated/Opal'
 import { NO_ANSWER } from './opal'
 import type { Specification } from './specification'
@@ -40,7 +41,7 @@ const decisionsResponseSchema = z.object({
 			z.object({
 				type: z.literal('choice'),
 				choice: z.string(),
-				probabilities: z.record(z.string(), z.number()),
+				probabilities: z.record(z.string(), z.number().min(0).max(1)),
 			}),
 			z.object({ type: z.literal('refusal') }),
 		]),
@@ -85,38 +86,51 @@ export const encodeDecisionsRequest = (request: ReturnType<typeof buildDecisions
 	new TextEncoder().encode(JSON.stringify(request))
 
 /**
- * Makes one Parallel Decisions call through Confidential HTTP. The API key
- * reaches the request only through the header template, and the request goes
- * in the raw body, which isn't run through the template engine.
+ * Makes one Parallel Decisions call through Confidential HTTP and returns
+ * Parallel's answer. The API key reaches the request only through the header
+ * template, and the request goes in the raw body, which isn't run through the
+ * template engine. Returns `undefined` if the call fails or times out,
+ * Parallel replies with an error status, or the reply isn't a Decisions
+ * answer to the `outcome` question; the run reports "no Answer" for each.
  */
 export const callDecisions = (
 	runtime: Runtime<unknown>,
 	decisionsUrl: string,
 	request: ReturnType<typeof buildDecisionsRequest>,
-): DecisionsAnswer => {
-	const response = new ConfidentialHTTPClient()
-		.sendRequest(runtime, {
-			vaultDonSecrets: [{ key: PARALLEL_API_KEY_SECRET }],
-			request: httpRequest({
-				url: decisionsUrl,
-				method: 'POST',
-				bodyBytes: encodeDecisionsRequest(request),
-				headers: {
-					'content-type': 'application/json',
-					'x-api-key': `{{.${PARALLEL_API_KEY_SECRET}}}`,
-				},
-				timeout: DECISIONS_TIMEOUT,
-			}),
-		})
-		.result()
-	if (!ok(response)) {
-		throw new Error(`Parallel Decisions call failed with status ${response.statusCode}`)
+): DecisionsAnswer | undefined => {
+	try {
+		const response = new ConfidentialHTTPClient()
+			.sendRequest(runtime, {
+				vaultDonSecrets: [{ key: PARALLEL_API_KEY_SECRET }],
+				request: httpRequest({
+					url: decisionsUrl,
+					method: 'POST',
+					bodyBytes: encodeDecisionsRequest(request),
+					headers: {
+						'content-type': 'application/json',
+						'x-api-key': `{{.${PARALLEL_API_KEY_SECRET}}}`,
+					},
+					timeout: DECISIONS_TIMEOUT,
+				}),
+			})
+			.result()
+		if (!ok(response)) {
+			runtime.log(`Parallel replied with status ${response.statusCode}`)
+			return undefined
+		}
+		const decisions = decisionsResponseSchema.parse(json(response))
+		for (const citation of decisions.citations) {
+			runtime.log(`Cited: ${citation.url}`)
+		}
+		const answer = decisions.answers[QUESTION_NAME]
+		runtime.log(`Parallel answered ${JSON.stringify(answer)}`)
+		return answer
+	} catch (thrownObject) {
+		// A call that outlasts its timeout throws, as does parsing a reply that
+		// isn't JSON or isn't the shape above.
+		runtime.log(`No answer from Parallel: ${ensureError(thrownObject).message}`)
+		return undefined
 	}
-	const decisions = decisionsResponseSchema.parse(json(response))
-	for (const citation of decisions.citations) {
-		runtime.log(`Cited: ${citation.url}`)
-	}
-	return decisions.answers[QUESTION_NAME]
 }
 
 /**
@@ -124,8 +138,8 @@ export const callDecisions = (
  * picked, if it is at least as sure as the Question's minimum confidence, or
  * "no Answer".
  */
-export const getAnswerByte = (answer: DecisionsAnswer, question: Question): number => {
-	if (answer.type !== 'choice' || answer.choice === TOO_EARLY) {
+export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Question): number => {
+	if (answer?.type !== 'choice' || answer.choice === TOO_EARLY) {
 		return NO_ANSWER
 	}
 	const index = Number(answer.choice)
