@@ -164,6 +164,10 @@ export type ReportAccounts = {
  * takes them: the forwarder state, the forwarder's authority for Opal, the
  * Question and the Config.
  */
+// CRE refuses a Solana write without a compute limit. Solana's default for
+// one instruction covers the forwarder and its call into Opal.
+const REPORT_COMPUTE_LIMIT = 200_000
+
 export const writeReport = (
 	runtime: Runtime<unknown>,
 	client: SolanaClient,
@@ -195,6 +199,7 @@ export const writeReport = (
 				isWritable: account.isWritable,
 			})),
 			receiver: bytesToHex(OPAL_PROGRAM_ID),
+			computeConfig: { computeLimit: REPORT_COMPUTE_LIMIT },
 			report,
 		})
 		.result()
