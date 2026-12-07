@@ -1,32 +1,28 @@
 mod common;
 
 use {
-    anchor_lang::{error::ErrorCode, prelude::Pubkey, solana_program::instruction::Instruction},
-    anchor_spl::token::spl_token::{self, error::TokenError, native_mint},
+    anchor_lang::{error::ErrorCode, prelude::Pubkey},
+    anchor_spl::token::spl_token::{error::TokenError, native_mint},
     common::{
         get_error_code,
         question::{
-            build_create_question_instruction, create_payer, create_yes_no_settings,
+            build_self_paid_create_question_instruction, create_payer, create_yes_no_settings,
             get_question_address, set_up_with_fee, Payer,
         },
         TestEnv, DEVNET_USDC,
     },
     litesvm::types::TransactionResult,
+    opal::Question,
     solana_signer::Signer,
 };
 
 /// 1.25 USDC, in minor units.
 const FEE: u64 = 1_250_000;
 
-/// Builds `create_question` with the payer as the creator.
-fn build_instruction(env: &TestEnv, payer: &Payer) -> Instruction {
-    let creator = payer.keypair.pubkey();
-    build_create_question_instruction(env, &creator, payer, 1, create_yes_no_settings())
-}
-
 #[allow(clippy::result_large_err)]
 fn create_question(env: &mut TestEnv, payer: &Payer) -> TransactionResult {
-    let instruction = build_instruction(env, payer);
+    let instruction =
+        build_self_paid_create_question_instruction(env, payer, 1, create_yes_no_settings());
     env.send_transaction(&[instruction], &[&payer.keypair])
 }
 
@@ -54,17 +50,19 @@ fn creation_fails_when_the_payer_cannot_pay_the_fee() {
 }
 
 #[test]
-fn creation_with_a_fee_of_zero_makes_no_transfer() {
+fn a_payer_without_usdc_creates_a_question_when_the_fee_is_zero() {
     let mut env = set_up_with_fee(0);
     let payer = create_payer(&mut env, 0);
 
-    let transaction = create_question(&mut env, &payer).unwrap();
+    create_question(&mut env, &payer).unwrap();
 
-    let token_program_invocation = format!("Program {} invoke", spl_token::ID);
-    assert!(!transaction
-        .logs
-        .iter()
-        .any(|log| log.starts_with(&token_program_invocation)));
+    let question = get_question_address(&payer.keypair.pubkey(), 1);
+    assert_eq!(
+        env.read_account::<Question>(&question).creator,
+        payer.keypair.pubkey()
+    );
+    assert_eq!(env.get_token_balance(&payer.token_account), 0);
+    assert_eq!(env.get_token_balance(&env.read_config().treasury), 0);
 }
 
 #[test]
@@ -93,7 +91,8 @@ fn creation_refuses_fee_accounts_other_than_the_configs() {
     ];
 
     for (expected, substitute, error) in substitutions {
-        let mut instruction = build_instruction(&env, &payer);
+        let mut instruction =
+            build_self_paid_create_question_instruction(&env, &payer, 1, create_yes_no_settings());
         instruction
             .accounts
             .iter_mut()

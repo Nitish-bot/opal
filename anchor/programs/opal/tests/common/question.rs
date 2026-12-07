@@ -96,6 +96,16 @@ pub fn build_create_question_instruction(
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 
+/// Builds `create_question` with `payer` as the creator too.
+pub fn build_self_paid_create_question_instruction(
+    env: &TestEnv,
+    payer: &Payer,
+    id: u64,
+    settings: QuestionSettings,
+) -> Instruction {
+    build_create_question_instruction(env, &payer.keypair.pubkey(), payer, id, settings)
+}
+
 pub fn build_request_attempt_instruction(question: &Pubkey) -> Instruction {
     let accounts = opal::accounts::RequestAttemptAccountConstraints {
         question: *question,
@@ -108,16 +118,10 @@ pub fn build_request_attempt_instruction(question: &Pubkey) -> Instruction {
 /// creator holding exactly the Config's Fee, and returns its address.
 pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
     let fee_amount = env.read_config().fee_amount;
-    let creator_and_payer = create_payer(env, fee_amount);
-    let creator = creator_and_payer.keypair.pubkey();
-    let instruction = build_create_question_instruction(
-        env,
-        &creator,
-        &creator_and_payer,
-        id,
-        create_yes_no_settings(),
-    );
-    env.send_transaction(&[instruction], &[&creator_and_payer.keypair])
+    let payer = create_payer(env, fee_amount);
+    let instruction =
+        build_self_paid_create_question_instruction(env, &payer, id, create_yes_no_settings());
+    env.send_transaction(&[instruction], &[&payer.keypair])
         .unwrap();
-    get_question_address(&creator, id)
+    get_question_address(&payer.keypair.pubkey(), id)
 }
