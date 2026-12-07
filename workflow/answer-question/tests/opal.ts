@@ -31,6 +31,7 @@ import {
 	getInitializeConfigInstructionAsync,
 	getRequestAttemptInstruction,
 	OPAL_PROGRAM_ADDRESS,
+	type SpecificationArgs,
 } from './opal-client'
 import devnetConfig from '../config.devnet.json'
 
@@ -135,8 +136,7 @@ export const initializeConfig = async (
 }
 
 export type QuestionInput = {
-	specification: Uint8Array
-	arweaveTransactionId: Uint8Array
+	specification: SpecificationArgs
 	outcomeCount: number
 	askTime: bigint
 	minimumConfidence: number
@@ -160,11 +160,7 @@ export const createQuestion = async (
 			treasury,
 			tokenProgram: TOKEN_PROGRAM_ADDRESS,
 			id,
-			specification: {
-				arweaveTransactionId: input.arweaveTransactionId,
-				length: input.specification.length,
-				sha256: new CryptoHasher('sha256').update(input.specification).digest(),
-			},
+			specification: input.specification,
 			outcomeCount: input.outcomeCount,
 			askTime: input.askTime,
 			deadline: null,

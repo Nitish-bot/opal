@@ -1,0 +1,67 @@
+// What every workflow test file needs: a Surfpool validator with Opal deployed
+// and its Config trusting the simulator's reports, an Integrator, and the
+// simulator's wallet funded to pay for reports.
+import { describe } from 'node:test'
+import { CryptoHasher } from 'bun'
+import { type Address, createKeyPairSignerFromBytes, getBase58Encoder, type KeyPairSigner } from '@solana/kit'
+import { OPAL_PROGRAM_ADDRESS, type SpecificationArgs } from './opal-client'
+import { connectToSolana, initializeConfig, type Solana } from './opal'
+import { getMissingPrerequisites, getWorkflowName } from './simulate'
+import { deployOpal, startSurfpool, type Surfpool } from './surfpool'
+
+const missingPrerequisites = getMissingPrerequisites()
+if (missingPrerequisites.length > 0) {
+	console.warn(`Skipping the workflow tests: ${missingPrerequisites.join('; ')}`)
+}
+// Bun's node:test ignores a describe's skip option, so skip with describe.skip.
+export const describeWithSimulator = missingPrerequisites.length > 0 ? describe.skip : describe
+
+export const SPECIFICATION = {
+	version: 1,
+	title: 'Who wins the 2028 US presidential election?',
+	outcomes: [
+		{ name: 'Alice' },
+		{ name: 'Bob' },
+		{ name: 'Carol' },
+		{ name: 'Other', description: 'Any candidate not listed above' },
+	],
+	rules: 'The winner is the candidate certified by Congress.',
+}
+
+const ARWEAVE_TRANSACTION_ID_LENGTH = 32
+
+export type Environment = {
+	surfpool: Surfpool
+	solana: Solana
+	integrator: KeyPairSigner
+	treasury: Address
+}
+
+export const startEnvironment = async (): Promise<Environment> => {
+	const surfpool = await startSurfpool()
+	const solana = connectToSolana(surfpool.url, surfpool.webSocketUrl)
+	const admin = await solana.createFundedSigner()
+	await deployOpal(surfpool, OPAL_PROGRAM_ADDRESS, admin.address)
+	const treasury = await initializeConfig(solana, admin, await getWorkflowName())
+	const integrator = await solana.createFundedSigner()
+	// The simulator sends the report from this wallet.
+	const transmitter = await createKeyPairSignerFromBytes(
+		getBase58Encoder().encode(process.env.CRE_SOLANA_PRIVATE_KEY ?? ''),
+	)
+	await solana.fund(transmitter.address)
+	return { surfpool, solana, integrator, treasury }
+}
+
+/**
+ * Adds a file to an Arweave stub's files under a new transaction ID, and
+ * returns what a Question records about it.
+ */
+export const storeSpecification = (files: Map<string, Uint8Array>, file: Uint8Array): SpecificationArgs => {
+	const arweaveTransactionId = crypto.getRandomValues(new Uint8Array(ARWEAVE_TRANSACTION_ID_LENGTH))
+	files.set(Buffer.from(arweaveTransactionId).toString('base64url'), file)
+	return {
+		arweaveTransactionId,
+		length: file.length,
+		sha256: new CryptoHasher('sha256').update(file).digest(),
+	}
+}
