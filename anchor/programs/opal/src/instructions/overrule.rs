@@ -19,11 +19,11 @@ pub struct OverruleAccountConstraints<'info> {
 pub fn handle_overrule(context: Context<OverruleAccountConstraints>, outcome: u8) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let question = &mut context.accounts.question;
+    require!(!question.is_final(now)?, OpalError::AnswerFinal);
     require!(
         question.state == QuestionState::Answered,
         OpalError::QuestionNotAnswered
     );
-    require!(!question.is_final(now)?, OpalError::AnswerFinal);
     require!(
         question.reviewer_can_overrule,
         OpalError::OverruleNotAllowed

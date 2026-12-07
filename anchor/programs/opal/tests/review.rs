@@ -26,7 +26,9 @@ use {
     solana_signer::Signer,
 };
 
-const REVIEW_WINDOW: u64 = 2 * 24 * 60 * 60;
+const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
+
+const REVIEW_WINDOW: u64 = 2 * SECONDS_PER_DAY;
 
 /// When the Review window of a Panel Answer posted at the Ask time ends.
 const REVIEW_WINDOW_END: i64 = ASK_TIME + REVIEW_WINDOW as i64;
@@ -144,7 +146,7 @@ fn every_posted_answer_moves_a_reviewed_question_to_answered() {
 }
 
 #[test]
-fn reviewer_vetoes_a_pending_question_and_a_later_report_changes_nothing() {
+fn a_veto_of_a_pending_question_is_final_and_a_later_report_changes_nothing() {
     let (mut env, question, reviewer, anyone) = set_up_reviewed_question();
     let request_number = request_attempt(&mut env, &question, &anyone, ASK_TIME).unwrap();
 
@@ -157,6 +159,11 @@ fn reviewer_vetoes_a_pending_question_and_a_later_report_changes_nothing() {
     assert_resolved(&env, &question, Answer::Void, Decider::Reviewer, ASK_TIME);
     let before = env.read_account::<Question>(&question);
     send_report(&mut env, &question, &anyone, request_number, YES);
+    let answer_final = u32::from(OpalError::AnswerFinal);
+    let result = veto(&mut env, &question, &reviewer);
+    assert_eq!(get_error_code(result), answer_final);
+    let result = overrule(&mut env, &question, &reviewer, YES);
+    assert_eq!(get_error_code(result), answer_final);
     assert_eq!(env.read_account::<Question>(&question), before);
 }
 
