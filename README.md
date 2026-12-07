@@ -138,7 +138,7 @@ The tests make up their own Parallel API key and set `PARALLEL_API_KEY` for the 
 ```
 bun install
 bun run typecheck
-bun test
+bun run test
 ```
 
 The tests' Solana Kit client for Opal, in `tests/opal-client/`, is generated from the IDL by Codama. Run `bun run generate-client` after the IDL changes.
