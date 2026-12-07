@@ -136,6 +136,8 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		const { question, signature } = await createAndRequest()
 		await runWorkflow(signature, getChoiceResponse('too_early', 0.9))
 		await assertNoAnswer(question)
+		// The report closed the request, so a second delivery of its event stops.
+		await assertRunStops(question, signature)
 	})
 
 	test('reports no Answer when Parallel refuses', async () => {
