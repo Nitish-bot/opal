@@ -52,4 +52,10 @@ pub mod opal {
     ) -> Result<()> {
         instructions::on_report::handle_on_report(context, metadata, report)
     }
+
+    pub fn void_after_deadline(
+        context: Context<VoidAfterDeadlineAccountConstraints>,
+    ) -> Result<()> {
+        instructions::void_after_deadline::handle_void_after_deadline(context)
+    }
 }

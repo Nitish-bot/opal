@@ -276,6 +276,26 @@
           }
         }
       ]
+    },
+    {
+      "name": "void_after_deadline",
+      "discriminator": [
+        193,
+        216,
+        161,
+        42,
+        22,
+        228,
+        160,
+        254
+      ],
+      "accounts": [
+        {
+          "name": "question",
+          "writable": true
+        }
+      ],
+      "args": []
     }
   ],
   "accounts": [
@@ -357,31 +377,56 @@
     },
     {
       "code": 6004,
+      "name": "AtOrAfterDeadline",
+      "msg": "Attempts can't be requested at or after the Question's Deadline"
+    },
+    {
+      "code": 6005,
+      "name": "QuestionNotPending",
+      "msg": "The Question isn't Pending"
+    },
+    {
+      "code": 6006,
+      "name": "AttemptIntervalNotPassed",
+      "msg": "The Question's Attempt interval hasn't passed since its last counted Attempt"
+    },
+    {
+      "code": 6007,
+      "name": "RequestStillOpen",
+      "msg": "Another Attempt request is still open"
+    },
+    {
+      "code": 6008,
+      "name": "BeforeDeadline",
+      "msg": "A Question can't be voided before its Deadline"
+    },
+    {
+      "code": 6009,
       "name": "WrongForwarderState",
       "msg": "The report didn't come from the forwarder state in the Config"
     },
     {
-      "code": 6005,
+      "code": 6010,
       "name": "WrongForwarderAuthority",
       "msg": "The report wasn't signed by the forwarder's authority for Opal"
     },
     {
-      "code": 6006,
+      "code": 6011,
       "name": "InvalidReportMetadata",
       "msg": "The report's metadata isn't the 64 bytes CRE sends"
     },
     {
-      "code": 6007,
+      "code": 6012,
       "name": "WrongWorkflowOwner",
       "msg": "The report came from a workflow owner the Config doesn't trust"
     },
     {
-      "code": 6008,
+      "code": 6013,
       "name": "WrongWorkflowName",
       "msg": "The report came from a workflow name the Config doesn't trust"
     },
     {
-      "code": 6009,
+      "code": 6014,
       "name": "InvalidReportPayload",
       "msg": "The report's payload isn't 5 bytes: a request number, then an Answer"
     }
@@ -814,9 +859,26 @@
       "value": "[99, 111, 110, 102, 105, 103]"
     },
     {
+      "name": "MAX_COUNTED_ATTEMPTS",
+      "docs": [
+        "Counted Attempts a Question gets before its Answer is Void."
+      ],
+      "type": "u8",
+      "value": "3"
+    },
+    {
       "name": "QUESTION_SEED",
       "type": "bytes",
       "value": "[113, 117, 101, 115, 116, 105, 111, 110]"
+    },
+    {
+      "name": "REQUEST_LIFETIME",
+      "docs": [
+        "Seconds an Attempt request stays open without a report. After that, anyone",
+        "can renew it with a new request number."
+      ],
+      "type": "i64",
+      "value": "900"
     }
   ]
 }

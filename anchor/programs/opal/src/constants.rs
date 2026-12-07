@@ -14,6 +14,15 @@ pub const WORKFLOW_OWNER_LENGTH: usize = 20;
 /// characters of the SHA-256 of the name, as ASCII.
 pub const WORKFLOW_NAME_LENGTH: usize = 10;
 
+/// Counted Attempts a Question gets before its Answer is Void.
+#[constant]
+pub const MAX_COUNTED_ATTEMPTS: u8 = 3;
+
+/// Seconds an Attempt request stays open without a report. After that, anyone
+/// can renew it with a new request number.
+#[constant]
+pub const REQUEST_LIFETIME: i64 = 15 * 60;
+
 #[constant]
 pub const QUESTION_SEED: &[u8] = b"question";
 
