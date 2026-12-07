@@ -16,7 +16,9 @@ import type { Specification } from './specification'
 /** The Vault DON secret holding the Parallel API key. */
 const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 
-// CRE's Confidential HTTP refuses timeouts above 10 seconds.
+// The workflow's own choice, not a CRE limit: a production DON lets a
+// Confidential HTTP call run up to 90 seconds and refuses a longer timeout
+// (https://docs.chain.link/cre/service-quotas).
 const DECISIONS_TIMEOUT = '10s'
 
 // Before a Confidential HTTP call, CRE's nodes agree on the exact request, and
@@ -91,9 +93,10 @@ export const buildDecisionsRequest = (
 export const encodeDecisionsRequest = (request: ReturnType<typeof buildDecisionsRequest>) =>
 	new TextEncoder().encode(JSON.stringify(request))
 
-// The simulator reports a call that outlasts its timeout as InvalidArgument,
-// with Go's "context deadline exceeded" in the detail, rather than as
-// DeadlineExceeded.
+// The simulator raises code 3, InvalidArgument, with Go's "context deadline
+// exceeded" in the detail, for a call that outlasts its timeout. Matching that
+// text is a stopgap: the devnet run in #44 confirms which error a real DON
+// raises.
 const isTimeout = (error: Error) =>
 	isCapabilityExecutionError(error) &&
 	(error.code === DeadlineExceeded || error.detail.includes('context deadline exceeded'))

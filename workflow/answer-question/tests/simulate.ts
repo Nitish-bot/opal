@@ -48,9 +48,9 @@ export type SimulationInput = {
 	transactionSignature: string
 }
 
-// The simulator ignores a Confidential HTTP request's own timeout and ends the
-// call only at its Confidential HTTP limit, 90 seconds in CRE's production
-// limits, so the tests lower that limit to the timeout the workflow asks for.
+// The simulator ignores a Confidential HTTP request's own timeout and ends a
+// call at 30 seconds, or at the limits file's Confidential HTTP timeout if that
+// is lower, so the tests lower it to the timeout the workflow asks for.
 const CONFIDENTIAL_HTTP_TIMEOUT = '10s'
 
 type Limits = { ConfidentialHTTP: Record<string, string> }
