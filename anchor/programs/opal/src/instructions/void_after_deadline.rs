@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Answer, Decider, Question, QuestionState},
+    crate::{error::OpalError, Decider, Question, QuestionState, VOID_ANSWER},
     anchor_lang::prelude::*,
 };
 
@@ -23,6 +23,6 @@ pub fn handle_void_after_deadline(
     // No request can be answered any more, so none is open.
     question.requested_at = None;
     let address = question.key();
-    question.post_answer(address, Answer::Void, Decider::DeadlineExceeded, now);
+    question.post_answer(address, VOID_ANSWER, Decider::DeadlineExceeded, now);
     Ok(())
 }

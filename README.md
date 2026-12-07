@@ -40,6 +40,8 @@ You can settle as soon as a Question is Resolved, or as soon as an Answered Ques
 
 Read the Question account with types generated from Opal's IDL, not by byte offset. The IDL is committed at `anchor/idls/opal.json`, and `anchor build` rewrites it there. In an Anchor program, copy it into an `idls/` folder and use `declare_program!(opal)`. That gives you a typed `Account<'info, opal::accounts::Question>` and checks the account's owner and discriminator. Anywhere else, `anchor codama generate` builds JavaScript, Rust or Go clients from the same IDL.
 
+The Question's `answer` is empty while it is Pending. After that it holds the index of the Outcome that is the Answer, or `VOID_ANSWER` (255) if the Answer is Void. A Question has at most 32 Outcomes, so no index reaches 255. `AnswerPosted` carries the same value.
+
 The Answer is final when:
 
 ```
