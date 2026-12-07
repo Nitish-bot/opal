@@ -6,16 +6,21 @@ use {
         InstructionData, ToAccountMetas,
     },
     common::{
+        attempt::{
+            request_attempt, send_report, set_up_question, ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
+        },
         forwarder::{
             build_forwarder_report_instruction, build_report_metadata, build_report_payload,
-            create_forwarder_state, create_mock_forwarder_settings, get_forwarder_authority,
-            Workflow, CONFIGURED_WORKFLOW, WORKFLOW_NAME, WORKFLOW_OWNER,
+            create_forwarder_state, get_forwarder_authority, Workflow, CONFIGURED_WORKFLOW,
+            WORKFLOW_NAME, WORKFLOW_OWNER,
         },
         get_config_address, get_error_code, get_events,
-        question::{build_request_attempt_instruction, create_yes_no_question, ASK_TIME},
+        question::ASK_TIME,
         TestEnv, MOCK_FORWARDER_STATE,
     },
-    opal::{error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState},
+    opal::{
+        error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState, REQUEST_LIFETIME,
+    },
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -24,21 +29,14 @@ const REPORT_TIME: i64 = ASK_TIME + 90;
 
 const YES: u8 = 0;
 
+const NO: u8 = 1;
+
 /// A Config trusting the mock forwarder, and a Yes/No Question with an open
 /// Attempt request, number 1. Returns the Question's address and a funded
 /// transmitter, which pays for reports as CRE's simulator does.
 fn set_up_open_request() -> (TestEnv, Pubkey, Keypair) {
-    let mut env = TestEnv::new();
-    let settings = create_mock_forwarder_settings(&mut env);
-    env.initialize_config(settings);
-    let question = create_yes_no_question(&mut env, 1);
-    let transmitter = env.create_funded_keypair();
-    env.set_unix_timestamp(ASK_TIME);
-    env.send_transaction(
-        &[build_request_attempt_instruction(&question)],
-        &[&transmitter],
-    )
-    .unwrap();
+    let (mut env, question, transmitter) = set_up_question();
+    request_attempt(&mut env, &question, &transmitter, ASK_TIME).unwrap();
     env.set_unix_timestamp(REPORT_TIME);
     (env, question, transmitter)
 }
@@ -89,14 +87,13 @@ fn assert_still_pending(env: &TestEnv, question: &Pubkey) {
 #[test]
 fn panel_answer_resolves_a_question_without_a_reviewer() {
     let (mut env, question, transmitter) = set_up_open_request();
-    let no = 1;
 
     let instruction = build_forwarder_report_instruction(
         &transmitter.pubkey(),
         &MOCK_FORWARDER_STATE,
         &question,
         &CONFIGURED_WORKFLOW,
-        build_report_payload(1, no),
+        build_report_payload(1, NO),
     );
     let transaction = env
         .send_transaction(&[instruction], &[&transmitter])
@@ -106,13 +103,13 @@ fn panel_answer_resolves_a_question_without_a_reviewer() {
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
-            answer: Answer::Outcome(no),
+            answer: Answer::Outcome(NO),
             decided_by: Decider::Panel,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(Answer::Outcome(no)));
+    assert_eq!(stored.answer, Some(Answer::Outcome(NO)));
     assert_eq!(stored.decided_by, Some(Decider::Panel));
     assert_eq!(stored.posted_at, Some(REPORT_TIME));
     assert_eq!(stored.counted_attempts, 1);
@@ -215,4 +212,102 @@ fn report_payloads_must_be_exactly_five_bytes() {
     }
 
     assert_still_pending(&env, &question);
+}
+
+#[test]
+fn no_answer_and_invalid_index_reports_count_an_attempt_and_leave_the_question_pending() {
+    // 2 is the first index past a Yes/No Question's Outcomes; 32 to 254 are past
+    // any Question's.
+    let invalid_indexes = [2, 32, 254];
+    for answer in [&[NO_ANSWER][..], &invalid_indexes].concat() {
+        let (mut env, question, transmitter) = set_up_open_request();
+
+        let transaction = send_report(&mut env, &question, &transmitter, 1, answer);
+
+        assert!(get_events::<AnswerPosted>(&transaction).is_empty());
+        let stored = env.read_account::<Question>(&question);
+        assert_eq!(stored.counted_attempts, 1);
+        assert_eq!(stored.last_counted_attempt_at, Some(REPORT_TIME));
+        assert_eq!(stored.requested_at, None);
+        assert_still_pending(&env, &question);
+    }
+}
+
+#[test]
+fn third_attempt_without_an_answer_voids_the_question() {
+    let (mut env, question, transmitter) = set_up_open_request();
+    send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
+    let second_report_time = REPORT_TIME + ATTEMPT_INTERVAL;
+    request_attempt(&mut env, &question, &transmitter, second_report_time).unwrap();
+    send_report(&mut env, &question, &transmitter, 2, NO_ANSWER);
+    assert_still_pending(&env, &question);
+
+    let third_report_time = second_report_time + ATTEMPT_INTERVAL;
+    request_attempt(&mut env, &question, &transmitter, third_report_time).unwrap();
+    let transaction = send_report(&mut env, &question, &transmitter, 3, NO_ANSWER);
+
+    assert_eq!(
+        get_events::<AnswerPosted>(&transaction),
+        vec![AnswerPosted {
+            question,
+            answer: Answer::Void,
+            decided_by: Decider::AttemptsExceeded,
+        }]
+    );
+    let stored = env.read_account::<Question>(&question);
+    assert_eq!(stored.state, QuestionState::Resolved);
+    assert_eq!(stored.answer, Some(Answer::Void));
+    assert_eq!(stored.decided_by, Some(Decider::AttemptsExceeded));
+    assert_eq!(stored.posted_at, Some(third_report_time));
+    assert_eq!(stored.counted_attempts, 3);
+}
+
+#[test]
+fn reports_for_another_request_change_nothing() {
+    let (mut env, question, transmitter) = set_up_open_request();
+    let renewal_time = ASK_TIME + REQUEST_LIFETIME;
+    request_attempt(&mut env, &question, &transmitter, renewal_time).unwrap();
+    let before = env.read_account::<Question>(&question);
+
+    for request_number in [1, 3] {
+        send_report(&mut env, &question, &transmitter, request_number, YES);
+    }
+
+    assert_eq!(env.read_account::<Question>(&question), before);
+}
+
+#[test]
+fn a_repeated_no_answer_report_counts_only_one_attempt() {
+    let (mut env, question, transmitter) = set_up_open_request();
+    send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
+    let before = env.read_account::<Question>(&question);
+
+    send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
+
+    assert_eq!(env.read_account::<Question>(&question), before);
+    assert_eq!(before.counted_attempts, 1);
+}
+
+#[test]
+fn reports_for_a_question_that_is_not_pending_change_nothing() {
+    let (mut env, question, transmitter) = set_up_open_request();
+    send_report(&mut env, &question, &transmitter, 1, YES);
+    let before = env.read_account::<Question>(&question);
+
+    send_report(&mut env, &question, &transmitter, 1, NO);
+
+    assert_eq!(env.read_account::<Question>(&question), before);
+}
+
+#[test]
+fn reports_at_or_after_the_deadline_change_nothing() {
+    let (mut env, question, transmitter) = set_up_open_request();
+    env.set_unix_timestamp(DEADLINE);
+    let before = env.read_account::<Question>(&question);
+
+    for answer in [YES, NO_ANSWER] {
+        send_report(&mut env, &question, &transmitter, 1, answer);
+    }
+
+    assert_eq!(env.read_account::<Question>(&question), before);
 }

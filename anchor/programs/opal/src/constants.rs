@@ -14,6 +14,15 @@ pub const WORKFLOW_OWNER_LENGTH: usize = 20;
 /// characters of the SHA-256 of the name, as ASCII.
 pub const WORKFLOW_NAME_LENGTH: usize = 10;
 
+/// Counted Attempts a Question gets before its Answer is Void.
+#[constant]
+pub const MAX_COUNTED_ATTEMPTS: u8 = 3;
+
+/// Seconds an Attempt request stays open without a report. After that, anyone
+/// can renew it with a new request number.
+#[constant]
+pub const REQUEST_LIFETIME: i64 = 15 * SECONDS_PER_MINUTE as i64;
+
 #[constant]
 pub const QUESTION_SEED: &[u8] = b"question";
 
@@ -31,9 +40,10 @@ pub const SPECIFICATION_LENGTH_RANGE: std::ops::RangeInclusive<u32> = 1..=16_384
 /// Whole percents.
 pub const MINIMUM_CONFIDENCE_RANGE: std::ops::RangeInclusive<u8> = 51..=100;
 
-/// 15 minutes, in seconds.
-pub const MINIMUM_ATTEMPT_INTERVAL: u64 = 15 * 60;
+pub const MINIMUM_ATTEMPT_INTERVAL: u64 = 15 * SECONDS_PER_MINUTE;
 
-const SECONDS_PER_HOUR: u64 = 60 * 60;
+const SECONDS_PER_MINUTE: u64 = 60;
 
-const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
+const SECONDS_PER_HOUR: u64 = 60 * SECONDS_PER_MINUTE;
+
+const SECONDS_PER_DAY: i64 = 24 * SECONDS_PER_HOUR as i64;

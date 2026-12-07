@@ -14,7 +14,8 @@ skip-lint = false
 [programs.localnet]
 opal = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji"
 # Test-only: the LiteSVM tests load it to create Questions through a CPI. It
-# has no devnet entry because it is never deployed.
+# must never be deployed, and a plain `anchor deploy` would deploy it too, so
+# deploy with `anchor deploy --program-name opal`.
 opal_test_caller = "6ZQzy59FijvqXnwkg26gL7NPwjt5ty9wXAtvNj5tHu8"
 
 [programs.devnet]
