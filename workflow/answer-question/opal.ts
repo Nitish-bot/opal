@@ -38,7 +38,7 @@ import {
 } from '@solana/codecs'
 import opalIdl from '../../anchor/idls/opal.json'
 
-export const OPAL_PROGRAM_ID = solanaAddressToBytes(opalIdl.address)
+const OPAL_PROGRAM_ID = solanaAddressToBytes(opalIdl.address)
 
 const ARWEAVE_TRANSACTION_ID_LENGTH = 32
 const SHA256_LENGTH = 32
@@ -73,7 +73,7 @@ const attemptRequestedDecoder = getStructDecoder([
 
 export type AttemptRequested = ReturnType<typeof attemptRequestedDecoder.decode>
 
-export const decodeAttemptRequestedEvent = (data: Uint8Array): AttemptRequested =>
+const decodeAttemptRequestedEvent = (data: Uint8Array): AttemptRequested =>
 	attemptRequestedDecoder.decode(
 		stripDiscriminator('AttemptRequested event', ATTEMPT_REQUESTED_DISCRIMINATOR, data),
 	)
@@ -145,13 +145,19 @@ export const getAttemptRequestedTrigger = (
 /** The Answer byte Opal reads as "no Answer". */
 export const NO_ANSWER = 255
 
+// CRE refuses a Solana write without a compute limit. This is the most the
+// simulator allows, leaving room for the real forwarder, which recovers a
+// signature for each of f+1 DON nodes. A limit costs nothing unless a
+// priority fee is set.
+const REPORT_COMPUTE_LIMIT = 300_000
+
 const reportPayloadEncoder = getStructEncoder([
 	['requestNumber', getU32Encoder()],
 	['answer', getU8Encoder()],
 ])
 
 /** The forwarder and Opal accounts a report needs, as base58 addresses. */
-export type ReportAccounts = {
+type ReportAccounts = {
 	forwarderState: string
 	forwarderAuthority: string
 	opalConfig: string
@@ -164,10 +170,6 @@ export type ReportAccounts = {
  * takes them: the forwarder state, the forwarder's authority for Opal, the
  * Question and the Config.
  */
-// CRE refuses a Solana write without a compute limit. Solana's default for
-// one instruction covers the forwarder and its call into Opal.
-const REPORT_COMPUTE_LIMIT = 200_000
-
 export const writeReport = (
 	runtime: Runtime<unknown>,
 	client: SolanaClient,
