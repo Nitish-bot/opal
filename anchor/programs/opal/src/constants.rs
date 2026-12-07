@@ -23,13 +23,13 @@ pub const DEFAULT_ATTEMPT_INTERVAL: u64 = 12 * SECONDS_PER_HOUR;
 
 pub const DEFAULT_MINIMUM_CONFIDENCE: u8 = 67;
 
-pub const OUTCOME_COUNTS: std::ops::RangeInclusive<u8> = 2..=32;
+pub const OUTCOME_COUNT_RANGE: std::ops::RangeInclusive<u8> = 2..=32;
 
 /// Byte lengths of a Specification file.
-pub const SPECIFICATION_LENGTHS: std::ops::RangeInclusive<u32> = 1..=16_384;
+pub const SPECIFICATION_LENGTH_RANGE: std::ops::RangeInclusive<u32> = 1..=16_384;
 
 /// Whole percents.
-pub const MINIMUM_CONFIDENCES: std::ops::RangeInclusive<u8> = 51..=100;
+pub const MINIMUM_CONFIDENCE_RANGE: std::ops::RangeInclusive<u8> = 51..=100;
 
 /// 15 minutes, in seconds.
 pub const MINIMUM_ATTEMPT_INTERVAL: u64 = 15 * 60;

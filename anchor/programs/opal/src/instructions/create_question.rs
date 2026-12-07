@@ -2,8 +2,8 @@ use {
     crate::{
         error::OpalError, Config, Question, QuestionSettings, QuestionState, CONFIG_SEED,
         DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE,
-        MINIMUM_ATTEMPT_INTERVAL, MINIMUM_CONFIDENCES, OUTCOME_COUNTS, QUESTION_SEED,
-        SPECIFICATION_LENGTHS,
+        MINIMUM_ATTEMPT_INTERVAL, MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED,
+        SPECIFICATION_LENGTH_RANGE,
     },
     anchor_lang::prelude::*,
     anchor_spl::token_interface::{
@@ -61,11 +61,11 @@ pub fn handle_create_question(
     settings: QuestionSettings,
 ) -> Result<()> {
     require!(
-        OUTCOME_COUNTS.contains(&settings.outcome_count),
+        OUTCOME_COUNT_RANGE.contains(&settings.outcome_count),
         OpalError::InvalidOutcomeCount
     );
     require!(
-        SPECIFICATION_LENGTHS.contains(&settings.specification.length),
+        SPECIFICATION_LENGTH_RANGE.contains(&settings.specification.length),
         OpalError::InvalidSpecificationLength
     );
 
@@ -93,7 +93,7 @@ pub fn handle_create_question(
         .minimum_confidence
         .unwrap_or(DEFAULT_MINIMUM_CONFIDENCE);
     require!(
-        MINIMUM_CONFIDENCES.contains(&minimum_confidence),
+        MINIMUM_CONFIDENCE_RANGE.contains(&minimum_confidence),
         OpalError::InvalidMinimumConfidence
     );
 

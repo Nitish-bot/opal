@@ -420,12 +420,12 @@
     {
       "code": 6010,
       "name": "InvalidOutcomeCount",
-      "msg": "A Question lists 2 to 32 Outcomes"
+      "msg": "The Question's Outcome count is out of range"
     },
     {
       "code": 6011,
       "name": "InvalidSpecificationLength",
-      "msg": "A Specification is 1 to 16,384 bytes long"
+      "msg": "The Specification's byte length is out of range"
     },
     {
       "code": 6012,
@@ -435,12 +435,12 @@
     {
       "code": 6013,
       "name": "AttemptIntervalTooShort",
-      "msg": "Attempts must be at least 15 minutes apart"
+      "msg": "The Attempt interval is too short"
     },
     {
       "code": 6014,
       "name": "InvalidMinimumConfidence",
-      "msg": "The minimum confidence is a whole percent from 51 to 100"
+      "msg": "The minimum confidence is out of range"
     },
     {
       "code": 6015,
