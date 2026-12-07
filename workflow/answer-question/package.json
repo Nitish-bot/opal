@@ -8,7 +8,7 @@
     "test": "bun test --timeout 600000"
   },
   "dependencies": {
-    "@chainlink/cre-sdk": "1.24.0",
+    "@chainlink/cre-sdk": "1.23.0",
     "@solana/addresses": "6.10.0",
     "@solana/codecs": "6.10.0",
     "zod": "3.25.76"

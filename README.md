@@ -133,6 +133,8 @@ You need Bun, Surfpool, `anchor build` run beforehand, and the [CRE CLI](https:/
 - `CRE_SOLANA_PRIVATE_KEY`, a 64-byte keypair in base58, whose wallet the tests fund on Surfpool to pay for the report;
 - `CRE_ETH_PRIVATE_KEY`, which the simulator requires for every Solana workflow.
 
+The workflow pins `@chainlink/cre-sdk` to 1.23.0: with CRE CLI v1.42.0, a workflow built on SDK 1.24.0 registers no triggers in the simulator, which fails with "no workflow triggers found".
+
 The tests make up their own Parallel API key and set `PARALLEL_API_KEY` for the simulator. Without the CLI or those variables, the tests are skipped with a message saying what is missing. From `workflow/answer-question/`:
 
 ```
