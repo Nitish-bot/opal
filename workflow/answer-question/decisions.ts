@@ -12,8 +12,9 @@ const DECISIONS_TIMEOUT = '10s'
 
 // Before a Confidential HTTP call, CRE's nodes agree on the exact request, and
 // CRE caps the size of what they agree on. Its docs leave open whether the cap
-// is 25 KB or 125 KB, so the workflow holds Decisions requests to the lower.
-export const MAX_DECISIONS_REQUEST_LENGTH = 25 * 1024
+// is 25 KB or 125 KB, so the workflow holds the request body to 24 KB, leaving
+// about 1 KB of the lower cap for the URL and headers.
+export const MAX_DECISIONS_REQUEST_LENGTH = 24 * 1024
 
 const QUESTION_NAME = 'outcome'
 
