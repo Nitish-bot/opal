@@ -6,7 +6,6 @@
  * @see https://github.com/codama-idl/codama
  */
 
-export * from "./answer";
 export * from "./configSettings";
 export * from "./decider";
 export * from "./questionState";

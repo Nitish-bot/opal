@@ -19,20 +19,18 @@ import {
   getHiddenPrefixEncoder,
   getStructDecoder,
   getStructEncoder,
+  getU8Decoder,
+  getU8Encoder,
   type Address,
-  type Codec,
-  type Decoder,
-  type Encoder,
+  type FixedSizeCodec,
+  type FixedSizeDecoder,
+  type FixedSizeEncoder,
   type HasAddress,
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
-  getAnswerDecoder,
-  getAnswerEncoder,
   getDeciderDecoder,
   getDeciderEncoder,
-  type Answer,
-  type AnswerArgs,
   type Decider,
   type DeciderArgs,
 } from "../types";
@@ -48,22 +46,24 @@ export function getAnswerPostedEventDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type AnswerPostedEvent = {
   question: Address;
-  answer: Answer;
+  /** An Outcome index, or `VOID_ANSWER`. */
+  answer: number;
   decidedBy: Decider;
 };
 
 export type AnswerPostedEventArgs = {
   question: Address | HasAddress;
-  answer: AnswerArgs;
+  /** An Outcome index, or `VOID_ANSWER`. */
+  answer: number;
   decidedBy: DeciderArgs;
 };
 
 /** Gets the encoder for {@link AnswerPostedEventArgs} event data. */
-export function getAnswerPostedEventEncoder(): Encoder<AnswerPostedEventArgs> {
+export function getAnswerPostedEventEncoder(): FixedSizeEncoder<AnswerPostedEventArgs> {
   return getHiddenPrefixEncoder(
     getStructEncoder([
       ["question", getAddressEncoder()],
-      ["answer", getAnswerEncoder()],
+      ["answer", getU8Encoder()],
       ["decidedBy", getDeciderEncoder()],
     ]),
     [getConstantEncoder(ANSWER_POSTED_EVENT_DISCRIMINATOR)],
@@ -71,11 +71,11 @@ export function getAnswerPostedEventEncoder(): Encoder<AnswerPostedEventArgs> {
 }
 
 /** Gets the decoder for {@link AnswerPostedEvent} event data. */
-export function getAnswerPostedEventDecoder(): Decoder<AnswerPostedEvent> {
+export function getAnswerPostedEventDecoder(): FixedSizeDecoder<AnswerPostedEvent> {
   return getHiddenPrefixDecoder(
     getStructDecoder([
       ["question", getAddressDecoder()],
-      ["answer", getAnswerDecoder()],
+      ["answer", getU8Decoder()],
       ["decidedBy", getDeciderDecoder()],
     ]),
     [getConstantDecoder(ANSWER_POSTED_EVENT_DISCRIMINATOR)],
@@ -83,7 +83,7 @@ export function getAnswerPostedEventDecoder(): Decoder<AnswerPostedEvent> {
 }
 
 /** Gets the codec for {@link AnswerPostedEvent} event data. */
-export function getAnswerPostedEventCodec(): Codec<
+export function getAnswerPostedEventCodec(): FixedSizeCodec<
   AnswerPostedEventArgs,
   AnswerPostedEvent
 > {

@@ -53,16 +53,12 @@ import {
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
-  getAnswerDecoder,
-  getAnswerEncoder,
   getDeciderDecoder,
   getDeciderEncoder,
   getQuestionStateDecoder,
   getQuestionStateEncoder,
   getSpecificationDecoder,
   getSpecificationEncoder,
-  type Answer,
-  type AnswerArgs,
   type Decider,
   type DeciderArgs,
   type QuestionState,
@@ -102,7 +98,11 @@ export type Question = {
   /** When the open Attempt request was made, or `None` if no request is open. */
   requestedAt: Option<bigint>;
   lastCountedAttemptAt: Option<bigint>;
-  answer: Option<Answer>;
+  /**
+   * The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
+   * `None` while Pending.
+   */
+  answer: Option<number>;
   decidedBy: Option<Decider>;
   postedAt: Option<bigint>;
   bump: number;
@@ -130,7 +130,11 @@ export type QuestionArgs = {
   /** When the open Attempt request was made, or `None` if no request is open. */
   requestedAt: OptionOrNullable<number | bigint>;
   lastCountedAttemptAt: OptionOrNullable<number | bigint>;
-  answer: OptionOrNullable<AnswerArgs>;
+  /**
+   * The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
+   * `None` while Pending.
+   */
+  answer: OptionOrNullable<number>;
   decidedBy: OptionOrNullable<DeciderArgs>;
   postedAt: OptionOrNullable<number | bigint>;
   bump: number;
@@ -157,7 +161,7 @@ export function getQuestionEncoder(): Encoder<QuestionArgs> {
       ["requestNumber", getU32Encoder()],
       ["requestedAt", getOptionEncoder(getI64Encoder())],
       ["lastCountedAttemptAt", getOptionEncoder(getI64Encoder())],
-      ["answer", getOptionEncoder(getAnswerEncoder())],
+      ["answer", getOptionEncoder(getU8Encoder())],
       ["decidedBy", getOptionEncoder(getDeciderEncoder())],
       ["postedAt", getOptionEncoder(getI64Encoder())],
       ["bump", getU8Encoder()],
@@ -186,7 +190,7 @@ export function getQuestionDecoder(): Decoder<Question> {
     ["requestNumber", getU32Decoder()],
     ["requestedAt", getOptionDecoder(getI64Decoder())],
     ["lastCountedAttemptAt", getOptionDecoder(getI64Decoder())],
-    ["answer", getOptionDecoder(getAnswerDecoder())],
+    ["answer", getOptionDecoder(getU8Decoder())],
     ["decidedBy", getOptionDecoder(getDeciderDecoder())],
     ["postedAt", getOptionDecoder(getI64Decoder())],
     ["bump", getU8Decoder()],

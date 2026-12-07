@@ -138,7 +138,7 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 		assert.equal(data.requestNumber, 2)
 		assert.equal(data.countedAttempts, 1)
 		assert.equal(data.state, QuestionState.Resolved)
-		assert.deepEqual(data.answer, some({ __kind: 'Outcome', fields: [1] }))
+		assert.deepEqual(data.answer, some(1))
 		assert.deepEqual(data.decidedBy, some(Decider.Panel))
 
 		assert.equal(parallel.requests.length, 1)

@@ -19,3 +19,5 @@ export const QUESTION_SEED: ReadonlyUint8Array = new Uint8Array([
 ]);
 
 export const REQUEST_LIFETIME: bigint = 900n;
+
+export const VOID_ANSWER: number = 255;
