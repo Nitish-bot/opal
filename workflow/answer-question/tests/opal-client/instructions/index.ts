@@ -7,8 +7,11 @@
  */
 
 export * from "./createQuestion";
+export * from "./finalize";
 export * from "./initializeConfig";
 export * from "./onReport";
+export * from "./overrule";
 export * from "./requestAttempt";
 export * from "./updateConfig";
+export * from "./veto";
 export * from "./voidAfterDeadline";

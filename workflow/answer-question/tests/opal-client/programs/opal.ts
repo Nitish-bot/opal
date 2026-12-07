@@ -45,28 +45,40 @@ import {
 } from "../accounts";
 import {
   getCreateQuestionInstructionAsync,
+  getFinalizeInstruction,
   getInitializeConfigInstructionAsync,
   getOnReportInstructionAsync,
+  getOverruleInstruction,
   getRequestAttemptInstruction,
   getUpdateConfigInstructionAsync,
+  getVetoInstruction,
   getVoidAfterDeadlineInstruction,
   parseCreateQuestionInstruction,
+  parseFinalizeInstruction,
   parseInitializeConfigInstruction,
   parseOnReportInstruction,
+  parseOverruleInstruction,
   parseRequestAttemptInstruction,
   parseUpdateConfigInstruction,
+  parseVetoInstruction,
   parseVoidAfterDeadlineInstruction,
   type CreateQuestionAsyncInput,
+  type FinalizeInput,
   type InitializeConfigAsyncInput,
   type OnReportAsyncInput,
+  type OverruleInput,
   type ParsedCreateQuestionInstruction,
+  type ParsedFinalizeInstruction,
   type ParsedInitializeConfigInstruction,
   type ParsedOnReportInstruction,
+  type ParsedOverruleInstruction,
   type ParsedRequestAttemptInstruction,
   type ParsedUpdateConfigInstruction,
+  type ParsedVetoInstruction,
   type ParsedVoidAfterDeadlineInstruction,
   type RequestAttemptInput,
   type UpdateConfigAsyncInput,
+  type VetoInput,
   type VoidAfterDeadlineInput,
 } from "../instructions";
 import { findConfigPda, findQuestionPda } from "../pdas";
@@ -114,6 +126,9 @@ export function identifyOpalAccount(
 export enum OpalEvent {
   AnswerPosted,
   AttemptRequested,
+  Finalized,
+  Overruled,
+  Vetoed,
 }
 
 export function identifyOpalEvent(
@@ -142,6 +157,39 @@ export function identifyOpalEvent(
   ) {
     return OpalEvent.AttemptRequested;
   }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([4, 77, 242, 80, 20, 152, 247, 252]),
+      ),
+      0,
+    )
+  ) {
+    return OpalEvent.Finalized;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([39, 183, 13, 159, 155, 250, 26, 179]),
+      ),
+      0,
+    )
+  ) {
+    return OpalEvent.Overruled;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([68, 12, 174, 48, 226, 126, 86, 56]),
+      ),
+      0,
+    )
+  ) {
+    return OpalEvent.Vetoed;
+  }
   throw new Error(
     "The provided event could not be identified as a opal event.",
   );
@@ -149,10 +197,13 @@ export function identifyOpalEvent(
 
 export enum OpalInstruction {
   CreateQuestion,
+  Finalize,
   InitializeConfig,
   OnReport,
+  Overrule,
   RequestAttempt,
   UpdateConfig,
+  Veto,
   VoidAfterDeadline,
 }
 
@@ -170,6 +221,17 @@ export function identifyOpalInstruction(
     )
   ) {
     return OpalInstruction.CreateQuestion;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([171, 61, 218, 56, 127, 115, 12, 217]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.Finalize;
   }
   if (
     containsBytes(
@@ -197,6 +259,17 @@ export function identifyOpalInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([45, 112, 237, 150, 209, 83, 76, 127]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.Overrule;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([52, 201, 65, 190, 198, 238, 93, 115]),
       ),
       0,
@@ -214,6 +287,17 @@ export function identifyOpalInstruction(
     )
   ) {
     return OpalInstruction.UpdateConfig;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([190, 152, 69, 226, 61, 150, 107, 215]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.Veto;
   }
   if (
     containsBytes(
@@ -239,17 +323,26 @@ export type ParsedOpalInstruction<
       instructionType: OpalInstruction.CreateQuestion;
     } & ParsedCreateQuestionInstruction<TProgram>)
   | ({
+      instructionType: OpalInstruction.Finalize;
+    } & ParsedFinalizeInstruction<TProgram>)
+  | ({
       instructionType: OpalInstruction.InitializeConfig;
     } & ParsedInitializeConfigInstruction<TProgram>)
   | ({
       instructionType: OpalInstruction.OnReport;
     } & ParsedOnReportInstruction<TProgram>)
   | ({
+      instructionType: OpalInstruction.Overrule;
+    } & ParsedOverruleInstruction<TProgram>)
+  | ({
       instructionType: OpalInstruction.RequestAttempt;
     } & ParsedRequestAttemptInstruction<TProgram>)
   | ({
       instructionType: OpalInstruction.UpdateConfig;
     } & ParsedUpdateConfigInstruction<TProgram>)
+  | ({
+      instructionType: OpalInstruction.Veto;
+    } & ParsedVetoInstruction<TProgram>)
   | ({
       instructionType: OpalInstruction.VoidAfterDeadline;
     } & ParsedVoidAfterDeadlineInstruction<TProgram>);
@@ -266,6 +359,13 @@ export function parseOpalInstruction<TProgram extends string>(
         ...parseCreateQuestionInstruction(instruction),
       };
     }
+    case OpalInstruction.Finalize: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.Finalize,
+        ...parseFinalizeInstruction(instruction),
+      };
+    }
     case OpalInstruction.InitializeConfig: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -280,6 +380,13 @@ export function parseOpalInstruction<TProgram extends string>(
         ...parseOnReportInstruction(instruction),
       };
     }
+    case OpalInstruction.Overrule: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.Overrule,
+        ...parseOverruleInstruction(instruction),
+      };
+    }
     case OpalInstruction.RequestAttempt: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -292,6 +399,13 @@ export function parseOpalInstruction<TProgram extends string>(
       return {
         instructionType: OpalInstruction.UpdateConfig,
         ...parseUpdateConfigInstruction(instruction),
+      };
+    }
+    case OpalInstruction.Veto: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.Veto,
+        ...parseVetoInstruction(instruction),
       };
     }
     case OpalInstruction.VoidAfterDeadline: {
@@ -331,6 +445,10 @@ export type OpalPluginInstructions = {
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getCreateQuestionInstructionAsync> &
     SelfPlanAndSendFunctions;
+  finalize: (
+    input: FinalizeInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getFinalizeInstruction> & SelfPlanAndSendFunctions;
   initializeConfig: (
     input: InitializeConfigAsyncInput,
     config?: { programAddress?: Address | HasAddress },
@@ -341,6 +459,10 @@ export type OpalPluginInstructions = {
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getOnReportInstructionAsync> &
     SelfPlanAndSendFunctions;
+  overrule: (
+    input: OverruleInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getOverruleInstruction> & SelfPlanAndSendFunctions;
   requestAttempt: (
     input: RequestAttemptInput,
     config?: { programAddress?: Address | HasAddress },
@@ -351,6 +473,10 @@ export type OpalPluginInstructions = {
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getUpdateConfigInstructionAsync> &
     SelfPlanAndSendFunctions;
+  veto: (
+    input: VetoInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getVetoInstruction> & SelfPlanAndSendFunctions;
   voidAfterDeadline: (
     input: VoidAfterDeadlineInput,
     config?: { programAddress?: Address | HasAddress },
@@ -394,6 +520,14 @@ export function opalProgram(
                 },
               ),
             ),
+          finalize: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getFinalizeInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           initializeConfig: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -410,6 +544,14 @@ export function opalProgram(
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          overrule: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getOverruleInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           requestAttempt: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -422,6 +564,14 @@ export function opalProgram(
             addSelfPlanAndSendFunctions(
               client,
               getUpdateConfigInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          veto: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getVetoInstruction(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),

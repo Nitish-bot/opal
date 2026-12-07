@@ -8,3 +8,6 @@
 
 export * from "./answerPosted";
 export * from "./attemptRequested";
+export * from "./finalized";
+export * from "./overruled";
+export * from "./vetoed";

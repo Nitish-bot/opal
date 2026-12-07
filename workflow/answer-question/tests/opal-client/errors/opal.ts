@@ -49,66 +49,90 @@ export const OPAL_ERROR__INVALID_REPORT_PAYLOAD = 0x177e; // 6014
 export const OPAL_ERROR__INVALID_OUTCOME_COUNT = 0x177f; // 6015
 /** InvalidSpecificationLength: The Specification's byte length is out of range */
 export const OPAL_ERROR__INVALID_SPECIFICATION_LENGTH = 0x1780; // 6016
-/** DeadlineNotAfterAskTime: The Deadline must be after the Ask time */
-export const OPAL_ERROR__DEADLINE_NOT_AFTER_ASK_TIME = 0x1781; // 6017
-/** AttemptIntervalTooShort: The Attempt interval is too short */
-export const OPAL_ERROR__ATTEMPT_INTERVAL_TOO_SHORT = 0x1782; // 6018
+/** InvalidDeadline: The Deadline is out of range */
+export const OPAL_ERROR__INVALID_DEADLINE = 0x1781; // 6017
+/** InvalidAttemptInterval: The Attempt interval is out of range */
+export const OPAL_ERROR__INVALID_ATTEMPT_INTERVAL = 0x1782; // 6018
 /** InvalidMinimumConfidence: The minimum confidence is out of range */
 export const OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE = 0x1783; // 6019
 /** ReviewWithoutReviewer: Overrule permission and a Review window need a Reviewer */
 export const OPAL_ERROR__REVIEW_WITHOUT_REVIEWER = 0x1784; // 6020
-/** ZeroReviewWindow: A Reviewer needs a Review window longer than zero */
-export const OPAL_ERROR__ZERO_REVIEW_WINDOW = 0x1785; // 6021
+/** InvalidReviewWindow: The Review window is out of range */
+export const OPAL_ERROR__INVALID_REVIEW_WINDOW = 0x1785; // 6021
+/** NotReviewer: Only the Question's Reviewer can Veto or Overrule it */
+export const OPAL_ERROR__NOT_REVIEWER = 0x1786; // 6022
+/** AnswerFinal: The Question's Answer is final */
+export const OPAL_ERROR__ANSWER_FINAL = 0x1787; // 6023
+/** QuestionNotAnswered: The Question isn't Answered */
+export const OPAL_ERROR__QUESTION_NOT_ANSWERED = 0x1788; // 6024
+/** OverruleNotAllowed: The Question's Reviewer isn't allowed to Overrule */
+export const OPAL_ERROR__OVERRULE_NOT_ALLOWED = 0x1789; // 6025
+/** InvalidOutcome: The Question has no Outcome at that index */
+export const OPAL_ERROR__INVALID_OUTCOME = 0x178a; // 6026
+/** ReviewWindowOpen: The Question's Review window hasn't ended */
+export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x178b; // 6027
 
 export type OpalError =
+  | typeof OPAL_ERROR__ANSWER_FINAL
   | typeof OPAL_ERROR__AT_OR_AFTER_DEADLINE
   | typeof OPAL_ERROR__ATTEMPT_INTERVAL_NOT_PASSED
-  | typeof OPAL_ERROR__ATTEMPT_INTERVAL_TOO_SHORT
   | typeof OPAL_ERROR__BEFORE_ASK_TIME
   | typeof OPAL_ERROR__BEFORE_DEADLINE
-  | typeof OPAL_ERROR__DEADLINE_NOT_AFTER_ASK_TIME
+  | typeof OPAL_ERROR__INVALID_ATTEMPT_INTERVAL
+  | typeof OPAL_ERROR__INVALID_DEADLINE
   | typeof OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE
+  | typeof OPAL_ERROR__INVALID_OUTCOME
   | typeof OPAL_ERROR__INVALID_OUTCOME_COUNT
   | typeof OPAL_ERROR__INVALID_REPORT_METADATA
   | typeof OPAL_ERROR__INVALID_REPORT_PAYLOAD
+  | typeof OPAL_ERROR__INVALID_REVIEW_WINDOW
   | typeof OPAL_ERROR__INVALID_SPECIFICATION_LENGTH
   | typeof OPAL_ERROR__NOT_ADMIN
+  | typeof OPAL_ERROR__NOT_REVIEWER
   | typeof OPAL_ERROR__NOT_UPGRADE_AUTHORITY
   | typeof OPAL_ERROR__OVERFLOW
+  | typeof OPAL_ERROR__OVERRULE_NOT_ALLOWED
+  | typeof OPAL_ERROR__QUESTION_NOT_ANSWERED
   | typeof OPAL_ERROR__QUESTION_NOT_PENDING
   | typeof OPAL_ERROR__REQUEST_STILL_OPEN
+  | typeof OPAL_ERROR__REVIEW_WINDOW_OPEN
   | typeof OPAL_ERROR__REVIEW_WITHOUT_REVIEWER
   | typeof OPAL_ERROR__WRONG_FORWARDER_AUTHORITY
   | typeof OPAL_ERROR__WRONG_FORWARDER_STATE
   | typeof OPAL_ERROR__WRONG_WORKFLOW_NAME
-  | typeof OPAL_ERROR__WRONG_WORKFLOW_OWNER
-  | typeof OPAL_ERROR__ZERO_REVIEW_WINDOW;
+  | typeof OPAL_ERROR__WRONG_WORKFLOW_OWNER;
 
 let opalErrorMessages: Record<OpalError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   opalErrorMessages = {
+    [OPAL_ERROR__ANSWER_FINAL]: `The Question's Answer is final`,
     [OPAL_ERROR__AT_OR_AFTER_DEADLINE]: `Attempts can't be requested at or after the Question's Deadline`,
     [OPAL_ERROR__ATTEMPT_INTERVAL_NOT_PASSED]: `The Question's Attempt interval hasn't passed since its last counted Attempt`,
-    [OPAL_ERROR__ATTEMPT_INTERVAL_TOO_SHORT]: `The Attempt interval is too short`,
     [OPAL_ERROR__BEFORE_ASK_TIME]: `Attempts can't be requested before the Question's Ask time`,
     [OPAL_ERROR__BEFORE_DEADLINE]: `A Question can't be voided before its Deadline`,
-    [OPAL_ERROR__DEADLINE_NOT_AFTER_ASK_TIME]: `The Deadline must be after the Ask time`,
+    [OPAL_ERROR__INVALID_ATTEMPT_INTERVAL]: `The Attempt interval is out of range`,
+    [OPAL_ERROR__INVALID_DEADLINE]: `The Deadline is out of range`,
     [OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE]: `The minimum confidence is out of range`,
+    [OPAL_ERROR__INVALID_OUTCOME]: `The Question has no Outcome at that index`,
     [OPAL_ERROR__INVALID_OUTCOME_COUNT]: `The Question's Outcome count is out of range`,
     [OPAL_ERROR__INVALID_REPORT_METADATA]: `The report's metadata isn't the 64 bytes CRE sends`,
     [OPAL_ERROR__INVALID_REPORT_PAYLOAD]: `The report's payload isn't 5 bytes: a request number, then an Answer`,
+    [OPAL_ERROR__INVALID_REVIEW_WINDOW]: `The Review window is out of range`,
     [OPAL_ERROR__INVALID_SPECIFICATION_LENGTH]: `The Specification's byte length is out of range`,
     [OPAL_ERROR__NOT_ADMIN]: `Only the Admin can update the Config`,
+    [OPAL_ERROR__NOT_REVIEWER]: `Only the Question's Reviewer can Veto or Overrule it`,
     [OPAL_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority can initialize the Config`,
     [OPAL_ERROR__OVERFLOW]: `A time, duration or count is too large`,
+    [OPAL_ERROR__OVERRULE_NOT_ALLOWED]: `The Question's Reviewer isn't allowed to Overrule`,
+    [OPAL_ERROR__QUESTION_NOT_ANSWERED]: `The Question isn't Answered`,
     [OPAL_ERROR__QUESTION_NOT_PENDING]: `The Question isn't Pending`,
     [OPAL_ERROR__REQUEST_STILL_OPEN]: `Another Attempt request is still open`,
+    [OPAL_ERROR__REVIEW_WINDOW_OPEN]: `The Question's Review window hasn't ended`,
     [OPAL_ERROR__REVIEW_WITHOUT_REVIEWER]: `Overrule permission and a Review window need a Reviewer`,
     [OPAL_ERROR__WRONG_FORWARDER_AUTHORITY]: `The report wasn't signed by the forwarder's authority for Opal`,
     [OPAL_ERROR__WRONG_FORWARDER_STATE]: `The report didn't come from the forwarder state in the Config`,
     [OPAL_ERROR__WRONG_WORKFLOW_NAME]: `The report came from a workflow name the Config doesn't trust`,
     [OPAL_ERROR__WRONG_WORKFLOW_OWNER]: `The report came from a workflow owner the Config doesn't trust`,
-    [OPAL_ERROR__ZERO_REVIEW_WINDOW]: `A Reviewer needs a Review window longer than zero`,
   };
 }
 
