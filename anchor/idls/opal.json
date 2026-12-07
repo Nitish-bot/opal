@@ -591,8 +591,8 @@
     },
     {
       "code": 6018,
-      "name": "AttemptIntervalTooShort",
-      "msg": "The Attempt interval is too short"
+      "name": "InvalidAttemptInterval",
+      "msg": "The Attempt interval is out of range"
     },
     {
       "code": 6019,
@@ -606,8 +606,8 @@
     },
     {
       "code": 6021,
-      "name": "ZeroReviewWindow",
-      "msg": "A Reviewer needs a Review window longer than zero"
+      "name": "InvalidReviewWindow",
+      "msg": "The Review window is out of range"
     },
     {
       "code": 6022,

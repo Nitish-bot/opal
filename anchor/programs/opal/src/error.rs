@@ -38,14 +38,14 @@ pub enum OpalError {
     InvalidSpecificationLength,
     #[msg("The Deadline must be after the Ask time")]
     DeadlineNotAfterAskTime,
-    #[msg("The Attempt interval is too short")]
-    AttemptIntervalTooShort,
+    #[msg("The Attempt interval is out of range")]
+    InvalidAttemptInterval,
     #[msg("The minimum confidence is out of range")]
     InvalidMinimumConfidence,
     #[msg("Overrule permission and a Review window need a Reviewer")]
     ReviewWithoutReviewer,
-    #[msg("A Reviewer needs a Review window longer than zero")]
-    ZeroReviewWindow,
+    #[msg("The Review window is out of range")]
+    InvalidReviewWindow,
     #[msg("Only the Question's Reviewer can Veto or Overrule it")]
     NotReviewer,
     #[msg("The Question's Answer is final")]

@@ -1,9 +1,9 @@
 use {
     crate::{
-        error::OpalError, Config, Question, QuestionSettings, QuestionState, CONFIG_SEED,
-        DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE,
-        MINIMUM_ATTEMPT_INTERVAL, MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED,
-        SPECIFICATION_LENGTH_RANGE,
+        error::OpalError, Config, Question, QuestionSettings, QuestionState,
+        ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEFAULT_ATTEMPT_INTERVAL,
+        DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE, MINIMUM_CONFIDENCE_RANGE,
+        OUTCOME_COUNT_RANGE, QUESTION_SEED, REVIEW_WINDOW_RANGE, SPECIFICATION_LENGTH_RANGE,
     },
     anchor_lang::prelude::*,
     anchor_spl::token_interface::{
@@ -85,8 +85,8 @@ pub fn handle_create_question(
         .attempt_interval
         .unwrap_or(DEFAULT_ATTEMPT_INTERVAL);
     require!(
-        attempt_interval >= MINIMUM_ATTEMPT_INTERVAL,
-        OpalError::AttemptIntervalTooShort
+        ATTEMPT_INTERVAL_RANGE.contains(&attempt_interval),
+        OpalError::InvalidAttemptInterval
     );
 
     let minimum_confidence = settings
@@ -98,7 +98,10 @@ pub fn handle_create_question(
     );
 
     match settings.reviewer {
-        Some(_) => require!(settings.review_window > 0, OpalError::ZeroReviewWindow),
+        Some(_) => require!(
+            REVIEW_WINDOW_RANGE.contains(&settings.review_window),
+            OpalError::InvalidReviewWindow
+        ),
         None => require!(
             !settings.reviewer_can_overrule && settings.review_window == 0,
             OpalError::ReviewWithoutReviewer

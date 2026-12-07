@@ -17,6 +17,8 @@ use {
 
 const SECONDS_PER_HOUR: u64 = 60 * 60;
 const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
+const MAX_ATTEMPT_INTERVAL: u64 = 10 * 24 * SECONDS_PER_HOUR;
+const MAX_REVIEW_WINDOW: u64 = 100 * 365 * 24 * SECONDS_PER_HOUR;
 
 #[test]
 fn integrator_creates_a_yes_no_question_with_defaults() {
@@ -110,7 +112,7 @@ fn get_creation_error(env: &mut TestEnv, settings: QuestionSettings) -> u32 {
 #[test]
 fn creation_refuses_invalid_settings() {
     let mut env = set_up_with_fee(0);
-    let refusals: [(ChangeSettings, OpalError); 12] = [
+    let refusals: [(ChangeSettings, OpalError); 14] = [
         (
             |settings| settings.outcome_count = 1,
             OpalError::InvalidOutcomeCount,
@@ -133,7 +135,11 @@ fn creation_refuses_invalid_settings() {
         ),
         (
             |settings| settings.attempt_interval = Some(15 * 60 - 1),
-            OpalError::AttemptIntervalTooShort,
+            OpalError::InvalidAttemptInterval,
+        ),
+        (
+            |settings| settings.attempt_interval = Some(MAX_ATTEMPT_INTERVAL + 1),
+            OpalError::InvalidAttemptInterval,
         ),
         (
             |settings| settings.minimum_confidence = Some(50),
@@ -153,14 +159,21 @@ fn creation_refuses_invalid_settings() {
         ),
         (
             |settings| settings.reviewer = Some(Pubkey::new_unique()),
-            OpalError::ZeroReviewWindow,
+            OpalError::InvalidReviewWindow,
         ),
         (
             |settings| {
                 settings.reviewer = Some(Pubkey::new_unique());
                 settings.reviewer_can_overrule = true;
             },
-            OpalError::ZeroReviewWindow,
+            OpalError::InvalidReviewWindow,
+        ),
+        (
+            |settings| {
+                settings.reviewer = Some(Pubkey::new_unique());
+                settings.review_window = MAX_REVIEW_WINDOW + 1;
+            },
+            OpalError::InvalidReviewWindow,
         ),
     ];
     for (change, error) in refusals {
@@ -175,17 +188,22 @@ fn creation_refuses_invalid_settings() {
 fn creation_accepts_settings_at_every_limit() {
     let mut env = set_up_with_fee(0);
     let payer = create_payer(&mut env, 0);
-    let limits: [ChangeSettings; 6] = [
+    let limits: [ChangeSettings; 8] = [
         |settings| settings.outcome_count = 32,
         |settings| settings.specification.length = 16_384,
         |settings| settings.deadline = Some(ASK_TIME + 1),
         |settings| settings.attempt_interval = Some(15 * 60),
+        |settings| settings.attempt_interval = Some(MAX_ATTEMPT_INTERVAL),
         |settings| settings.minimum_confidence = Some(51),
         |settings| {
             settings.minimum_confidence = Some(100);
             settings.reviewer = Some(Pubkey::new_unique());
             settings.reviewer_can_overrule = true;
             settings.review_window = 1;
+        },
+        |settings| {
+            settings.reviewer = Some(Pubkey::new_unique());
+            settings.review_window = MAX_REVIEW_WINDOW;
         },
     ];
     for (id, change) in (0..).zip(limits) {
