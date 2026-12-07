@@ -10,6 +10,11 @@ const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 // CRE's Confidential HTTP refuses timeouts above 10 seconds.
 const DECISIONS_TIMEOUT = '10s'
 
+// Before a Confidential HTTP call, CRE's nodes agree on the exact request, and
+// CRE caps the size of what they agree on. Its docs leave open whether the cap
+// is 25 KB or 125 KB, so the workflow holds Decisions requests to the lower.
+export const MAX_DECISIONS_REQUEST_LENGTH = 25 * 1024
+
 const QUESTION_NAME = 'outcome'
 
 const MILLISECONDS_PER_SECOND = 1000
@@ -74,6 +79,10 @@ export const buildDecisionsRequest = (
 	}
 }
 
+/** The request body a Decisions request is sent as. */
+export const encodeDecisionsRequest = (request: ReturnType<typeof buildDecisionsRequest>) =>
+	new TextEncoder().encode(JSON.stringify(request))
+
 /**
  * Makes one Parallel Decisions call through Confidential HTTP. The API key
  * reaches the request only through the header template, and the request goes
@@ -90,7 +99,7 @@ export const callDecisions = (
 			request: httpRequest({
 				url: decisionsUrl,
 				method: 'POST',
-				bodyBytes: new TextEncoder().encode(JSON.stringify(request)),
+				bodyBytes: encodeDecisionsRequest(request),
 				headers: {
 					'content-type': 'application/json',
 					'x-api-key': `{{.${PARALLEL_API_KEY_SECRET}}}`,

@@ -18,6 +18,20 @@ import { getFreePort } from './surfpool'
 
 const encode = (specification: unknown) => new TextEncoder().encode(JSON.stringify(specification))
 
+// The most bytes a Question's Specification can have.
+const MAX_SPECIFICATION_LENGTH = 16_384
+
+/**
+ * A valid Specification of the longest length a Question accepts, with 32
+ * Outcome names of 3-byte UTF-8 characters. The Decisions request repeats the
+ * names in its criteria, which takes it over 25 KB.
+ */
+const getOversizedSpecification = () => {
+	const outcomes = Array.from({ length: 32 }, (_, index) => ({ name: `${index} ${'€'.repeat(97)}` }))
+	const lengthWithoutRules = encode({ ...SPECIFICATION, outcomes, rules: '' }).length
+	return { ...SPECIFICATION, outcomes, rules: 'x'.repeat(MAX_SPECIFICATION_LENGTH - lengthWithoutRules) }
+}
+
 type AttemptInput = {
 	specification: SpecificationArgs
 	outcomeCount?: number
@@ -128,6 +142,10 @@ describeWithSimulator("the workflow's Specification checks", () => {
 			changeSpecification({ outcomes: [alice, { ...bob, odds: 2 }, carol, other] }),
 		],
 		["an Outcome count other than the Question's", { specification: storeSpecification(files, file), outcomeCount: 3 }],
+		[
+			'a Decisions request over 25 KB',
+			{ specification: storeSpecification(files, encode(getOversizedSpecification())), outcomeCount: 32 },
+		],
 	]
 
 	for (const [cause, attempt] of attemptsWithNoAnswer) {

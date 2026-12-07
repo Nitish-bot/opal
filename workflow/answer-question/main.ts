@@ -11,7 +11,13 @@ import {
 import type { Address } from '@solana/addresses'
 import { getBase58Decoder } from '@solana/codecs'
 import { z } from 'zod'
-import { buildDecisionsRequest, callDecisions, getAnswerByte } from './decisions'
+import {
+	buildDecisionsRequest,
+	callDecisions,
+	encodeDecisionsRequest,
+	getAnswerByte,
+	MAX_DECISIONS_REQUEST_LENGTH,
+} from './decisions'
 import {
 	type AttemptRequested,
 	decodeQuestionAccount,
@@ -89,6 +95,13 @@ const onAttemptRequested = (
 		return reportAnswer(runtime, event, NO_ANSWER)
 	}
 	const request = buildDecisionsRequest(specificationCheck.specification, question, runtime.now())
+	const requestLength = encodeDecisionsRequest(request).length
+	if (requestLength > MAX_DECISIONS_REQUEST_LENGTH) {
+		runtime.log(
+			`The Decisions request is ${requestLength} bytes, over ${MAX_DECISIONS_REQUEST_LENGTH}; reporting no Answer`,
+		)
+		return reportAnswer(runtime, event, NO_ANSWER)
+	}
 	const answer = callDecisions(runtime, config.parallelDecisionsUrl, request)
 	const answerByte = getAnswerByte(answer, question)
 	runtime.log(`Parallel answered ${JSON.stringify(answer)}; reporting Answer byte ${answerByte}`)
