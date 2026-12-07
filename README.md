@@ -34,7 +34,7 @@ Bind each market or bet to the Question's address and an Outcome's index. The An
 
 If your list might miss the real result, add an "Other" Outcome. Without one, a result you didn't list ends as Void. What Void means for your funds is up to you; disclose it before users trade.
 
-You can settle as soon as a Question is Resolved, or as soon as an Answered Question's Review window ends. At that point the Answer is final and the Reviewer can no longer change it. Anyone can update the stored state to Resolved.
+You can settle as soon as a Question is Resolved, or as soon as an Answered Question's Review window ends. At that point the Answer is final and the Reviewer can no longer change it. Anyone can update the stored state to Resolved with `finalize`.
 
 ### Reading a Question
 
@@ -62,6 +62,11 @@ The **Question** account lives at a PDA with seeds `question`, the creator's add
 5. A report with 255, or with any index the Question has no Outcome at, is "no Answer": the Attempt is counted and the Question stays Pending. The third counted Attempt without an Answer posts Void, decided by `AttemptsExceeded`, and emits `AnswerPosted`.
 6. A report for a Question that isn't Pending, for any request but the open one, or for a Pending Question at or after its Deadline succeeds, logs why and changes nothing, so the forwarder doesn't retry it.
 7. At or after the Deadline, anyone can call `void_after_deadline` on a Pending Question. It posts Void, decided by `DeadlineExceeded`, and emits `AnswerPosted`. Before the Deadline it fails with `BeforeDeadline`.
+8. However its Answer is posted, a Question with a Reviewer becomes Answered, and its Review window runs from the posted time. Until the window ends, the Reviewer can act, signing as `reviewer`; any other signer fails with `NotReviewer`. Both actions resolve the Question at once, record the Reviewer as the decider and the current time as the posted time, and close any open Attempt request, so a later report changes nothing.
+   - `veto` works while the Question is Pending or Answered. It sets the Answer to Void and emits `Vetoed`.
+   - `overrule` takes an Outcome index and works only while the Question is Answered. It sets the Answer to that Outcome and emits `Overruled`. It fails with `QuestionNotAnswered` unless the Question is Answered, `OverruleNotAllowed` if the Integrator didn't allow the Reviewer to Overrule, and `InvalidOutcome` for an index the Question has no Outcome at. A Void Answer, from Attempts or the Deadline, can be Overruled like any other.
+   - Both fail with `AnswerFinal` once the Answer is final: when the Question is Resolved, or when the Review window has ended even though the stored state still says Answered.
+9. Once the Review window has ended, anyone can call `finalize` on an Answered Question. It records Resolved, leaving the Answer as it is, and emits `Finalized`. It fails with `ReviewWindowOpen` before the window ends and `QuestionNotAnswered` unless the Question is Answered. The Answer is final from the window's end whether or not anyone calls it.
 
 ## The Admin Sets the Fee and the Trusted Workflow
 

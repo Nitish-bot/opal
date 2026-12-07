@@ -45,7 +45,7 @@ The **Reviewer** setting a **Question**'s **Answer** to **Void**. It is final at
 _Avoid_: Override, cancel
 
 **Overrule**:
-The **Reviewer** setting a **Question**'s **Answer** to an **Outcome** it chooses, in place of the **Panel**'s. It is final at once, and the Question records that the Reviewer decided it.
+The **Reviewer** setting a **Question**'s **Answer** to an **Outcome** it chooses, in place of the posted one, whether the **Panel** picked it or it is **Void**. It is final at once, and the Question records that the Reviewer decided it.
 _Avoid_: Override, flip
 
 **Review window**:
