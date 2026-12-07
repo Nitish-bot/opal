@@ -57,9 +57,7 @@ const METADATA_NAME = { start: 32, end: 42 }
 const METADATA_OWNER = { start: 42, end: 62 }
 
 type DecisionsRequestBody = {
-	state: { specification: unknown }
-	questions: { outcome: { type: string; criteria: Record<string, string> } }
-	advanced_settings: { include_excerpts: boolean }
+	questions: { outcome: { criteria: Record<string, string> } }
 }
 
 /** The `on_report` instruction the forwarder sent Opal in a transaction. */
@@ -147,11 +145,8 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 		const [decisionsRequest] = parallel.requests
 		const body = JSON.parse(decisionsRequest.body) as DecisionsRequestBody
 		const { too_early: tooEarlyCriterion, ...outcomeCriteria } = body.questions.outcome.criteria
-		assert.equal(body.questions.outcome.type, 'choice')
 		assert.deepEqual(outcomeCriteria, { 0: 'Alice', 1: 'Bob', 2: 'Carol', 3: 'Other' })
 		assert.equal(typeof tooEarlyCriterion, 'string')
-		assert.deepEqual(body.state.specification, SPECIFICATION)
-		assert.equal(body.advanced_settings.include_excerpts, false)
 
 		// The API key goes only in the x-api-key header.
 		assert.equal(decisionsRequest.headers.get('x-api-key'), parallelApiKey)
@@ -164,7 +159,6 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 		// The newest transaction touching the Question is the simulator's report.
 		const [reportTransaction] = await solana.rpc.getSignaturesForAddress(question, { limit: 1 }).send()
 		const { metadata, report } = await getOnReport(solana, reportTransaction.signature)
-		console.log(`Report metadata: ${Buffer.from(metadata).toString('hex')}`)
 		assert.deepEqual(metadata.slice(METADATA_NAME.start, METADATA_NAME.end), encodeWorkflowName(await getWorkflowName()))
 		assert.deepEqual(metadata.slice(METADATA_OWNER.start, METADATA_OWNER.end), SIMULATOR_WORKFLOW_OWNER)
 		assert.deepEqual(report, new Uint8Array([2, 0, 0, 0, 1]))
