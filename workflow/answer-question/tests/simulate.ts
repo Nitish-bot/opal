@@ -56,27 +56,32 @@ const CONFIDENTIAL_HTTP_TIMEOUT = '10s'
 type Limits = { ConfidentialHTTP: Record<string, string> }
 
 /**
- * Writes CRE's production limits with the lower Confidential HTTP timeout. A
- * limits file replaces every default rather than adding to them, so it starts
- * from the exported production limits.
+ * Writes CRE's production limits with the lower Confidential HTTP timeout and
+ * returns the file's path. A limits file replaces every default rather than
+ * adding to them, so it starts from the exported production limits.
  */
-const writeLimits = async (path: string) => {
+const writeLimits = async () => {
 	const exported = Bun.spawnSync(['cre', 'workflow', 'limits', 'export'])
 	if (exported.exitCode !== 0) {
 		throw new Error(`cre workflow limits export failed: ${exported.stderr.toString()}`)
 	}
 	const limits = JSON.parse(exported.stdout.toString()) as Limits
 	limits.ConfidentialHTTP.ConnectionTimeout = CONFIDENTIAL_HTTP_TIMEOUT
+	const path = join(await mkdtemp(join(tmpdir(), 'opal-limits-')), 'limits.json')
 	await Bun.write(path, JSON.stringify(limits))
+	return path
 }
+
+// Every simulation uses the same limits, so they are exported once per test process.
+let limitsFile: Promise<string> | undefined
 
 /** Runs one Attempt-request event through the workflow, broadcasting its report. */
 export const simulate = async (input: SimulationInput) => {
 	const folder = await mkdtemp(join(tmpdir(), 'opal-workflow-'))
 	const configPath = join(folder, 'config.json')
 	await Bun.write(configPath, JSON.stringify(input.config))
-	const limitsPath = join(folder, 'limits.json')
-	await writeLimits(limitsPath)
+	limitsFile ??= writeLimits()
+	const limitsPath = await limitsFile
 	const simulator = Bun.spawn(
 		[
 			'cre',
