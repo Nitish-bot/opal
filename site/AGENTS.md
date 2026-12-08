@@ -24,6 +24,12 @@ The website for opalhq.xyz: an Astro site with a landing page, docs at `/docs`, 
 
 The Stone is built first, as a prototype on a preview link, and nothing else on the landing page is built until the founder has judged it at phone and desktop sizes. If it fails, the Disc chain replaces it in both places it appears, the Hero and Routes. Don't build Routes or the Hero's final form around the Stone before that verdict.
 
+## Hosting
+
+Cloudflare Workers Builds is connected to `jewl-labs/opal`, with `site/` as its root directory. It runs `npm run build`, then `npx wrangler deploy` on `main`, which serves opalhq.xyz, or `npx wrangler preview` on any other branch, which posts a preview link on the PR. The settings are in `wrangler.jsonc`.
+
+Push site branches to `jewl-labs/opal`, not to a fork: Cloudflare doesn't see a fork's branches, so its PRs get no preview link.
+
 ## Checks
 
 Every PR runs `.github/workflows/site.yml`, which builds the whole site and checks every link in it. Run the same thing locally before pushing:
