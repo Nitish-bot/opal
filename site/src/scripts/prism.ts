@@ -308,6 +308,8 @@ const fragment = /* glsl */ `#version 300 es
   // there; its far face shows faintly through its near one; and a question
   // passing through lights it from inside, the light running to its ends.
   vec3 slab(vec2 p, vec2 q, float turn, float flash, vec3 tint, float seed) {
+    // Keep passing Questions visible without making the whole slab flash.
+    flash *= 0.12;
     float h = FACE.y * rise;
     float along = q.y / max(h, 1e-4);
     float film = fbm(vec2(along * 1.4 + seed, uTime * 0.06 + seed)) + 0.25 * along + 0.4 * uGlint;

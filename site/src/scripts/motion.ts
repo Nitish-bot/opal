@@ -8,25 +8,32 @@ import "lenis/dist/lenis.css";
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let stopMotion = () => {};
 
-if (!reduced && matchMedia("(hover: hover) and (pointer: fine)").matches) {
+if (!reduced.matches && matchMedia("(hover: hover) and (pointer: fine)").matches) {
   // Lenis smooths the wheel only; touch keeps the browser's own scrolling.
   const lenis = new Lenis({ autoRaf: false });
   lenis.on("scroll", ScrollTrigger.update);
-  gsap.ticker.add((time) => lenis.raf(time * 1000));
+  const tick = (time: number) => lenis.raf(time * 1000);
+  gsap.ticker.add(tick);
+  stopMotion = () => {
+    gsap.ticker.remove(tick);
+    lenis.destroy();
+  };
   gsap.ticker.lagSmoothing(0);
 }
 
-if (!reduced) {
+if (!reduced.matches) {
   // Split only once the fonts are in, so lines break where they will stay.
   await document.fonts.ready;
   // If the fonts took so long that the headings already showed, leave them.
   const headings = document.documentElement.classList.contains("reveal")
     ? document.querySelectorAll<HTMLElement>("[data-reveal]")
     : [];
-  for (const heading of headings) {
-    SplitText.create(heading, {
+  const splits = [];
+  for (const heading of reduced.matches ? [] : headings) {
+    splits.push(SplitText.create(heading, {
       type: "lines",
       mask: "lines",
       autoSplit: true,
@@ -39,8 +46,17 @@ if (!reduced) {
           scrollTrigger: { trigger: heading, start: "top 88%", once: true },
         });
       },
-    });
+    }));
   }
+  const stopScrolling = stopMotion;
+  stopMotion = () => {
+    stopScrolling();
+    for (const split of splits) split.revert();
+  };
 }
 // Headings stay hidden until split, so they don't flash before revealing.
 document.documentElement.classList.remove("reveal");
+
+reduced.addEventListener("change", () => {
+  if (reduced.matches) stopMotion();
+});

@@ -54,6 +54,10 @@
     transition: opacity 1.2s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    canvas { transition: none; }
+  }
+
   [data-state="live"] canvas,
   [data-state="still"] canvas {
     opacity: 1;
