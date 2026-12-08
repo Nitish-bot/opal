@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import { feed } from "./src/lib/feed.ts";
 
 export default defineConfig({
   site: "https://opalhq.xyz",
@@ -17,6 +18,10 @@ export default defineConfig({
         { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
         { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
         { tag: "meta", attrs: { name: "twitter:site", content: "@opal_hq" } },
+        {
+          tag: "link",
+          attrs: { rel: "alternate", type: "application/rss+xml", title: feed.title, href: feed.path },
+        },
       ],
       social: [{ icon: "github", label: "Opal on GitHub", href: "https://github.com/jewl-labs/opal" }],
       customCss: [
