@@ -187,7 +187,7 @@ Then, from `workflow/answer-question/`, signed by the program's upgrade authorit
 bun run initialize-config
 ```
 
-It names the upgrade authority as the Admin and its devnet USDC account as the treasury, and sets a Fee of zero. The Config trusts Chainlink's mock forwarder program `7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK` with its state account `5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7`, and reports from the simulator's workflow owner (twenty `0xaa` bytes) for the workflow name in `workflow.yaml`'s `devnet-settings` target. It fails if the Config's address isn't the one `config.devnet.json` names.
+It names the upgrade authority as the Admin and its devnet USDC account as the treasury, and sets a Fee of zero. The Config trusts Chainlink's mock forwarder program `7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK` with its state account `5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7`, and reports from the simulator's workflow owner (twenty `0xaa` bytes) for the workflow name in `workflow.yaml`'s `devnet-settings` target. It refuses to start if the Config's address isn't the one `config.devnet.json` names, since the workflow reads the Config from there.
 
 ### Asking a Question on Devnet
 
