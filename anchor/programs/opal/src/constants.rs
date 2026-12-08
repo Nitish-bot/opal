@@ -39,8 +39,10 @@ pub const DEFAULT_MINIMUM_CONFIDENCE: u8 = 67;
 
 pub const OUTCOME_COUNT_RANGE: std::ops::RangeInclusive<u8> = 2..=32;
 
-/// Byte lengths of a Specification file.
-pub const SPECIFICATION_LENGTH_RANGE: std::ops::RangeInclusive<u32> = 1..=16_384;
+/// Byte lengths of a Specification file. The workflow puts the file's text in
+/// one Parallel Decisions question, which Parallel's docs cap at 5,000 characters
+/// (https://docs.parallel.ai/decisions/question-types).
+pub const SPECIFICATION_LENGTH_RANGE: std::ops::RangeInclusive<u32> = 1..=5_000;
 
 /// Whole percents.
 pub const MINIMUM_CONFIDENCE_RANGE: std::ops::RangeInclusive<u8> = 51..=100;

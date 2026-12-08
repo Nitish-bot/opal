@@ -63,7 +63,7 @@ A **Question**'s short text, kept in its **Specification**, not onchain.
 _Avoid_: Name, label
 
 **Specification**:
-A **Question**'s fixed JSON file on Arweave, up to 16 KB: its **Title**, its **Outcomes** in order, and the rules for deciding which one happened, which sources to trust and how to handle edge cases. The Question records the file's address, byte length and SHA-256 hash, and how many Outcomes it lists.
+A **Question**'s fixed JSON file on Arweave, up to 5,000 bytes: its **Title**, its **Outcomes** in order, and the rules for deciding which one happened, which sources to trust and how to handle edge cases. The Question records the file's address, byte length and SHA-256 hash, and how many Outcomes it lists.
 _Avoid_: Description, metadata
 
 **Ask time**:
