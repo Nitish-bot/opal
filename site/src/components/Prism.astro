@@ -38,6 +38,13 @@
     aspect-ratio: 1 / 0.8;
   }
 
+  /* Stacked under the headline, it runs wider than tall. */
+  @media (max-width: 899px) {
+    .prism {
+      aspect-ratio: 16 / 10;
+    }
+  }
+
   canvas {
     position: absolute;
     inset: 0;

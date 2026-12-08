@@ -88,6 +88,12 @@ const fragment = /* glsl */ `#version 300 es
     return (1.0 - smoothstep(uFront - lag - EDGE, uFront - lag, g)) * smoothstep(uTail - lag - EDGE, uTail - lag, g);
   }
 
+  // The bright head of light travelling along a line, with a short tail.
+  float comet(float g, float lag) {
+    float behind = uFront - lag - g;
+    return (behind > 0.0 ? exp(-behind / 0.04) : gauss(behind, 0.004)) * uHead;
+  }
+
   float pane(vec2 p, float x) {
     return roundBox(vec2(p.x - x - uSkew * p.y, p.y), vec2(0.014, PANE), 0.012);
   }
@@ -99,7 +105,7 @@ const fragment = /* glsl */ `#version 300 es
     half_ = 0.5 * aspect;
     xs = -0.27 * aspect;
     xm = 0.27 * aspect;
-    spread = min(0.085, 0.16 * (xm - xs) / 2.0);
+    spread = min(0.1, 0.18 * (xm - xs) / 2.0);
 
     float g = p.x / aspect + 0.5;
     float gs = xs / aspect + 0.5;
@@ -124,10 +130,11 @@ const fragment = /* glsl */ `#version 300 es
     float beam = lit(g, 0.0) * before;
     colour = mix(colour, INK, 0.07 * before * line(abs(y), 0.5 * px));
     colour = mix(colour, INK, gauss(y, 0.04) * 0.1 * beam);
-    vec3 fringe = light(fract(g * 2.0 - uTime * 0.12));
+    vec3 fringe = light(0.5 + 0.5 * sin(g * 9.0 - uTime * 0.8));
     colour = mix(colour, fringe, gauss(abs(y) - 0.006, 0.0025) * 0.55 * beam);
     colour = mix(colour, vec3(1.0), line(abs(y), 0.0035) * beam);
-    colour = mix(colour, vec3(1.0), gauss(g - uFront, 0.012) * uHead * gauss(y, 0.02) * before);
+    colour = mix(colour, fringe, comet(g, 0.0) * gauss(y, 0.012) * 0.5 * before);
+    colour = mix(colour, vec3(1.0), comet(g, 0.0) * line(abs(y), 0.004) * before);
 
     // The Routes: one line of Light each, from pane to pane.
     float between = smoothstep(xs, xs + 0.004, p.x) * (1.0 - smoothstep(xm - 0.004, xm, p.x));
@@ -144,9 +151,10 @@ const fragment = /* glsl */ `#version 300 es
       colour = mix(colour, INK, 0.07 * between * line(d, 0.5 * px));
       float shimmer = 0.85 + 0.15 * sin(g * 60.0 - uTime * 5.0 + float(k) * 1.7);
       colour = mix(colour, c, gauss(d, 0.012) * 0.3 * on);
-      colour = mix(colour, c * 0.86, line(d, 0.9 * px) * on * shimmer);
-      float head = gauss(g - (uFront - lag), 0.01) * uHead * between;
-      colour = mix(colour, c, gauss(d, 0.02) * 0.55 * head);
+      colour = mix(colour, c * 0.84, line(d, px) * on * shimmer);
+      float head = comet(g, lag) * between;
+      colour = mix(colour, c, gauss(d, 0.009) * 0.6 * head);
+      colour = mix(colour, c * 0.8, line(d, 1.4 * px) * head);
 
       // Its Steps: small panes of glass, one, two or three to a Route, each
       // catching the Route's light as it passes.
@@ -173,8 +181,8 @@ const fragment = /* glsl */ `#version 300 es
     float out_ = lit(g, LAG) * after;
     colour = mix(colour, INK, 0.07 * after * line(abs(y), 0.5 * px));
     colour = mix(colour, answer, (gauss(y, 0.016) * 0.4 + gauss(y, 0.05) * 0.12) * out_);
-    colour = mix(colour, answer * 0.84, line(abs(y), 1.4 * px) * out_);
-    colour = mix(colour, answer, gauss(g - (uFront - LAG), 0.012) * uHead * gauss(y, 0.03) * 0.7 * after);
+    colour = mix(colour, answer * 0.82, line(abs(y), 1.7 * px) * out_);
+    colour = mix(colour, answer, comet(g, LAG) * gauss(y, 0.012) * 0.7 * after);
 
     // The panes, over the light they bend. The first glows with every colour
     // as the Beam splits; the second with the Answer.

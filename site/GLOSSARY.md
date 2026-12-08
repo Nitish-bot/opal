@@ -63,35 +63,31 @@ The near-black that carries all text and interface.
 _Avoid_: Black, primary, foreground
 
 **Light**:
-The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Stone**, the **Beam**, hover and focus, and is never a flat fill or a text colour.
+The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Prism**, the **Beam**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
-**Stone**:
-The one live 3D object: a clear, cut stone that bends the **Beam** through its **Facets**, shown in the **Hero** and in **Routes**. Its fire is drawn only from **Light**.
-_Avoid_: Gem, crystal, orb, scene
+**Prism**:
+The one live WebGL visual, in the **Hero**. The **Beam** enters it white, splits at a glass pane into several lines of **Light**, the **Routes** a Question could take, and the lines come back together at a second pane and leave as one colour: the **Answer**. It shows that a Question can take any of several Routes, not how any one Route works, so it names none.
+_Avoid_: Stone, gem, crystal, orb, scene
 
 **Beam**:
-The light that enters the **Stone** as a **Question**, white with every **Outcome** still possible, and leaves as one colour: the **Answer**.
+The light that enters the **Prism** as a **Question**, white with every **Outcome** still possible, and leaves as one colour: the **Answer**.
 _Avoid_: Ray, laser, signal
 
-**Facet**:
-Where one **Step** shows inside the **Stone**. A **Route** is the **Beam**'s path through its Facets.
-_Avoid_: Node, face, panel
-
-**Disc chain**:
-The fallback if the **Stone** isn't good enough: a **Route** drawn as glass discs, one per **Step**, with light passing along them.
-_Avoid_: Beads, coins, timeline
+**Pane**:
+A small pane of glass on one of the **Prism**'s lines of **Light**, where a **Step** shows. Lines carry one, two or three, because Routes have different numbers of Steps.
+_Avoid_: Facet, node, block
 
 **Callout**:
-A thin line from a **Facet** or disc to a small monospace label naming it.
+A thin line from a part of the **Prism** to a small monospace label naming it.
 _Avoid_: Annotation, tooltip, pointer
 
 **Still**:
-One frame of the **Stone**, drawn once and shown to visitors who prefer reduced motion.
+One frame of the **Prism**, every line lit, drawn once and shown to visitors who prefer reduced motion.
 _Avoid_: Poster, snapshot
 
 **Stand-in**:
-The CSS gradient of **Light** shown where the **Stone** can't run.
+The CSS gradient of **Light** shown where the **Prism** can't run.
 _Avoid_: Fallback, placeholder
 
 ### Contact page
