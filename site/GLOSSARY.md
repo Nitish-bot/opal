@@ -63,7 +63,7 @@ The near-black that carries all text and interface.
 _Avoid_: Black, primary, foreground
 
 **Light**:
-The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Prism**, the **Beam**, hover and focus, and is never a flat fill or a text colour.
+The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Prism**, the **Beam**, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
 **Prism**:
@@ -77,10 +77,6 @@ _Avoid_: Ray, laser, signal
 **Pane**:
 A small pane of glass on one of the **Prism**'s lines of **Light**, where a **Step** shows. Lines carry one, two or three, because Routes have different numbers of Steps.
 _Avoid_: Facet, node, block
-
-**Callout**:
-A thin line from a part of the **Prism** to a small monospace label naming it.
-_Avoid_: Annotation, tooltip, pointer
 
 **Still**:
 One frame of the **Prism**, every line lit, drawn once and shown to visitors who prefer reduced motion.

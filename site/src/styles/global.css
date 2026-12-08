@@ -5,7 +5,7 @@
   --hairline: rgb(12 12 16 / 0.08);
 
   /* Light: the opal spectrum, in this order. Use it only as light (in the
-     Prism, the Beam, hover and focus), never as a flat fill or a text colour. */
+     Prism, the Beam, the Dark band's code edge, hover and focus), never as a flat fill or a text colour. */
   --light-cyan: #7ce6f2;
   --light-sky: #8fc4ff;
   --light-lilac: #c6b4ff;

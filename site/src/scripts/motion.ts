@@ -4,6 +4,7 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
 import Lenis from "lenis";
+import "lenis/dist/lenis.css";
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
@@ -20,7 +21,11 @@ if (!reduced && matchMedia("(hover: hover) and (pointer: fine)").matches) {
 if (!reduced) {
   // Split only once the fonts are in, so lines break where they will stay.
   await document.fonts.ready;
-  for (const heading of document.querySelectorAll<HTMLElement>("[data-reveal]")) {
+  // If the fonts took so long that the headings already showed, leave them.
+  const headings = document.documentElement.classList.contains("reveal")
+    ? document.querySelectorAll<HTMLElement>("[data-reveal]")
+    : [];
+  for (const heading of headings) {
     SplitText.create(heading, {
       type: "lines",
       mask: "lines",

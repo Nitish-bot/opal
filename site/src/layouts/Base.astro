@@ -9,11 +9,9 @@ interface Props {
   title: string;
   description: string;
   image?: string;
-  // Keeps a page, such as a prototype, out of search results.
-  noindex?: boolean;
 }
 
-const { title, description, image = "/share.png", noindex = false } = Astro.props;
+const { title, description, image = "/share.png" } = Astro.props;
 const fullTitle = Astro.url.pathname === "/" ? title : `${title} | Opal`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const imageUrl = new URL(image, Astro.site);
@@ -27,7 +25,6 @@ const imageUrl = new URL(image, Astro.site);
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
-    {noindex && <meta name="robots" content="noindex" />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta name="theme-color" content="#ffffff" />
 

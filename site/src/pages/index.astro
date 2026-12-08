@@ -81,13 +81,17 @@ const trust = [
     title: "Opal holds no market funds",
     text: "Your market keeps its own funds and settles them from the answer. Opal only records it.",
   },
-  { title: "Open source", text: "The program and the workflow that answers questions are public on GitHub." },
+  {
+    title: "Open source",
+    text: "The program and the workflow that answers questions are public on GitHub.",
+    link: { href: github, label: "See the code" },
+  },
 ];
 
 const live = [
   { route: "key", text: "One key you name, which may be a multisig, posts the answer." },
   { route: "panel", text: "A panel of LLMs posts the answer." },
-  { route: "panel → review", text: "A panel posts the answer, and your reviewer can veto or overrule it in its review window." },
+  { route: "panel → review", text: "A panel posts the answer, and in its review window your reviewer can veto it, or overrule it if you allow." },
   { route: "vote", text: "A list of voters you set picks the outcome." },
 ];
 
@@ -102,11 +106,11 @@ const faq = [
   },
   {
     q: "Who pays the fee, and in what?",
-    a: "The payer you name when you create a question pays one flat fee for it, in the token Opal sets, in the same transaction.",
+    a: "The payer you name when you create a question pays one flat fee for it, in USDC, in the same transaction.",
   },
   {
     q: "What happens if the panel can't decide?",
-    a: "It reports no answer, and the question waits for its next attempt, 12 hours later unless you set another interval. After three attempts without an answer, the question ends void.",
+    a: "It reports no answer, and the question stays pending. Anyone can request its next attempt once its attempt interval has passed: 12 hours, unless you set another. After three attempts without an answer, or once its deadline passes, the question ends void.",
   },
   {
     q: "Does Opal hold funds?",
@@ -130,7 +134,7 @@ const faq = [
   <section class="hero wrap">
     <div class="copy">
       <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
-      <h1 data-reveal>A programmable resolution engine for markets on Solana</h1>
+      <h1>A programmable resolution engine for markets on Solana</h1>
       <div class="actions">
         <a class="button button-primary" href="/docs">Read the docs</a>
         <a class="button" href="/contact">Contact us</a>
@@ -145,7 +149,7 @@ const faq = [
       {
         problems.map((point, i) => (
           <li>
-            <span class="index">0{i + 1}</span>
+            <span class="mono">0{i + 1}</span>
             <h3>{point.title}</h3>
             <p>{point.text}</p>
           </li>
@@ -156,7 +160,7 @@ const faq = [
 
   <section class="section wrap" id="routes" aria-labelledby="routes-heading">
     <div class="gap">
-      <p class="mono">Routes · to come</p>
+      <p class="mono">routes · to come</p>
       <h2 id="routes-heading">Start with a key, grow into what your market needs</h2>
     </div>
   </section>
@@ -173,7 +177,10 @@ const faq = [
           <a class="button button-light" href="/docs">Read the docs</a>
         </div>
       </div>
-      <pre class="code" tabindex="0" aria-label="Creating a question in TypeScript"><code set:html={highlighted} /></pre>
+      <figure class="example">
+        <figcaption class="mono">Example question · the 2028 US presidential election</figcaption>
+        <pre class="code" tabindex="0" aria-label="Creating the example question in TypeScript"><code set:html={highlighted} /></pre>
+      </figure>
     </div>
   </section>
 
@@ -202,10 +209,10 @@ const faq = [
             <h3>{item.title}</h3>
             <p>
               {item.text}
-              {item.title === "Open source" && (
+              {item.link && (
                 <>
                   {" "}
-                  <a href={github}>See the code</a>
+                  <a href={item.link.href}>{item.link.label}</a>
                 </>
               )}
             </p>
@@ -361,11 +368,6 @@ const faq = [
     max-width: 46ch;
   }
 
-  .index {
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-  }
-
   /* Routes is built next; until then the gap is marked. */
   .gap {
     display: grid;
@@ -399,6 +401,22 @@ const faq = [
   .band-copy p {
     max-width: 42ch;
     font-size: 1.125rem;
+  }
+
+  /* Focus on Ink shows as a Paper ring, still glowing with Light. */
+  .band :focus-visible {
+    outline-color: var(--paper);
+  }
+
+  .example {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    min-width: 0;
+  }
+
+  .example figcaption {
+    color: rgb(255 255 255 / 0.7);
   }
 
   .button-light {

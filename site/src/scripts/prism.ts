@@ -30,6 +30,7 @@ const fragment = /* glsl */ `#version 300 es
   uniform float uHead;
   uniform float uAnswer;
   uniform float uSkew;
+  uniform float uShimmer;
   out vec4 outColour;
 
   const vec3 INK = vec3(0.047, 0.047, 0.063);
@@ -40,9 +41,9 @@ const fragment = /* glsl */ `#version 300 es
   const float EDGE = 0.025;
 
   float px;
-  float half_;
-  float xs;
-  float xm;
+  // Where the Beam splits, and where its lines merge again.
+  float xSplit;
+  float xMerge;
   float spread;
 
   // The Light gradient, from cyan at 0 to peach at 1.
@@ -74,12 +75,17 @@ const fragment = /* glsl */ `#version 300 es
   // How far a line has bent out from the axis: none at either pane, all of
   // its offset between them.
   float bend(float x) {
-    float u = (x - xs) / (xm - xs);
+    float u = (x - xSplit) / (xMerge - xSplit);
     return smoother(u / 0.36) * smoother((1.0 - u) / 0.36);
   }
 
   float offset(int k) {
     return (float(k) - 2.0) * spread;
+  }
+
+  // How late light reaches line k, a fraction "along" the way between panes.
+  float lagOf(int k, float along) {
+    return LAG * abs(float(k) - 2.0) / 2.0 * along;
   }
 
   // How lit a point is, given how far along the canvas it is and how late
@@ -102,22 +108,21 @@ const fragment = /* glsl */ `#version 300 es
     float aspect = uSize.x / uSize.y;
     vec2 p = (gl_FragCoord.xy - 0.5 * uSize) / uSize.y;
     px = 1.0 / uSize.y;
-    half_ = 0.5 * aspect;
-    xs = -0.27 * aspect;
-    xm = 0.27 * aspect;
-    spread = min(0.1, 0.18 * (xm - xs) / 2.0);
+    xSplit = -0.27 * aspect;
+    xMerge = 0.27 * aspect;
+    spread = min(0.1, 0.18 * (xMerge - xSplit) / 2.0);
 
     float g = p.x / aspect + 0.5;
-    float gs = xs / aspect + 0.5;
-    float gm = xm / aspect + 0.5;
+    float gSplit = xSplit / aspect + 0.5;
+    float gMerge = xMerge / aspect + 0.5;
     float fade = smoothstep(0.0, 0.12, g) * (1.0 - smoothstep(0.88, 1.0, g));
     vec3 colour = vec3(1.0);
 
     float dPane[2];
-    dPane[0] = pane(p, xs);
-    dPane[1] = pane(p, xm);
+    dPane[0] = pane(p, xSplit);
+    dPane[1] = pane(p, xMerge);
     for (int i = 0; i < 2; i++) {
-      vec2 s = p - vec2((i == 0 ? xs : xm) + 0.05, -PANE - 0.05);
+      vec2 s = p - vec2((i == 0 ? xSplit : xMerge) + 0.05, -PANE - 0.05);
       colour = mix(colour, INK, 0.06 * exp(-s.x * s.x / 0.006 - s.y * s.y / 0.0003));
     }
     float inside = 1.0 - smoothstep(-px, px, min(dPane[0], dPane[1]));
@@ -126,7 +131,7 @@ const fragment = /* glsl */ `#version 300 es
 
     // The Beam: white on a soft haze of Ink, since white can't show on white
     // without one, with a fringe of every colour at its edges.
-    float before = (1.0 - smoothstep(xs - px, xs + px, p.x)) * fade;
+    float before = (1.0 - smoothstep(xSplit - px, xSplit + px, p.x)) * fade;
     float beam = lit(g, 0.0) * before;
     colour = mix(colour, INK, 0.07 * before * line(abs(y), 0.5 * px));
     colour = mix(colour, INK, gauss(y, 0.04) * 0.1 * beam);
@@ -137,19 +142,19 @@ const fragment = /* glsl */ `#version 300 es
     colour = mix(colour, vec3(1.0), comet(g, 0.0) * line(abs(y), 0.004) * before);
 
     // The Routes: one line of Light each, from pane to pane.
-    float between = smoothstep(xs, xs + 0.004, p.x) * (1.0 - smoothstep(xm - 0.004, xm, p.x));
-    float along = clamp((g - gs) / (gm - gs), 0.0, 1.0);
+    float between = smoothstep(xSplit, xSplit + 0.004, p.x) * (1.0 - smoothstep(xMerge - 0.004, xMerge, p.x));
+    float along = clamp((g - gSplit) / (gMerge - gSplit), 0.0, 1.0);
     for (int k = 0; k < 5; k++) {
       float o = offset(k);
       float f = o * bend(p.x);
       float slope = o * (bend(p.x + 0.002) - bend(p.x - 0.002)) / 0.004;
       float d = abs(y - f) / sqrt(1.0 + slope * slope);
-      float lag = LAG * abs(float(k) - 2.0) / 2.0 * along;
+      float lag = lagOf(k, along);
       float on = lit(g, lag) * between;
       vec3 c = light(float(k) / 4.0);
       // A faint rail of Ink shows each Route while no light is on it.
       colour = mix(colour, INK, 0.07 * between * line(d, 0.5 * px));
-      float shimmer = 0.85 + 0.15 * sin(g * 60.0 - uTime * 5.0 + float(k) * 1.7);
+      float shimmer = 1.0 - uShimmer * 0.15 + uShimmer * 0.15 * sin(g * 60.0 - uTime * 5.0 + float(k) * 1.7);
       colour = mix(colour, c, gauss(d, 0.012) * 0.3 * on);
       colour = mix(colour, c * 0.84, line(d, px) * on * shimmer);
       float head = comet(g, lag) * between;
@@ -162,12 +167,12 @@ const fragment = /* glsl */ `#version 300 es
       for (int s = 0; s < 3; s++) {
         if (s >= steps) break;
         float u = steps == 1 ? 0.5 : (steps == 2 ? 0.4 + 0.2 * float(s) : 0.34 + 0.16 * float(s));
-        float x = mix(xs, xm, u);
+        float x = mix(xSplit, xMerge, u);
         vec2 q = vec2(p.x - x - uSkew * (p.y - o), p.y - o);
         float dStep = roundBox(q, vec2(0.004, 0.026), 0.004);
         float gStep = x / aspect + 0.5;
-        float onStep = lit(gStep, LAG * abs(float(k) - 2.0) / 2.0 * u);
-        float flash = gauss(uFront - LAG * abs(float(k) - 2.0) / 2.0 * u - gStep, 0.04) * uHead;
+        float onStep = lit(gStep, lagOf(k, u));
+        float flash = gauss(uFront - lagOf(k, u) - gStep, 0.04) * uHead;
         float body = 1.0 - smoothstep(-px, px, dStep);
         colour = mix(colour, c, exp(-max(dStep, 0.0) / 0.01) * (1.0 - body) * (0.25 * onStep + 0.5 * flash));
         colour = mix(colour, vec3(1.0), 0.6 * body);
@@ -177,17 +182,17 @@ const fragment = /* glsl */ `#version 300 es
 
     // The Answer: one band of Light, once every Route has come in.
     vec3 answer = light(uAnswer / 4.0);
-    float after = smoothstep(xm - px, xm + px, p.x) * fade;
-    float out_ = lit(g, LAG) * after;
+    float after = smoothstep(xMerge - px, xMerge + px, p.x) * fade;
+    float through = lit(g, LAG) * after;
     colour = mix(colour, INK, 0.07 * after * line(abs(y), 0.5 * px));
-    colour = mix(colour, answer, (gauss(y, 0.016) * 0.4 + gauss(y, 0.05) * 0.12) * out_);
-    colour = mix(colour, answer * 0.82, line(abs(y), 1.7 * px) * out_);
+    colour = mix(colour, answer, (gauss(y, 0.016) * 0.4 + gauss(y, 0.05) * 0.12) * through);
+    colour = mix(colour, answer * 0.82, line(abs(y), 1.7 * px) * through);
     colour = mix(colour, answer, comet(g, LAG) * gauss(y, 0.012) * 0.7 * after);
 
     // The panes, over the light they bend. The first glows with every colour
     // as the Beam splits; the second with the Answer.
-    float split = gauss(uFront - gs, 0.05) * uHead + 0.2 * lit(gs, 0.0);
-    float merge = gauss(uFront - LAG - gm, 0.05) * uHead + 0.25 * lit(gm, LAG);
+    float split = gauss(uFront - gSplit, 0.05) * uHead + 0.2 * lit(gSplit, 0.0);
+    float merge = gauss(uFront - LAG - gMerge, 0.05) * uHead + 0.25 * lit(gMerge, LAG);
     for (int i = 0; i < 2; i++) {
       float d = dPane[i];
       float body = 1.0 - smoothstep(-px, px, d);
@@ -230,7 +235,9 @@ function compile(gl: WebGL2RenderingContext) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "compile");
     gl.attachShader(program, shader);
+    gl.deleteShader(shader);
   }
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link");
@@ -256,6 +263,8 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
 
   const phone = matchMedia("(max-width: 767px), (pointer: coarse)").matches;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  // Phones draw the lines without their shimmer.
+  gl.uniform1f(at("uShimmer"), phone ? 0 : 1);
 
   // The light travels from just off the left edge to just past the right,
   // plus the lag of the outermost Routes.
@@ -288,7 +297,8 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     canvas.height = Math.round(canvas.clientHeight * ratio);
     draw();
   }
-  new ResizeObserver(resize).observe(canvas);
+  const resizer = new ResizeObserver(resize);
+  resizer.observe(canvas);
 
   if (!phone) {
     addEventListener("pointermove", (event) => (pointer = event.clientX / innerWidth - 0.5), { passive: true });
@@ -316,14 +326,20 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
       frame = requestAnimationFrame(tick);
     } else draw();
   }
-  new IntersectionObserver(([entry]) => {
+  const watcher = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     run();
-  }).observe(root);
+  });
+  watcher.observe(root);
   reduced.addEventListener("change", run);
 
+  // Without its context it can't draw again, so it stops for good and the
+  // Stand-in shows.
   canvas.addEventListener("webglcontextlost", () => {
     cancelAnimationFrame(frame);
+    resizer.disconnect();
+    watcher.disconnect();
+    reduced.removeEventListener("change", run);
     root.dataset.state = "stand-in";
   });
 
