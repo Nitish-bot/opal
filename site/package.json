@@ -9,11 +9,14 @@
     "links": "node check-links.mjs"
   },
   "dependencies": {
+    "@astrojs/rss": "4.0.20",
+    "@astrojs/starlight": "0.42.11",
     "@fontsource-variable/figtree": "5.2.10",
     "@fontsource-variable/geist-mono": "5.2.8",
     "astro": "7.3.8",
     "gsap": "3.14.2",
-    "lenis": "1.2.3"
+    "lenis": "1.2.3",
+    "ultrahtml": "1.6.0"
   },
   "devDependencies": {
     "linkinator": "8.0.4",

@@ -1,0 +1,38 @@
+---
+// Replaces Starlight's SocialIcons, so the docs header also reads Blog, Docs,
+// Contact us, as the nav does on every other page. The links' underline is in
+// docs.css, with the content links'.
+import SocialIcons from "@astrojs/starlight/components/SocialIcons.astro";
+import { navLinks } from "./nav-links";
+---
+
+<nav class="docs-nav" aria-label="Main">
+  {
+    navLinks.map(({ href, label }) => (
+      <a href={href} aria-current={href === "/docs" ? "page" : undefined}>
+        {label}
+      </a>
+    ))
+  }
+</nav>
+<SocialIcons />
+
+<style>
+  .docs-nav {
+    display: flex;
+    gap: 1.25rem;
+    margin-inline-end: 0.5rem;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 72rem) {
+    .docs-nav {
+      gap: 0.875rem;
+    }
+  }
+
+  a {
+    padding-block: 0.625rem;
+    font-weight: 500;
+  }
+</style>

@@ -1,9 +1,5 @@
 ---
-const links = [
-  { href: "/blog", label: "Blog" },
-  { href: "/docs", label: "Docs" },
-  { href: "/contact", label: "Contact us" },
-];
+import { navLinks } from "./nav-links";
 
 const path = Astro.url.pathname.replace(/\/$/, "");
 ---
@@ -13,7 +9,7 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     <a class="nav-home" href="/" aria-current={path === "" ? "page" : undefined}>Opal</a>
     <ul>
       {
-        links.map(({ href, label }) => (
+        navLinks.map(({ href, label }) => (
           <li>
             <a href={href} aria-current={path.startsWith(href) ? "page" : undefined}>
               {label}
@@ -74,17 +70,20 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     padding: 0 var(--pad);
     border-radius: var(--radius-pill);
     font-weight: 500;
-    background-image: linear-gradient(var(--ink), var(--ink));
-    background-size: 0 1.5px;
+    background-image: linear-gradient(currentColor, currentColor), var(--light);
+    background-size: var(--underline-rest, 0) 1px, 0 2px;
     background-position: 50% 75%;
     background-repeat: no-repeat;
     transition: background-size 200ms ease;
   }
 
   /* The underline spans the label, inside the link's padding. */
-  li a:hover,
   li a[aria-current="page"] {
-    background-size: calc(100% - 2 * var(--pad)) 1.5px;
+    --underline-rest: calc(100% - 2 * var(--pad));
+  }
+
+  li a:is(:hover, :focus-visible) {
+    background-size: 0 1px, calc(100% - 2 * var(--pad)) 2px;
   }
 
   @media (max-width: 420px) {
