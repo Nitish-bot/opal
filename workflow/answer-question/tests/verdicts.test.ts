@@ -48,7 +48,7 @@ const SPECIFICATION_FILE = new TextEncoder().encode(
 
 const MINIMUM_CONFIDENCE = 57
 
-// Either side of the workflow's 25-second timeout for the Decisions call.
+// Either side of the workflow's timeout for the Decisions call.
 const SLOW_REPLY_MILLISECONDS = 20_000
 const LATE_REPLY_MILLISECONDS = 27_000
 
