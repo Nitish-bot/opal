@@ -1,6 +1,6 @@
 # Opal website
 
-The words used to talk about opalhq.xyz: its landing page, docs, blog and contact page. Product words the program already has, such as **Question**, **Outcome**, **Answer** and **Reviewer**, are defined in the root [GLOSSARY.md](../GLOSSARY.md). This file adds the product words the site uses ahead of the program, then the site's own words.
+The words used to talk about opalhq.xyz: its landing page, docs, blog and contact page. Product words the program already has, such as **Question**, **Outcome**, **Answer**, **Reviewer** and **Integrator**, are defined in the root [GLOSSARY.md](../GLOSSARY.md). This file adds the product words the site uses ahead of the program, then the site's own words.
 
 ## Language
 
@@ -33,10 +33,6 @@ _Avoid_: Poll, ballot, governance
 **Voter**:
 One address on a **Vote**'s list, which the **Integrator** sets.
 _Avoid_: Member, delegate, juror
-
-**Integrator**:
-Any program that creates **Questions**: a prediction-market venue first, but also a DAO or an awards site.
-_Avoid_: Customer, client, venue (when not one)
 
 ### Landing page
 

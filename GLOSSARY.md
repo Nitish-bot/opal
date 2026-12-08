@@ -9,7 +9,7 @@ One listed result of a **Question**, such as "Bob" or "Yes". An **Integrator**'s
 _Avoid_: Option, choice, candidate, leg, selection, side
 
 **Integrator**:
-The venue whose program binds its markets or bets to **Outcomes** and settles them. It lists the Outcomes, adding an "Other" Outcome if the list might miss the real result, and decides what **Void** means for its own funds.
+Any program that creates **Questions** and acts on their **Answers**. Usually it's a prediction-market venue that binds its markets or bets to **Outcomes** and settles them, but it can also be a DAO or an awards site. It lists the Outcomes, adding an "Other" Outcome if the list might miss the real result, and decides what **Void** means for its own funds.
 _Avoid_: Operator, customer
 
 **Admin**:
