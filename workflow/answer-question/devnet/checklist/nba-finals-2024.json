@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "title": "Which team won the 2024 NBA Finals?",
+  "outcomes": [
+    { "name": "Boston Celtics" },
+    { "name": "Dallas Mavericks" },
+    { "name": "Other", "description": "Any other team, or no champion crowned" }
+  ],
+  "rules": "Resolves to the team that won the 2024 NBA Finals series, which concluded the 2023-24 NBA season, as recorded by the NBA."
+}

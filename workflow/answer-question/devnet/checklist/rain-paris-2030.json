@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "title": "Will it rain in Paris on 1 January 2030?",
+  "outcomes": [{ "name": "Yes" }, { "name": "No" }],
+  "rules": "Resolves Yes if Météo-France records measurable precipitation at Paris-Montsouris on 1 January 2030. Resolves No otherwise."
+}

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "title": "Did Argentina win the 2022 FIFA World Cup?",
+  "outcomes": [{ "name": "Yes" }, { "name": "No" }],
+  "rules": "Resolves Yes if Argentina's men's national team won the final of the 2022 FIFA World Cup in Qatar, as recorded by FIFA, including on penalties. Resolves No otherwise."
+}

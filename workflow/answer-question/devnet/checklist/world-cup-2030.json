@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "title": "Did Brazil win the 2030 FIFA World Cup?",
+  "outcomes": [{ "name": "Yes" }, { "name": "No" }],
+  "rules": "Resolves Yes if Brazil's men's national team won the final of the 2030 FIFA World Cup, as recorded by FIFA, including on penalties. Resolves No if another team won it."
+}
