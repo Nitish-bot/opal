@@ -15,7 +15,8 @@
     "@fontsource-variable/geist-mono": "5.2.8",
     "astro": "7.3.8",
     "three": "0.186.1",
-    "three-mesh-bvh": "0.9.18"
+    "three-mesh-bvh": "0.9.18",
+    "ultrahtml": "1.6.0"
   },
   "devDependencies": {
     "@types/three": "0.186.0",
