@@ -29,9 +29,9 @@ The Stone is built first, as a prototype on a preview link, and nothing else on 
 Every PR runs `.github/workflows/site.yml`, which builds the whole site and checks every link in it. Run the same thing locally before pushing:
 
 ```bash
-pnpm install
-pnpm build
-pnpm links
+npm install
+npm run build
+npm run links
 ```
 
 There are no unit tests and, for now, no end-to-end tests. The built site is the one test target, and every PR is reviewed by eye on its preview link.
