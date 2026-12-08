@@ -13,7 +13,7 @@ Opal's settings live in the Config account, at the PDA with seed `config`. It re
 - the Chainlink forwarder program and forwarder state that Opal accepts reports from;
 - the CRE workflow owner and workflow name that Opal accepts reports from.
 
-The program's upgrade authority creates the Config with `initialize_config`, naming the Admin. After that, only the Admin can change it, with `update_config`. Both refuse a treasury that doesn't hold the Fee mint.
+The program's upgrade authority creates the Config with `initialize_config`, naming the Admin; any other signer fails with `NotUpgradeAuthority`. After that, only the Admin can change it, with `update_config`; any other signer fails with `NotAdmin`. Both refuse a treasury that isn't a token account of the Fee mint, with Anchor's own token-mint constraint error.
 
 Because the Admin sets which workflow Opal accepts reports from, the Admin decides who can post Answers.
 

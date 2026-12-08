@@ -5,7 +5,7 @@ description: "How to integrate Opal on Solana: create a Question, read its Answe
 
 Opal answers Questions on Solana. An Integrator is any program that creates Questions: usually a prediction-market venue that settles its markets on the Answers, but it can also be a DAO or an awards site. Opal holds no market funds.
 
-A Question lists 2 to 32 Outcomes in its Specification, a JSON file on Arweave. From the Question's Ask time, Attempts run: the Panel, for now a single Parallel Decisions call that searches the web, reads the Specification and picks one Outcome. That Outcome becomes the Answer, or the Answer is Void if no Outcome is picked. An optional Reviewer can still Veto or Overrule the Answer during its Review window. Once the Question is Resolved, the Answer never changes again.
+A Question lists 2 to 32 Outcomes in its Specification, a JSON file on Arweave. From the Question's Ask time, Attempts run: the Panel, for now a single Parallel Decisions call that searches the web, reads the Specification and picks one Outcome. If it is sure enough, that Outcome becomes the Answer; if not, the Attempt counts with no Answer and the Question stays Pending. The Answer is Void after three counted Attempts without an Answer, if the Deadline passes while the Question is Pending, or if the Reviewer Vetoes it. An optional Reviewer can still Veto or Overrule the Answer during its Review window. Once the Question is Resolved, the Answer never changes again.
 
 Opal is live on Solana devnet, at program ID `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji`.
 

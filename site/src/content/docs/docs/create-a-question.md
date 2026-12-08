@@ -34,7 +34,7 @@ The creator signs: a keypair, or a PDA your program signs for with `invoke_signe
 | `ask_time` | The Ask time, in Unix seconds: when the first Attempt may run, usually when your market closes | | |
 | `deadline` | The Deadline, in Unix seconds | 1 second to 100 years after the Ask time | 7 days after the Ask time |
 | `attempt_interval` | Seconds between counted Attempts | 15 minutes to 10 days | 12 hours |
-| `minimum_confidence` | How sure the Panel must be, as a whole percent | 51 to 100 | 67 |
+| `minimum_confidence` | The Minimum confidence: how sure the Panel must be, as a whole percent | 51 to 100 | 67 |
 | `reviewer` | The Reviewer's address, if any | | None |
 | `reviewer_can_overrule` | Whether the Reviewer may Overrule, not only Veto | Needs a Reviewer | |
 | `review_window` | The Review window, in seconds | 1 second to 10 days, with a Reviewer; 0 without | |
@@ -45,11 +45,11 @@ Creation fails with:
 - `InvalidSpecificationLength` unless the Specification is 1 to 5,000 bytes;
 - `InvalidDeadline` unless the Deadline is 1 second to 100 years after the Ask time;
 - `InvalidAttemptInterval` unless Attempts are 15 minutes to 10 days apart;
-- `InvalidMinimumConfidence` unless the minimum confidence is 51 to 100;
+- `InvalidMinimumConfidence` unless the Minimum confidence is 51 to 100;
 - `ReviewWithoutReviewer` for Overrule permission or a Review window without a Reviewer;
 - `InvalidReviewWindow` for a Review window outside 1 second to 10 days with a Reviewer.
 
-The minimum confidence is how sure the Panel must be of its pick before it becomes the Answer. A higher value means fewer wrong Answers but more "no Answer" reports, and so more Questions ending Void.
+The Minimum confidence is how sure the Panel must be of its pick before it becomes the Answer. A higher value means fewer wrong Answers but more "no Answer" reports, and so more Questions ending Void.
 
 ## Transaction size
 
