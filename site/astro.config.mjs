@@ -22,6 +22,7 @@ export default defineConfig({
       customCss: [
         "@fontsource-variable/figtree",
         "@fontsource-variable/geist-mono",
+        "./src/styles/tokens.css",
         "./src/styles/docs.css",
       ],
       components: {

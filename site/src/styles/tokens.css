@@ -1,0 +1,34 @@
+/* The site's tokens and focus glow, shared by global.css and the docs. */
+:root {
+  --ink: #0c0c10;
+  --paper: #ffffff;
+
+  --hairline: rgb(12 12 16 / 0.08);
+
+  /* Light: the opal spectrum, in this order. Use it only as light (in the
+     Stone, the Beam, hover and focus), never as a flat fill or a text colour. */
+  --light-cyan: #7ce6f2;
+  --light-sky: #8fc4ff;
+  --light-lilac: #c6b4ff;
+  --light-pink: #ffb6dc;
+  --light-peach: #ffd3a6;
+
+  /* Basic Sans replaces Figtree here, for display and body alike, once its
+     web licence is sorted. */
+  --font-display: "Figtree Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+  --wrap: min(1200px, 100% - 2 * clamp(1.25rem, 4vw, 2.5rem));
+  --radius-pill: 999px;
+}
+
+/* Focus is a glow of Light around a ring of the text colour, Ink by default. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--ink));
+  outline-offset: 3px;
+  box-shadow:
+    -6px 0 14px 2px var(--light-cyan),
+    0 -4px 14px 2px var(--light-lilac),
+    6px 0 14px 2px var(--light-pink),
+    0 4px 14px 2px var(--light-peach);
+}

@@ -2,13 +2,6 @@
    dark mode is paper text on Ink and light mode is Ink text on paper. Light, the
    opal spectrum, shows only on hover and focus, never as a fill or text colour. */
 :root {
-  --ink: #0c0c10;
-  --paper: #ffffff;
-  --light-cyan: #7ce6f2;
-  --light-sky: #8fc4ff;
-  --light-lilac: #c6b4ff;
-  --light-pink: #ffb6dc;
-  --light-peach: #ffd3a6;
   --light: linear-gradient(
     90deg,
     var(--light-cyan),
@@ -17,10 +10,9 @@
     var(--light-pink),
     var(--light-peach)
   );
-
-  /* Basic Sans replaces Figtree here too, once its web licence is sorted. */
-  --sl-font: "Figtree Variable";
-  --sl-font-mono: "Geist Mono Variable";
+  --sl-font: var(--font-display);
+  --sl-font-mono: var(--font-mono);
+  --focus-ring: var(--sl-color-white);
 
   --sl-color-white: #ffffff;
   --sl-color-gray-1: #ececf0;
@@ -74,25 +66,38 @@ h1#_top {
   letter-spacing: -0.03em;
 }
 
-/* Content links are underlined Ink; on hover the underline catches Light. */
-.sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)) {
+/* Links are underlined in the text colour, and on hover the underline catches
+   Light. Content links rest underlined; nav links only when current. */
+.sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)),
+.docs-nav a {
   color: var(--sl-color-white);
   text-decoration: none;
   background-image: linear-gradient(currentColor, currentColor), var(--light);
   background-size:
-    100% 1px,
+    var(--underline-rest, 100%) 1px,
     0 2px;
   background-position:
     0 100%,
     0 100%;
+  background-origin: content-box;
+  background-clip: content-box;
   background-repeat: no-repeat;
   transition: background-size 250ms ease;
 }
 
-.sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)):hover {
+.sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)):hover,
+.docs-nav a:hover {
   background-size:
     0 1px,
     100% 2px;
+}
+
+.docs-nav a {
+  --underline-rest: 0;
+}
+
+.docs-nav a[aria-current="page"] {
+  --underline-rest: 100%;
 }
 
 /* The current sidebar page is Ink on a pale ground, not a coloured fill. */
@@ -102,17 +107,6 @@ h1#_top {
   color: var(--sl-color-white);
   background-color: var(--sl-color-accent-low);
   font-weight: 600;
-}
-
-/* Focus is a glow of Light around an Ink ring, as on the rest of the site. */
-:focus-visible {
-  outline: 2px solid var(--sl-color-white);
-  outline-offset: 3px;
-  box-shadow:
-    -6px 0 14px 2px var(--light-cyan),
-    0 -4px 14px 2px var(--light-lilac),
-    6px 0 14px 2px var(--light-pink),
-    0 4px 14px 2px var(--light-peach);
 }
 
 @media (prefers-reduced-motion: reduce) {
