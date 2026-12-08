@@ -63,7 +63,7 @@ The near-black that carries all text and interface. In the **Dark theme** it is 
 _Avoid_: Black, primary, foreground
 
 **Dark theme**:
-The docs' theme of paper text on an **Ink** ground, picked with Starlight's light and dark switch. Only the docs have it, and **Light** stays light in it.
+The docs' theme of paper text on an **Ink** ground, picked with a light and dark switch that follows the system theme until a visitor chooses a theme. Only the docs have it, and **Light** stays light in it.
 _Avoid_: Dark mode, Dark band, night mode
 
 **Light**:

@@ -11,7 +11,7 @@ The website for opalhq.xyz: an Astro site with a landing page, docs at `/docs`, 
 ## Rules
 
 - **Ink and Light.** All text and interface is Ink. Light is the opal spectrum, whose five colours are in `src/styles/tokens.css`. It appears only as light: in the Stone, the Beam, hover and focus. It is never a flat fill or a text colour.
-- **The Dark theme.** Only the docs have one: paper text on an Ink ground, picked with Starlight's light and dark switch. Light stays light there too, never a fill or a text colour.
+- **The Dark theme.** Only the docs have one: paper text on an Ink ground, picked with a light and dark switch that follows the system theme until the visitor chooses a theme. Light stays light there too, never a fill or a text colour.
 - **Type.** Fonts load from the site itself, never from a third party. Figtree stands in for Basic Sans through `--font-display` in `src/styles/tokens.css`, so changing that one variable swaps the face, in the docs too. Geist Mono is for Callouts and code.
 - **Defined terms.** Write them in lowercase on the landing page and the blog. Capitalise them in the docs and on the Question card.
 - **Claims.** Never call Opal an oracle. Never say "audited" until an audit report exists. Never mention a bonded, dispute-and-token-vote route, and never suggest Integrators can compose their own Routes.

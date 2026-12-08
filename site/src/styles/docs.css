@@ -2,14 +2,6 @@
    dark mode is paper text on Ink and light mode is Ink text on paper. Light, the
    opal spectrum, shows only on hover and focus, never as a fill or text colour. */
 :root {
-  --light: linear-gradient(
-    90deg,
-    var(--light-cyan),
-    var(--light-sky),
-    var(--light-lilac),
-    var(--light-pink),
-    var(--light-peach)
-  );
   --sl-font: var(--font-display);
   --sl-font-mono: var(--font-mono);
   --focus-ring: var(--sl-color-white);
@@ -86,7 +78,7 @@ h1#_top {
 }
 
 .sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)):hover,
-.docs-nav a:hover {
+.docs-nav a:is(:hover, :focus-visible) {
   background-size:
     0 1px,
     100% 2px;
@@ -94,6 +86,7 @@ h1#_top {
 
 .docs-nav a {
   --underline-rest: 0;
+  background-position: center bottom;
 }
 
 .docs-nav a[aria-current="page"] {

@@ -27,6 +27,7 @@ export default defineConfig({
       ],
       components: {
         SocialIcons: "./src/components/DocsNav.astro",
+        ThemeSelect: "./src/components/DocsThemeSwitch.astro",
       },
       sidebar: [
         { label: "Overview", link: "/docs/" },

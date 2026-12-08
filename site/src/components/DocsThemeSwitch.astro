@@ -1,0 +1,81 @@
+---
+import { Icon } from "@astrojs/starlight/components";
+---
+
+<button type="button" class="theme-switch" role="switch" aria-label="Dark theme" aria-checked="false">
+  <Icon name="sun" size="1rem" />
+  <span class="track" aria-hidden="true"></span>
+  <Icon name="moon" size="1rem" />
+</button>
+
+<script>
+  const storageKey = "starlight-theme";
+  const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+  const root = document.documentElement;
+  const switches = document.querySelectorAll<HTMLButtonElement>(".theme-switch");
+
+  function applyTheme(theme: "light" | "dark") {
+    root.dataset.theme = theme;
+    for (const control of switches) {
+      control.setAttribute("aria-checked", String(theme === "dark"));
+    }
+  }
+
+  function syncTheme() {
+    const stored = localStorage.getItem(storageKey);
+    const preferred = systemTheme.matches ? "dark" : "light";
+    applyTheme(stored === "dark" || stored === "light" ? stored : preferred);
+  }
+
+  for (const control of switches) {
+    control.addEventListener("click", () => {
+      const theme = root.dataset.theme === "dark" ? "light" : "dark";
+      localStorage.setItem(storageKey, theme);
+      applyTheme(theme);
+    });
+  }
+
+  systemTheme.addEventListener("change", syncTheme);
+  window.addEventListener("storage", (event) => {
+    if (event.key === storageKey || event.key === null) syncTheme();
+  });
+  syncTheme();
+</script>
+
+<style>
+  .theme-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 44px;
+    padding: 0 0.25rem;
+    border: 0;
+    border-radius: var(--radius-pill);
+    color: var(--sl-color-white);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .track {
+    display: inline-flex;
+    align-items: center;
+    width: 2rem;
+    height: 1.125rem;
+    padding: 2px;
+    border: 1px solid var(--sl-color-gray-3);
+    border-radius: var(--radius-pill);
+  }
+
+  .track::before {
+    content: "";
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    background: currentColor;
+    transition: transform 200ms ease;
+  }
+
+  :global(:root[data-theme="dark"]) .track::before {
+    transform: translateX(0.875rem);
+  }
+</style>
