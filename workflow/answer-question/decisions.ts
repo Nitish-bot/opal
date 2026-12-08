@@ -72,9 +72,8 @@ type DecisionsAnswer = z.infer<typeof decisionsResponseSchema>['answers'][typeof
  *
  * Before a Confidential HTTP call, CRE's nodes agree on the exact request, and
  * CRE caps what they agree on at 25 KB or 125 KB; its docs don't say which. A
- * Specification is at most 5,000 bytes, and each of its bytes becomes at most 3
- * in the request (an invalid UTF-8 byte is read as U+FFFD), so the request
- * stays near 16 KB at most.
+ * Specification is at most 5,000 bytes of valid UTF-8, and each of its bytes
+ * becomes at most one in the request, so the request stays well under 10 KB.
  */
 export const buildDecisionsRequest = (
 	specification: Specification,
