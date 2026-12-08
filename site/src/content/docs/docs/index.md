@@ -1,0 +1,23 @@
+---
+title: Opal docs
+description: "How to integrate Opal on Solana: create a Question, read its Answer and settle your market on it."
+---
+
+Opal answers Questions on Solana. An Integrator is any program that creates Questions: usually a prediction-market venue that settles its markets on the Answers, but it can also be a DAO or an awards site. Opal holds no market funds.
+
+A Question lists 2 to 32 Outcomes in its Specification, a JSON file on Arweave. From the Question's Ask time, Attempts run: the Panel, for now a single Parallel Decisions call that searches the web, reads the Specification and picks one Outcome. If it is sure enough, that Outcome becomes the Answer; if not, the Attempt counts with no Answer and the Question stays Pending. The Answer is Void after three counted Attempts without an Answer, if the Deadline passes while the Question is Pending, or if the Reviewer Vetoes it. An optional Reviewer can still Veto or Overrule the Answer during its Review window. Once the Question is Resolved, the Answer never changes again.
+
+Opal is live on Solana devnet, at program ID `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji`. On devnet, a runner answers Attempts through Chainlink's mock forwarder, which checks no signatures, so anyone can forge a report there. Treat devnet Answers as test results, not authenticated workflow results.
+
+## Start here
+
+- [Create a Question](/docs/create-a-question/): call `create_question` alongside your market, and bind your market to an Outcome.
+- [The Specification](/docs/specification/): the file's format, the rules it must follow and how to write it so the Panel can answer it.
+- [Read a Question and settle](/docs/read-a-question/): read the Question account and know when its Answer is final.
+
+## How Opal works
+
+- [The Question lifecycle](/docs/question-lifecycle/): every instruction, state and error, from creation to the Answer.
+- [The Admin and the Fee](/docs/admin-and-fee/): Opal's Config account and the Fee each Question pays.
+
+Opal is open source. The program is in [`anchor/`](https://github.com/jewl-labs/opal/tree/main/anchor) on GitHub, and the words these docs use are defined in its [glossary](https://github.com/jewl-labs/opal/blob/main/GLOSSARY.md).

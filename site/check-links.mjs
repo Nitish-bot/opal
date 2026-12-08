@@ -19,6 +19,9 @@ const result = await checker.check({
   statusCodes: { 429: "warn" },
   urlRewriteExpressions: [
     { pattern: /^https:\/\/opalhq\.xyz/, replacement: `http://127.0.0.1:${port}` },
+    // Linkinator's server redirects /docs to localhost:port/docs/, and it only
+    // crawls pages on the host it started from, 127.0.0.1.
+    { pattern: new RegExp(`^http://localhost:${port}`), replacement: `http://127.0.0.1:${port}` },
   ],
 });
 
