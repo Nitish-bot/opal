@@ -1,11 +1,15 @@
 // Answers Attempt requests on devnet by running the workflow in CRE's
-// simulator for each one, until the workflow can run on a CRE DON. Run it from
-// workflow/answer-question with `bun run runner`.
+// simulator for each one. Run it from workflow/answer-question with
+// `bun run runner`.
 //
 // It watches Opal's program logs and runs `cre workflow simulate --broadcast`
 // once for each AttemptRequested event, one run at a time. When it starts, and
-// whenever it reconnects, it first catches up on the last day's Opal
+// whenever it reconnects, it also catches up on the last day's Opal
 // transactions, skipping requests that are no longer open.
+//
+// TODO(https://github.com/jewl-labs/opal/issues/33): delete the runner once
+// Chainlink grants Early Access and the workflow runs on a CRE DON, which
+// watches for the events itself.
 import { parseArgs } from 'node:util'
 import { containsBytes, createSolanaRpc, createSolanaRpcSubscriptions, isSome, type Signature } from '@solana/kit'
 import {
@@ -84,7 +88,12 @@ const findAttemptRequests = (logs: ReadonlyArray<string>): Array<AttemptRequest>
 	return requests
 }
 
-/** Whether the event's request is still the Question's open Attempt request. */
+/**
+ * Whether the event's request is still the Question's open Attempt request.
+ * Catch-up finds every request from the last day, and the workflow would stop
+ * at once for those already answered or renewed, but only after the simulator
+ * spends about 10 seconds compiling it, so the runner skips them first.
+ */
 const isRequestOpen = async ({ question, requestNumber }: AttemptRequestedEvent) => {
 	const account = await fetchMaybeQuestion(rpc, question, { commitment: 'confirmed' })
 	return (
@@ -144,9 +153,10 @@ const getRecentSignatures = async (since: bigint) => {
 	while (true) {
 		// Newest first, up to 1,000 at a time.
 		const page = await rpc.getSignaturesForAddress(OPAL_PROGRAM_ADDRESS, { before, commitment: 'confirmed' }).send()
+		// The RPC may not know when a transaction landed; such a transaction is skipped.
 		const recent = page.filter(({ blockTime }) => blockTime !== null && blockTime >= since)
 		signatures.push(...recent.filter(({ err }) => err === null).map(({ signature }) => signature))
-		if (page.length === 0 || recent.length < page.length) {
+		if (page.length === 0 || page.some(({ blockTime }) => blockTime !== null && blockTime < since)) {
 			return signatures.reverse()
 		}
 		before = page[page.length - 1].signature
@@ -164,9 +174,9 @@ const catchUp = async () => {
 }
 
 /**
- * Subscribes to Opal's logs, catches up, then queues each new transaction
- * until the subscription ends. Subscribing first means no transaction falls
- * between the two.
+ * Subscribes to Opal's logs and queues each new transaction until the
+ * subscription ends, catching up meanwhile. Subscribing before catching up
+ * means no transaction falls between the two.
  */
 const watch = async () => {
 	const abortController = new AbortController()
@@ -174,13 +184,20 @@ const watch = async () => {
 		const notifications = await rpcSubscriptions
 			.logsNotifications({ mentions: [OPAL_PROGRAM_ADDRESS] }, { commitment: 'confirmed' })
 			.subscribe({ abortSignal: abortController.signal })
-		await catchUp()
-		console.log(`Watching Opal's logs at ${options['rpc-subscriptions']}`)
-		for await (const { value } of notifications) {
-			if (value.err === null) {
-				queueTransaction(value.signature, value.logs)
+		// Kit drops notifications that arrive before anything reads them, so the
+		// runner reads them while it catches up, not after.
+		const queueNotifications = async () => {
+			for await (const { value } of notifications) {
+				if (value.err === null) {
+					queueTransaction(value.signature, value.logs)
+				}
 			}
 		}
+		const catchUpAndAnnounce = async () => {
+			await catchUp()
+			console.log(`Watching Opal's logs at ${options['rpc-subscriptions']}`)
+		}
+		await Promise.all([queueNotifications(), catchUpAndAnnounce()])
 	} finally {
 		abortController.abort()
 	}
