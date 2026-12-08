@@ -82,7 +82,7 @@ export const connectToSolana = (rpcUrl: string, rpcSubscriptionsUrl: string) => 
 		return signer
 	}
 
-	return { rpc, rpcSubscriptions, sendTransaction, fund, createFundedSigner }
+	return { rpc, sendTransaction, fund, createFundedSigner }
 }
 
 /** The bytes Opal's Config stores for a workflow name: the first 10 hex characters of its SHA-256. */
@@ -140,13 +140,13 @@ export type QuestionInput = {
 	specification: SpecificationArgs
 	outcomeCount: number
 	askTime: bigint
-	// Opal's defaults apply to the settings left out.
+	// Opal's defaults apply to these three when they are left out.
 	minimumConfidence?: number
 	deadline?: bigint
 	attemptInterval?: bigint
 	reviewer?: Address
+	// Without them, a Reviewer can't Overrule and has a day to review.
 	reviewerCanOverrule?: boolean
-	// Defaults to a day when there is a Reviewer.
 	reviewWindow?: bigint
 }
 

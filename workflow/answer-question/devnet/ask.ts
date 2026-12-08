@@ -7,8 +7,10 @@
 //     [--attempt-interval <seconds>] [--minimum-confidence <percent>]
 //     [--reviewer <address>] [--reviewer-can-overrule] [--review-window <seconds>]
 //
-// Turbo uploads files under about 105 KB for free, signed by the keypair that
-// creates the Question.
+// Turbo stores the file for free: a Specification, at most 16 KB, is within
+// the per-file free limit Turbo publishes as `freeUploadLimitBytes` at
+// https://upload.ardrive.io/info. The upload is signed with the same private
+// key that creates the Question.
 import { parseArgs } from 'node:util'
 import { TurboFactory } from '@ardrive/turbo-sdk'
 import { CryptoHasher } from 'bun'
@@ -16,6 +18,7 @@ import { address, createKeyPairSignerFromBytes } from '@solana/kit'
 import { getBase58Decoder } from '@solana/codecs'
 import devnetConfig from '../config.devnet.json'
 import { fetchConfig, findConfigPda } from '../opal-client'
+import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, readKeypair, SIGNER_OPTIONS } from './cli'
 import { connectToSolana, createQuestion } from './opal'
@@ -81,7 +84,7 @@ const parseOptionalTime = (isoTime: string | undefined) => (isoTime === undefine
 
 const parseOptionalInteger = (value: string | undefined) => (value === undefined ? undefined : BigInt(value))
 
-/** Uploads the file through Turbo, signed with the keypair, and returns its Arweave transaction ID. */
+/** Uploads the file through Turbo, signed with the private key in `keypair`, and returns its Arweave transaction ID. */
 const uploadToArweave = async (keypair: Uint8Array, file: Uint8Array) => {
 	const turbo = TurboFactory.authenticated({ privateKey: getBase58Decoder().decode(keypair), token: 'solana' })
 	const { id } = await turbo.upload({
@@ -97,7 +100,8 @@ const isServedBy = async (gateway: string, transactionId: string, file: Uint8Arr
 	try {
 		const response = await fetch(`${gateway}/raw/${transactionId}`)
 		return response.ok && Buffer.from(await response.arrayBuffer()).equals(file)
-	} catch {
+	} catch (thrownObject) {
+		console.error(`${gateway} didn't answer: ${ensureError(thrownObject).message}`)
 		return false
 	}
 }

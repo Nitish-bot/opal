@@ -197,7 +197,7 @@ bun run ask <specification.json> [--ask-time <ISO 8601>] [--deadline <ISO 8601>]
   [--reviewer <address>] [--reviewer-can-overrule] [--review-window <seconds>]
 ```
 
-`ask` acts as an Integrator. It refuses a file that breaks the Specification rules, using the workflow's own check, and a file over Opal's 16,384 bytes or over the 23 KB limit on the file and its Outcome names. It then uploads the file to Arweave through Turbo, tagged `Content-Type: application/json` and signed by the same keypair; Turbo stores files under about 105 KB for free. It waits up to 10 minutes for one of the workflow's gateways to serve the file's exact bytes, then creates the Question, paying the Fee from the keypair's USDC account, and prints the Question's address. Settings left out take Opal's defaults, and the Ask time defaults to now. A Reviewer's Review window defaults to a day.
+`ask` acts as an Integrator. It refuses a file that breaks the Specification rules, using the workflow's own check, and a file over Opal's 16,384 bytes or over the 23 KB limit on the file and its Outcome names. It then uploads the file to Arweave through Turbo, tagged `Content-Type: application/json` and signed with the same private key. Turbo stores it for free: a Specification, at most 16 KB, is within the per-file free limit Turbo publishes as `freeUploadLimitBytes` at `https://upload.ardrive.io/info`. It waits up to 10 minutes for one of the workflow's gateways to serve the file's exact bytes, then creates the Question, paying the Fee from the signer's USDC account, and prints the Question's address. Settings left out take Opal's defaults, and the Ask time defaults to now. A Reviewer's Review window defaults to a day.
 
 ```
 bun run request-attempts <question>...

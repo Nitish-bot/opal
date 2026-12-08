@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 const ASK_PATH = new URL('../devnet/ask.ts', import.meta.url).pathname
 
-test('the devnet tooling refuses a Specification that breaks the rules, before uploading it', async () => {
+test('the devnet tooling refuses a Specification that breaks the rules', async () => {
 	const path = join(await mkdtemp(join(tmpdir(), 'opal-specification-')), 'specification.json')
 	await Bun.write(
 		path,

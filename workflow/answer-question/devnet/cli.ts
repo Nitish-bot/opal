@@ -15,7 +15,6 @@ export const SIGNER_OPTIONS = {
 /** Reads a keypair file in the Solana CLI's format, a JSON array of its 64 bytes. */
 export const readKeypair = async (path: string) => new Uint8Array(await Bun.file(path).json())
 
-/** Prints why the command can't go on, and exits. */
 export const exitWithError = (message: string): never => {
 	console.error(message)
 	process.exit(1)
