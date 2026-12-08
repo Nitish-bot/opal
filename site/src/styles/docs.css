@@ -1,0 +1,124 @@
+/* The docs in Ink and Light. Starlight's grays run from text to background, so
+   dark mode is paper text on Ink and light mode is Ink text on paper. Light, the
+   opal spectrum, shows only on hover and focus, never as a fill or text colour. */
+:root {
+  --ink: #0c0c10;
+  --paper: #ffffff;
+  --light-cyan: #7ce6f2;
+  --light-sky: #8fc4ff;
+  --light-lilac: #c6b4ff;
+  --light-pink: #ffb6dc;
+  --light-peach: #ffd3a6;
+  --light: linear-gradient(
+    90deg,
+    var(--light-cyan),
+    var(--light-sky),
+    var(--light-lilac),
+    var(--light-pink),
+    var(--light-peach)
+  );
+
+  /* Basic Sans replaces Figtree here too, once its web licence is sorted. */
+  --sl-font: "Figtree Variable";
+  --sl-font-mono: "Geist Mono Variable";
+
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #ececf0;
+  --sl-color-gray-2: #c9c9d1;
+  --sl-color-gray-3: #9b9ba6;
+  --sl-color-gray-4: #6a6a75;
+  --sl-color-gray-5: #34343d;
+  --sl-color-gray-6: #1a1a21;
+  --sl-color-black: var(--ink);
+
+  --sl-color-accent-low: #26262f;
+  --sl-color-accent: #ffffff;
+  --sl-color-accent-high: #ffffff;
+  --sl-color-text-invert: var(--ink);
+}
+
+:root[data-theme="light"] {
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: #1a1a21;
+  --sl-color-gray-2: #34343d;
+  --sl-color-gray-3: #55555f;
+  --sl-color-gray-4: #8a8a94;
+  --sl-color-gray-5: #c9c9d1;
+  --sl-color-gray-6: #ececf0;
+  --sl-color-gray-7: #f6f6f8;
+  --sl-color-black: var(--paper);
+
+  --sl-color-accent-low: #ececf0;
+  --sl-color-accent: var(--ink);
+  --sl-color-accent-high: var(--ink);
+  --sl-color-text-invert: var(--paper);
+}
+
+/* The header and sidebar sit on the page's own ground, split by a hairline. */
+header.header,
+:root[data-theme="light"] header.header {
+  background-color: var(--sl-color-black);
+}
+
+.site-title {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4) {
+  letter-spacing: -0.02em;
+}
+
+h1#_top {
+  letter-spacing: -0.03em;
+}
+
+/* Content links are underlined Ink; on hover the underline catches Light. */
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: var(--sl-color-white);
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor), var(--light);
+  background-size:
+    100% 1px,
+    0 2px;
+  background-position:
+    0 100%,
+    0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 250ms ease;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+  background-size:
+    0 1px,
+    100% 2px;
+}
+
+/* The current sidebar page is Ink on a pale ground, not a coloured fill. */
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus {
+  color: var(--sl-color-white);
+  background-color: var(--sl-color-accent-low);
+  font-weight: 600;
+}
+
+/* Focus is a glow of Light around an Ink ring, as on the rest of the site. */
+:focus-visible {
+  outline: 2px solid var(--sl-color-white);
+  outline-offset: 3px;
+  box-shadow:
+    -6px 0 14px 2px var(--light-cyan),
+    0 -4px 14px 2px var(--light-lilac),
+    6px 0 14px 2px var(--light-pink),
+    0 4px 14px 2px var(--light-peach);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

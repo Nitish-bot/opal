@@ -1,6 +1,51 @@
 import { defineConfig } from "astro/config";
+import starlight from "@astrojs/starlight";
 
 export default defineConfig({
   site: "https://opalhq.xyz",
   output: "static",
+  integrations: [
+    starlight({
+      title: "Opal",
+      description: "How to integrate Opal: create a Question, read its Answer and settle your market.",
+      favicon: "/favicon.svg",
+      // The site has its own pages outside /docs, so Starlight shouldn't claim
+      // the 404 route for all of them.
+      disable404Route: true,
+      head: [
+        { tag: "meta", attrs: { property: "og:image", content: "https://opalhq.xyz/share.png" } },
+        { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
+        { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
+        { tag: "meta", attrs: { name: "twitter:site", content: "@opal_hq" } },
+      ],
+      social: [{ icon: "github", label: "Opal on GitHub", href: "https://github.com/jewl-labs/opal" }],
+      customCss: [
+        "@fontsource-variable/figtree",
+        "@fontsource-variable/geist-mono",
+        "./src/styles/docs.css",
+      ],
+      components: {
+        SocialIcons: "./src/components/DocsNav.astro",
+      },
+      sidebar: [
+        { label: "Overview", link: "/docs/" },
+        {
+          label: "Integrating",
+          items: [
+            "docs/create-a-question",
+            "docs/specification",
+            "docs/read-a-question",
+          ],
+        },
+        {
+          label: "How Opal works",
+          items: ["docs/question-lifecycle", "docs/admin-and-fee"],
+        },
+      ],
+      expressiveCode: {
+        themes: ["github-dark", "github-light"],
+        styleOverrides: { borderRadius: "0.75rem" },
+      },
+    }),
+  ],
 });
