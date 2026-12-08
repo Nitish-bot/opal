@@ -1,10 +1,6 @@
 import { getCollection } from "astro:content";
 
-export const feed = {
-  title: "Opal blog",
-  description: "What Opal ships, written by the team that builds it.",
-  path: "/blog/rss.xml",
-};
+export { feed } from "./feed";
 
 export async function getPosts() {
   const posts = await getCollection("blog");
