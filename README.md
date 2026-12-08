@@ -2,6 +2,8 @@
 
 Opal answers questions for markets on Solana. Integrator programs read the answers and settle their own markets. Opal holds no market funds.
 
+The website for [opalhq.xyz](https://opalhq.xyz) lives in [`site/`](site/). It is specified in [#60](https://github.com/jewl-labs/opal/issues/60), and its words are in [`site/GLOSSARY.md`](site/GLOSSARY.md).
+
 ## Integrating with Opal
 
 Create the Question when you create the market. Upload its Specification to Arweave first, tagged `Content-Type: application/json`: a JSON file of up to 16 KB (16,384 bytes) with this shape. Gateways serve some other content types wrapped in an envelope, and those bytes won't match the hash the Question records.
