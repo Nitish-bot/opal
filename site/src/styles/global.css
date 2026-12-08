@@ -1,0 +1,180 @@
+:root {
+  --ink: #0c0c10;
+  --paper: #ffffff;
+
+  /* Light: the opal spectrum as one fixed gradient. Use it only as light
+     (glow, sheen, the Stone), never as a flat fill or a text colour. */
+  --light-cyan: #7ce6f2;
+  --light-sky: #8fc4ff;
+  --light-lilac: #c6b4ff;
+  --light-pink: #ffb6dc;
+  --light-peach: #ffd3a6;
+  --light: linear-gradient(
+    100deg,
+    var(--light-cyan),
+    var(--light-sky),
+    var(--light-lilac),
+    var(--light-pink),
+    var(--light-peach)
+  );
+
+  /* Basic Sans replaces Figtree here, for display and body alike, once its
+     web licence is sorted. */
+  --font-display: "Figtree Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+  --wrap: min(1200px, 100% - 2 * clamp(1.25rem, 4vw, 2.5rem));
+  --radius-pill: 999px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-display);
+  font-size: 100%;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+.wrap {
+  width: var(--wrap);
+  margin-inline: auto;
+}
+
+/* Focus is a glow of Light around an Ink ring. */
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  box-shadow:
+    -6px 0 14px 2px var(--light-cyan),
+    0 -4px 14px 2px var(--light-lilac),
+    6px 0 14px 2px var(--light-pink),
+    0 4px 14px 2px var(--light-peach);
+}
+
+.skip-link {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  background: var(--paper);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 1.5rem;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 150ms ease;
+}
+
+.button:hover {
+  transform: translateY(-2px);
+}
+
+.button:active {
+  transform: translateY(0);
+}
+
+.button-primary {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.page {
+  display: grid;
+  gap: 1.5rem;
+  align-content: start;
+  padding-block: clamp(4rem, 12vw, 9rem) 0;
+}
+
+.page h1 {
+  font-size: clamp(2.5rem, 7vw, 5.5rem);
+  max-width: 16ch;
+}
+
+.page p {
+  max-width: 52ch;
+  font-size: 1.125rem;
+}
+
+.page p a {
+  color: var(--ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* The skip link's target takes focus without showing a ring around the page. */
+main:focus {
+  outline: none;
+  box-shadow: none;
+}

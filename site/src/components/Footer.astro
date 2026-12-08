@@ -1,0 +1,76 @@
+<footer class="footer">
+  <div class="wrap">
+    <p class="footer-line">
+      <span>Opal is open source.</span>
+      <a href="https://github.com/jewl-labs/opal">Code on GitHub</a>
+    </p>
+    <a class="footer-word" href="/" aria-label="Opal, home">Opal</a>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    margin-top: clamp(4rem, 10vw, 8rem);
+    padding-top: 2rem;
+    border-top: 1px solid rgb(12 12 16 / 0.08);
+    overflow: hidden;
+  }
+
+  .footer-line {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    font-size: 0.9375rem;
+  }
+
+  .footer-line a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -12px;
+    color: var(--ink);
+  }
+
+  /* Flat Ink type. On hover a band of Light passes through the letters. */
+  .footer-word {
+    display: block;
+    width: fit-content;
+    margin-top: clamp(1.5rem, 4vw, 3rem);
+    font-size: clamp(6rem, 28vw, 22rem);
+    font-weight: 700;
+    line-height: 0.78;
+    padding-bottom: 0.14em;
+    letter-spacing: -0.05em;
+    text-decoration: none;
+    color: var(--ink);
+    background-image: linear-gradient(
+      100deg,
+      var(--ink) 0 35%,
+      var(--light-cyan) 41%,
+      var(--light-sky) 44%,
+      var(--light-lilac) 47%,
+      var(--light-pink) 50%,
+      var(--light-peach) 53%,
+      var(--ink) 59% 100%
+    );
+    background-size: 300% 100%;
+    background-position: 100% 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    transition: background-position 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .footer-word:hover,
+  .footer-word:focus-visible {
+    background-position: 0 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .footer-word:hover,
+    .footer-word:focus-visible {
+      background-position: 50% 0;
+    }
+  }
+</style>

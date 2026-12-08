@@ -1,0 +1,27 @@
+---
+import Base from "../layouts/Base.astro";
+
+const explorer =
+  "https://explorer.solana.com/address/9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji?cluster=devnet";
+---
+
+<Base
+  title="Opal"
+  description="A programmable resolution engine for markets on Solana. Pick how each question gets its answer."
+>
+  <section class="page wrap">
+    <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
+    <h1>A programmable resolution engine for markets on Solana</h1>
+    <div class="actions">
+      <a class="button button-primary" href="/docs">Read the docs</a>
+      <a class="button" href="/contact">Contact us</a>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .status {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+  }
+</style>
