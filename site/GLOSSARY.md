@@ -63,7 +63,7 @@ The near-black that carries all text and interface.
 _Avoid_: Black, primary, foreground
 
 **Light**:
-The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Stone**, the **Beam**, hover, focus and selection, and is never a flat fill or a text colour.
+The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Stone**, the **Beam**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
 **Stone**:
