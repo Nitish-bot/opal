@@ -1,15 +1,21 @@
-// The Prism. A beam of white light, a Question with every Outcome still
-// possible, splits at a glass pane into lines of Light: the Routes it could
-// take. They pass their Steps, come back together at a second pane and leave
-// as one colour, the Answer. It plays in a loop by its own clock, never by
-// scroll, and its canvas scrolls with the page, so a fast scroll can't make it
-// lag or jitter.
+// The Prism. Requests come in one after another as pulses of white light, a
+// Question with every Outcome still possible. Each splits at a mirror onto one
+// of several lines of Light, the Routes it could take, passes that Route's
+// Steps, and leaves through a second mirror as one colour: its Answer. The
+// stream never stops, and no two requests in a row take the same Route.
+//
+// It plays by its own clock, never by scroll, and its canvas scrolls with the
+// page, so a fast scroll can't make it lag or jitter.
 
-const LOOP = 8;
-// The Answer's band of Light, loop by loop.
-const ANSWERS = [2, 0, 3, 1, 4];
-// The Still: every line lit, the Answer just through.
-const STILL = 0.7;
+// A new request every INTERVAL seconds, each taking TRAVEL seconds to cross,
+// a little longer on the outer Routes.
+const INTERVAL = 0.75;
+const TRAVEL = 3.2;
+const ROUTES = [1, 3, 0, 2, 4, 1, 4, 2, 0, 3];
+// Up to this many requests in flight at once.
+const PULSES = 6;
+// The Still: a moment with several requests on different Routes.
+const STILL = 21.7;
 
 const vertex = /* glsl */ `#version 300 es
   void main() {
@@ -25,20 +31,15 @@ const fragment = /* glsl */ `#version 300 es
   uniform vec2 uSize;
   uniform vec3 uLight[5];
   uniform float uTime;
-  uniform float uFront;
-  uniform float uTail;
-  uniform float uHead;
-  uniform float uAnswer;
-  uniform float uSkew;
-  uniform float uShimmer;
+  uniform float uGlint;
+  // Per request: how far its head has come across the canvas (0 to 1), its
+  // Route, and how strongly it shows.
+  uniform vec3 uPulse[${PULSES}];
   out vec4 outColour;
 
   const vec3 INK = vec3(0.047, 0.047, 0.063);
-  const float PANE = 0.25;
-  // How much later the outermost lines arrive than the middle one: longer
-  // routes take longer, and the Answer waits for every one.
-  const float LAG = 0.06;
-  const float EDGE = 0.025;
+  const vec2 MIRROR = vec2(0.011, 0.25);
+  const vec2 STEP = vec2(0.0045, 0.028);
 
   float px;
   // Where the Beam splits, and where its lines merge again.
@@ -72,7 +73,7 @@ const fragment = /* glsl */ `#version 300 es
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
   }
 
-  // How far a line has bent out from the axis: none at either pane, all of
+  // How far a line has bent out from the axis: none at either mirror, all of
   // its offset between them.
   float bend(float x) {
     float u = (x - xSplit) / (xMerge - xSplit);
@@ -83,25 +84,47 @@ const fragment = /* glsl */ `#version 300 es
     return (float(k) - 2.0) * spread;
   }
 
-  // How late light reaches line k, a fraction "along" the way between panes.
-  float lagOf(int k, float along) {
-    return LAG * abs(float(k) - 2.0) / 2.0 * along;
+  // How far p is from Route k's line, measured across the line.
+  float routeDistance(vec2 p, int k) {
+    float o = offset(k);
+    float f = o * bend(p.x);
+    float slope = o * (bend(p.x + 0.002) - bend(p.x - 0.002)) / 0.004;
+    return abs(p.y - f) / sqrt(1.0 + slope * slope);
   }
 
-  // How lit a point is, given how far along the canvas it is and how late
-  // light reaches it.
-  float lit(float g, float lag) {
-    return (1.0 - smoothstep(uFront - lag - EDGE, uFront - lag, g)) * smoothstep(uTail - lag - EDGE, uTail - lag, g);
+  // A pulse: a bright, rounded head at "head" and a tail that fades behind it.
+  float comet(float g, float head) {
+    float behind = head - g;
+    return behind > 0.0 ? exp(-behind / 0.06) * (1.0 - smoothstep(0.12, 0.2, behind)) : gauss(behind, 0.004);
   }
 
-  // The bright head of light travelling along a line, with a short tail.
-  float comet(float g, float lag) {
-    float behind = uFront - lag - g;
-    return (behind > 0.0 ? exp(-behind / 0.04) : gauss(behind, 0.004)) * uHead;
-  }
-
-  float pane(vec2 p, float x) {
-    return roundBox(vec2(p.x - x - uSkew * p.y, p.y), vec2(0.014, PANE), 0.012);
+  // Silvered glass, straight up: shaded across its width like a polished edge,
+  // with a glint that drifts along it and a faint sheen of Light. No outline:
+  // its shading alone shapes it.
+  vec3 mirror(vec3 colour, vec2 q, vec2 size, float flash, vec3 tint) {
+    // Small mirrors keep their glow close.
+    float reach = min(0.018, size.y * 0.3);
+    float d = roundBox(q, size, size.x * 0.6);
+    float body = 1.0 - smoothstep(-px, px, d);
+    float across = clamp(q.x / size.x, -1.0, 1.0);
+    float along = q.y / size.y;
+    // Chrome-like bands across it: darker edges, a sharp highlight left of
+    // centre, a soft dip, then a second, gentler highlight.
+    float tone = 0.74 + 0.2 * smoothstep(1.0, 0.55, abs(across));
+    tone += 0.08 * gauss(across + 0.42, 0.16);
+    tone -= 0.05 * gauss(across - 0.15, 0.25);
+    tone += 0.03 * gauss(across - 0.6, 0.15);
+    // A glint that drifts along it.
+    tone += 0.05 * gauss(along - uGlint, 0.18) * (1.0 - abs(across));
+    tone += 0.025 * along;
+    vec3 glass = vec3(tone * 0.97, tone * 0.98, tone);
+    // A thin film of Light only at its rim.
+    vec3 film = light(0.5 + 0.5 * along + 0.15 * sin(uTime * 0.3));
+    glass = mix(glass, film * tone, 0.22 * smoothstep(0.6, 1.0, abs(across)));
+    glass = mix(glass, tint, 0.3 * flash);
+    float halo = exp(-max(d, 0.0) / reach) * (1.0 - body);
+    colour = mix(colour, tint, halo * 0.55 * flash);
+    return mix(colour, glass, body * 0.92);
   }
 
   void main() {
@@ -116,106 +139,92 @@ const fragment = /* glsl */ `#version 300 es
     float gSplit = xSplit / aspect + 0.5;
     float gMerge = xMerge / aspect + 0.5;
     float fade = smoothstep(0.0, 0.12, g) * (1.0 - smoothstep(0.88, 1.0, g));
+    float before = (1.0 - smoothstep(xSplit - px, xSplit + px, p.x)) * fade;
+    float between = smoothstep(xSplit, xSplit + 0.004, p.x) * (1.0 - smoothstep(xMerge - 0.004, xMerge, p.x));
+    float after = smoothstep(xMerge - px, xMerge + px, p.x) * fade;
     vec3 colour = vec3(1.0);
 
-    float dPane[2];
-    dPane[0] = pane(p, xSplit);
-    dPane[1] = pane(p, xMerge);
-    for (int i = 0; i < 2; i++) {
-      vec2 s = p - vec2((i == 0 ? xSplit : xMerge) + 0.05, -PANE - 0.05);
-      colour = mix(colour, INK, 0.06 * exp(-s.x * s.x / 0.006 - s.y * s.y / 0.0003));
-    }
-    float inside = 1.0 - smoothstep(-px, px, min(dPane[0], dPane[1]));
-    // Glass bends what's behind it a little.
-    float y = p.y + 0.008 * inside;
-
-    // The Beam: white on a soft haze of Ink, since white can't show on white
-    // without one, with a fringe of every colour at its edges.
-    float before = (1.0 - smoothstep(xSplit - px, xSplit + px, p.x)) * fade;
-    float beam = lit(g, 0.0) * before;
-    colour = mix(colour, INK, 0.07 * before * line(abs(y), 0.5 * px));
-    colour = mix(colour, INK, gauss(y, 0.04) * 0.1 * beam);
-    vec3 fringe = light(0.5 + 0.5 * sin(g * 9.0 - uTime * 0.8));
-    colour = mix(colour, fringe, gauss(abs(y) - 0.006, 0.0025) * 0.55 * beam);
-    colour = mix(colour, vec3(1.0), line(abs(y), 0.0035) * beam);
-    colour = mix(colour, fringe, comet(g, 0.0) * gauss(y, 0.012) * 0.5 * before);
-    colour = mix(colour, vec3(1.0), comet(g, 0.0) * line(abs(y), 0.004) * before);
-
-    // The Routes: one line of Light each, from pane to pane.
-    float between = smoothstep(xSplit, xSplit + 0.004, p.x) * (1.0 - smoothstep(xMerge - 0.004, xMerge, p.x));
-    float along = clamp((g - gSplit) / (gMerge - gSplit), 0.0, 1.0);
+    // The paths, faint while no request is on them: hairlines of Ink, each
+    // Route tinted with its band of Light.
+    colour = mix(colour, INK, 0.06 * (before + after) * line(abs(p.y), 0.5 * px));
     for (int k = 0; k < 5; k++) {
-      float o = offset(k);
-      float f = o * bend(p.x);
-      float slope = o * (bend(p.x + 0.002) - bend(p.x - 0.002)) / 0.004;
-      float d = abs(y - f) / sqrt(1.0 + slope * slope);
-      float lag = lagOf(k, along);
-      float on = lit(g, lag) * between;
+      float d = routeDistance(p, k);
       vec3 c = light(float(k) / 4.0);
-      // A faint rail of Ink shows each Route while no light is on it.
-      colour = mix(colour, INK, 0.07 * between * line(d, 0.5 * px));
-      float shimmer = 1.0 - uShimmer * 0.15 + uShimmer * 0.15 * sin(g * 60.0 - uTime * 5.0 + float(k) * 1.7);
-      colour = mix(colour, c, gauss(d, 0.012) * 0.3 * on);
-      colour = mix(colour, c * 0.84, line(d, px) * on * shimmer);
-      float head = comet(g, lag) * between;
-      colour = mix(colour, c, gauss(d, 0.009) * 0.6 * head);
-      colour = mix(colour, c * 0.8, line(d, 1.4 * px) * head);
+      colour = mix(colour, c * 0.9, 0.35 * between * line(d, 0.6 * px));
+      colour = mix(colour, INK, 0.035 * between * line(d, 0.5 * px));
+    }
 
-      // Its Steps: small panes of glass, one, two or three to a Route, each
-      // catching the Route's light as it passes.
+    // The requests.
+    float splitFlash = 0.0;
+    float mergeFlash = 0.0;
+    vec3 mergeTint = vec3(1.0);
+    for (int i = 0; i < ${PULSES}; i++) {
+      vec3 pulse = uPulse[i];
+      if (pulse.z <= 0.0) continue;
+      float head = pulse.x;
+      int k = int(pulse.y);
+      vec3 c = light(pulse.y / 4.0);
+      float tail = comet(g, head) * pulse.z;
+
+      // In, as white light on a haze of Ink, with a fringe of every colour.
+      float white = tail * before;
+      // White light, dispersed a little at its edges as by a prism: cool
+      // above, warm below, around a white core.
+      float haze = (head > g ? exp(-(head - g) / 0.06) : gauss(head - g, 0.015)) * pulse.z * before;
+      colour = mix(colour, INK, gauss(p.y, 0.018) * 0.13 * haze);
+      colour = mix(colour, light(0.15), gauss(p.y - 0.0042, 0.0016) * 0.7 * white);
+      colour = mix(colour, light(0.8), gauss(p.y + 0.0042, 0.0016) * 0.7 * white);
+      colour = mix(colour, vec3(1.0), line(abs(p.y), 0.0027) * white);
+
+      // Along its Route, in that Route's colour.
+      float d = routeDistance(p, k);
+      float along = tail * between;
+      float hot = gauss(g - head, 0.012);
+      colour = mix(colour, c, gauss(d, 0.014) * (0.5 + 0.25 * hot) * along);
+      colour = mix(colour, c * mix(0.84, 0.78, hot), line(d, mix(1.3, 2.0, hot) * px) * along);
+
+      // Out, as its Answer.
+      float out_ = tail * after;
+      colour = mix(colour, c, gauss(p.y, 0.014) * (0.5 + 0.25 * hot) * out_);
+      colour = mix(colour, c * mix(0.84, 0.78, hot), line(abs(p.y), mix(1.4, 2.0, hot) * px) * out_);
+
+      splitFlash = max(splitFlash, gauss(head - gSplit, 0.025) * pulse.z);
+      float m = gauss(head - gMerge, 0.025) * pulse.z;
+      if (m > mergeFlash) {
+        mergeFlash = m;
+        mergeTint = c;
+      }
+    }
+
+    // Each Route's Steps: small mirrors, one, two or three to a Route, that
+    // catch a request's light as it passes.
+    for (int k = 0; k < 5; k++) {
       int steps = k == 2 ? 3 : (k == 1 || k == 3 ? 2 : 1);
+      vec3 c = light(float(k) / 4.0);
       for (int s = 0; s < 3; s++) {
         if (s >= steps) break;
         float u = steps == 1 ? 0.5 : (steps == 2 ? 0.4 + 0.2 * float(s) : 0.34 + 0.16 * float(s));
         float x = mix(xSplit, xMerge, u);
-        vec2 q = vec2(p.x - x - uSkew * (p.y - o), p.y - o);
-        float dStep = roundBox(q, vec2(0.004, 0.026), 0.004);
         float gStep = x / aspect + 0.5;
-        float onStep = lit(gStep, lagOf(k, u));
-        float flash = gauss(uFront - lagOf(k, u) - gStep, 0.04) * uHead;
-        float body = 1.0 - smoothstep(-px, px, dStep);
-        colour = mix(colour, c, exp(-max(dStep, 0.0) / 0.01) * (1.0 - body) * (0.25 * onStep + 0.5 * flash));
-        colour = mix(colour, vec3(1.0), 0.6 * body);
-        colour = mix(colour, INK, 0.28 * (1.0 - smoothstep(0.0, 1.3 * px, abs(dStep))));
+        float flash = 0.0;
+        for (int i = 0; i < ${PULSES}; i++) {
+          if (int(uPulse[i].y) == k) flash = max(flash, gauss(uPulse[i].x - gStep, 0.03) * uPulse[i].z);
+        }
+        colour = mirror(colour, p - vec2(x, offset(k)), STEP, flash, c);
       }
     }
 
-    // The Answer: one band of Light, once every Route has come in.
-    vec3 answer = light(uAnswer / 4.0);
-    float after = smoothstep(xMerge - px, xMerge + px, p.x) * fade;
-    float through = lit(g, LAG) * after;
-    colour = mix(colour, INK, 0.07 * after * line(abs(y), 0.5 * px));
-    colour = mix(colour, answer, (gauss(y, 0.016) * 0.4 + gauss(y, 0.05) * 0.12) * through);
-    colour = mix(colour, answer * 0.82, line(abs(y), 1.7 * px) * through);
-    colour = mix(colour, answer, comet(g, LAG) * gauss(y, 0.012) * 0.7 * after);
-
-    // The panes, over the light they bend. The first glows with every colour
-    // as the Beam splits; the second with the Answer.
-    float split = gauss(uFront - gSplit, 0.05) * uHead + 0.2 * lit(gSplit, 0.0);
-    float merge = gauss(uFront - LAG - gMerge, 0.05) * uHead + 0.25 * lit(gMerge, LAG);
-    for (int i = 0; i < 2; i++) {
-      float d = dPane[i];
-      float body = 1.0 - smoothstep(-px, px, d);
-      float shine = 1.0 - smoothstep(-PANE, PANE, p.y);
-      vec3 glow = i == 0 ? light(fract(p.y * 1.6 + uTime * 0.2)) : answer;
-      float halo = exp(-max(d, 0.0) / 0.02) * (1.0 - body);
-      colour = mix(colour, glow, halo * 0.6 * (i == 0 ? split : merge));
-      colour = mix(colour, INK, 0.025 * body);
-      colour = mix(colour, vec3(1.0), 0.4 * body * shine);
-      colour = mix(colour, INK, 0.3 * (1.0 - smoothstep(0.0, 1.4 * px, abs(d))));
-      colour = mix(colour, vec3(1.0), 0.9 * (1.0 - smoothstep(0.0, 1.2 * px, abs(d + 2.5 * px))));
-    }
+    // The two mirrors: the first flares with every colour as a request
+    // splits, the second with the colour of the Answer leaving it.
+    vec3 spectrum = light(0.5 + 0.5 * sin(p.y * 9.0 + uTime));
+    colour = mirror(colour, p - vec2(xSplit, 0.0), MIRROR, splitFlash, spectrum);
+    colour = mirror(colour, p - vec2(xMerge, 0.0), MIRROR, mergeFlash, mergeTint);
 
     // Written so that, over the white page, it shows exactly this colour.
     float alpha = 1.0 - min(min(colour.r, colour.g), colour.b);
     outColour = vec4(colour - (1.0 - alpha), alpha);
   }
 `;
-
-const ease = (from: number, to: number, x: number) => {
-  const t = Math.min(Math.max((x - from) / (to - from), 0), 1);
-  return t * t * (3 - 2 * t);
-};
 
 // The five colours of Light, read from the page so CSS stays their one source.
 function readLight() {
@@ -253,40 +262,44 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   const u = {
     size: at("uSize"),
     time: at("uTime"),
-    front: at("uFront"),
-    tail: at("uTail"),
-    head: at("uHead"),
-    answer: at("uAnswer"),
-    skew: at("uSkew"),
+    glint: at("uGlint"),
+    pulse: at("uPulse"),
   };
   gl.uniform3fv(at("uLight"), readLight());
 
   const phone = matchMedia("(max-width: 767px), (pointer: coarse)").matches;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  // Phones draw the lines without their shimmer.
-  gl.uniform1f(at("uShimmer"), phone ? 0 : 1);
-
-  // The light travels from just off the left edge to just past the right,
-  // plus the lag of the outermost Routes.
-  const span = (x: number) => x * 1.15 - 0.05;
 
   let clock = 0;
   let tilt = 0;
   let pointer = 0;
+  const pulses = new Float32Array(PULSES * 3);
+
+  // Which requests are in flight at a moment, worked out from the clock alone,
+  // so the stream has no state and the Still is just one moment of it.
+  function requests(seconds: number) {
+    pulses.fill(0);
+    let slot = 0;
+    const longest = TRAVEL * 1.2;
+    for (let n = Math.ceil((seconds - longest) / INTERVAL); n * INTERVAL <= seconds && slot < PULSES; n++) {
+      const route = ROUTES[((n % ROUTES.length) + ROUTES.length) % ROUTES.length];
+      const t = (seconds - n * INTERVAL) / (TRAVEL * (1 + 0.1 * Math.abs(route - 2)));
+      if (t < 0 || t > 1) continue;
+      // The head runs from just off the left edge until its tail has left
+      // the right one, fading in and out at the ends.
+      pulses.set([-0.06 + t * 1.3, route, Math.min(t / 0.06, 1)], slot * 3);
+      slot++;
+    }
+  }
 
   function draw() {
-    const still = reduced.matches;
-    const seconds = still ? STILL * LOOP : clock;
-    const phase = (seconds % LOOP) / LOOP;
-    const loop = Math.floor(seconds / LOOP);
+    const seconds = reduced.matches ? STILL : clock;
+    requests(seconds);
     gl!.viewport(0, 0, canvas.width, canvas.height);
     gl!.uniform2f(u.size, canvas.width, canvas.height);
     gl!.uniform1f(u.time, seconds);
-    gl!.uniform1f(u.front, span(ease(0.04, 0.62, phase)));
-    gl!.uniform1f(u.tail, span(ease(0.8, 1, phase)));
-    gl!.uniform1f(u.head, still ? 0 : ease(0.04, 0.1, phase) * (1 - ease(0.58, 0.66, phase)));
-    gl!.uniform1f(u.answer, ANSWERS[loop % ANSWERS.length]);
-    gl!.uniform1f(u.skew, 0.12 + tilt * 0.14);
+    gl!.uniform1f(u.glint, 0.6 * Math.sin(seconds * 0.35) + tilt);
+    gl!.uniform3fv(u.pulse, pulses);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
   }
 

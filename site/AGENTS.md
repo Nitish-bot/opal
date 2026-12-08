@@ -24,7 +24,8 @@ The website for opalhq.xyz: an Astro site with a landing page, docs at `/docs`, 
 
 The founder judged four prototypes for the Hero's visual and chose light through glass (#64), now the Prism. It shows that a Question can take any of several Routes before it becomes an Answer. It doesn't draw or name any one Route: that is Routes' job, in words and the Question card.
 
-- It plays by its own clock, never by scroll position.
+- It plays by its own clock, never by scroll position: a steady stream of requests, each on a different Route from the one before, with no pause and no moment where every Route is lit at once.
+- Its mirrors stand straight and are shaded like polished metal, with no outline or drop shadow.
 - Its canvas sits in the page and scrolls with it. A canvas fixed over the viewport and moved to follow an element lags native scrolling and jitters on a fast scroll, so don't bring one back.
 - It draws only while on screen, and its shader is raw WebGL 2: no three.js.
 
