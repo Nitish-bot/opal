@@ -41,7 +41,7 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     justify-content: space-between;
     gap: 1rem;
     padding: 0 0.5rem 0 1.25rem;
-    border: 1px solid rgb(12 12 16 / 0.08);
+    border: 1px solid var(--hairline);
     border-radius: var(--radius-pill);
     background: rgb(255 255 255 / 0.72);
     backdrop-filter: blur(16px) saturate(1.4);
@@ -70,7 +70,8 @@ const path = Astro.url.pathname.replace(/\/$/, "");
   }
 
   li a {
-    padding: 0 0.875rem;
+    --pad: 0.875rem;
+    padding: 0 var(--pad);
     border-radius: var(--radius-pill);
     font-weight: 500;
     background-image: linear-gradient(var(--ink), var(--ink));
@@ -80,9 +81,10 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     transition: background-size 200ms ease;
   }
 
+  /* The underline spans the label, inside the link's padding. */
   li a:hover,
   li a[aria-current="page"] {
-    background-size: calc(100% - 1.75rem) 1.5px;
+    background-size: calc(100% - 2 * var(--pad)) 1.5px;
   }
 
   @media (max-width: 420px) {
@@ -91,12 +93,7 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     }
 
     li a {
-      padding: 0 0.5rem;
-    }
-
-    li a:hover,
-    li a[aria-current="page"] {
-      background-size: calc(100% - 1rem) 1.5px;
+      --pad: 0.5rem;
     }
   }
 </style>

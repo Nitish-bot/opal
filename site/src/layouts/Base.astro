@@ -12,7 +12,7 @@ interface Props {
 }
 
 const { title, description, image = "/share.png" } = Astro.props;
-const fullTitle = title === "Opal" ? title : `${title} | Opal`;
+const fullTitle = Astro.url.pathname === "/" ? title : `${title} | Opal`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const imageUrl = new URL(image, Astro.site);
 ---
