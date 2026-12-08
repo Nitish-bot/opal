@@ -1,12 +1,12 @@
 ---
-// The Stone. Without JavaScript or WebGL the Stand-in shows in its place.
+// The Prism. Without JavaScript or WebGL 2 the Stand-in shows in its place.
 ---
 
 <div
-  class="stone"
-  data-stone
+  class="prism"
+  data-prism
   role="img"
-  aria-label="A clear, cut stone. A beam of white light, with every outcome still possible, enters it and leaves as a single colour: the answer."
+  aria-label="A beam of white light, a question with every outcome still possible, splits into several lines of light, the routes it could take. They come back together and leave as one colour: the answer."
 >
   <div class="stand-in" aria-hidden="true"></div>
   <canvas aria-hidden="true"></canvas>
@@ -16,27 +16,24 @@
 </script>
 
 <script>
-  const root = document.querySelector<HTMLElement>("[data-stone]")!;
+  const root = document.querySelector<HTMLElement>("[data-prism]")!;
+  const canvas = root.querySelector("canvas")!;
   const standIn = () => (root.dataset.state = "stand-in");
 
-  // three.js needs WebGL 2.
-  const probe = document.createElement("canvas").getContext("webgl2");
-  probe?.getExtension("WEBGL_lose_context")?.loseContext();
-
-  // The Stone loads only once the page has, so the headline and buttons come first.
+  // The Prism loads only once the page has, so the headline and buttons come first.
   function load() {
-    const mount = () => import("../scripts/stone").then((stone) => stone.mount(root)).catch(standIn);
-    if ("requestIdleCallback" in window) requestIdleCallback(mount, { timeout: 1000 });
+    const mount = () => import("../scripts/prism").then((prism) => prism.mount(root, canvas)).catch(standIn);
+    if ("requestIdleCallback" in window) requestIdleCallback(mount, { timeout: 600 });
     else setTimeout(mount, 100);
   }
 
-  if (!probe) standIn();
+  if (!("WebGL2RenderingContext" in window)) standIn();
   else if (document.readyState === "complete") load();
   else addEventListener("load", load, { once: true });
 </script>
 
 <style>
-  .stone {
+  .prism {
     position: relative;
     aspect-ratio: 1 / 0.8;
   }
@@ -47,7 +44,7 @@
     width: 100%;
     height: 100%;
     opacity: 0;
-    transition: opacity 900ms ease;
+    transition: opacity 1.2s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   [data-state="live"] canvas,
@@ -55,7 +52,7 @@
     opacity: 1;
   }
 
-  /* The Stand-in: the Light gradient in the Stone's shape, glowing softly. */
+  /* The Stand-in: the Light gradient, glowing softly. */
   .stand-in {
     position: absolute;
     inset: 24% 22%;
@@ -78,7 +75,7 @@
     visibility: hidden;
   }
 
-  .stone:not([data-state]) .stand-in,
+  .prism:not([data-state]) .stand-in,
   [data-state="stand-in"] .stand-in {
     visibility: visible;
   }
