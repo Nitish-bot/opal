@@ -1,5 +1,5 @@
-// Acts as Opal's Admin and as an Integrator on the Surfpool validator, through
-// the Solana Kit client generated from Opal's IDL.
+// Acts as Opal's Admin and as an Integrator, on devnet or on the tests' Surfpool
+// fork of it, through the Solana Kit client generated from Opal's IDL.
 import { CryptoHasher } from 'bun'
 import { getCreateAssociatedTokenIdempotentInstructionAsync, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token'
 import {
@@ -32,7 +32,7 @@ import {
 	getRequestAttemptInstruction,
 	OPAL_PROGRAM_ADDRESS,
 	type SpecificationArgs,
-} from './opal-client'
+} from '../opal-client'
 import devnetConfig from '../config.devnet.json'
 
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
@@ -82,7 +82,7 @@ export const connectToSolana = (rpcUrl: string, rpcSubscriptionsUrl: string) => 
 		return signer
 	}
 
-	return { rpc, sendTransaction, fund, createFundedSigner }
+	return { rpc, rpcSubscriptions, sendTransaction, fund, createFundedSigner }
 }
 
 /** The bytes Opal's Config stores for a workflow name: the first 10 hex characters of its SHA-256. */
@@ -102,8 +102,9 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
 }
 
 /**
- * Initializes Opal's Config with a Fee of zero, trusting the mock forwarder
- * and the simulator's reports for the named workflow.
+ * Initializes Opal's Config with a Fee of zero, naming the upgrade authority
+ * as the Admin and its USDC account as the treasury, and trusting the mock
+ * forwarder and the simulator's reports for the named workflow.
  */
 export const initializeConfig = async (
 	solana: Solana,
@@ -114,7 +115,7 @@ export const initializeConfig = async (
 		programAddress: BPF_LOADER_UPGRADEABLE,
 		seeds: [getAddressEncoder().encode(OPAL_PROGRAM_ADDRESS)],
 	})
-	const treasury = await createUsdcAccount(solana, upgradeAuthority, (await generateKeyPairSigner()).address)
+	const treasury = await createUsdcAccount(solana, upgradeAuthority, upgradeAuthority.address)
 	await solana.sendTransaction(upgradeAuthority, [
 		await getInitializeConfigInstructionAsync({
 			upgradeAuthority,
@@ -139,16 +140,19 @@ export type QuestionInput = {
 	specification: SpecificationArgs
 	outcomeCount: number
 	askTime: bigint
-	minimumConfidence: number
-	// Defaults to 7 days after the Ask time.
+	// Opal's defaults apply to the settings left out.
+	minimumConfidence?: number
 	deadline?: bigint
+	attemptInterval?: bigint
 	reviewer?: Address
+	reviewerCanOverrule?: boolean
+	// Defaults to a day when there is a Reviewer.
+	reviewWindow?: bigint
 }
 
-// Any Review window from 1 second to 10 days is valid.
-const REVIEW_WINDOW = 86_400n
+const DEFAULT_REVIEW_WINDOW = 86_400n
 
-/** Creates a Question, as an Integrator paying its own zero Fee. */
+/** Creates a Question, as an Integrator paying its own Fee from its USDC account. */
 export const createQuestion = async (
 	solana: Solana,
 	integrator: KeyPairSigner,
@@ -170,15 +174,19 @@ export const createQuestion = async (
 			outcomeCount: input.outcomeCount,
 			askTime: input.askTime,
 			deadline: input.deadline ?? null,
-			attemptInterval: null,
-			minimumConfidence: input.minimumConfidence,
+			attemptInterval: input.attemptInterval ?? null,
+			minimumConfidence: input.minimumConfidence ?? null,
 			reviewer: input.reviewer ?? null,
-			reviewerCanOverrule: false,
-			reviewWindow: input.reviewer ? REVIEW_WINDOW : 0n,
+			reviewerCanOverrule: input.reviewerCanOverrule ?? false,
+			reviewWindow: input.reviewer ? (input.reviewWindow ?? DEFAULT_REVIEW_WINDOW) : 0n,
 		}),
 	])
 	return question
 }
 
-export const requestAttempt = (solana: Solana, requester: KeyPairSigner, question: Address) =>
-	solana.sendTransaction(requester, [getRequestAttemptInstruction({ question })])
+/** Requests an Attempt for each Question, in one transaction. */
+export const requestAttempts = (solana: Solana, requester: KeyPairSigner, questions: Array<Address>) =>
+	solana.sendTransaction(
+		requester,
+		questions.map((question) => getRequestAttemptInstruction({ question })),
+	)

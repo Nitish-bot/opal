@@ -10,8 +10,8 @@ import {
 	startEnvironment,
 	storeSpecification,
 } from './environment'
-import { fetchQuestion, QuestionState, type SpecificationArgs } from './opal-client'
-import { createQuestion, requestAttempt } from './opal'
+import { fetchQuestion, QuestionState, type SpecificationArgs } from '../opal-client'
+import { createQuestion, requestAttempts } from '../devnet/opal'
 import { simulate } from './simulate'
 import { getChoiceResponse, startArweaveStub, startParallelStub } from './stubs'
 import { getFreePort } from './surfpool'
@@ -81,7 +81,7 @@ describeWithSimulator("the workflow's Specification checks", () => {
 			askTime: clock.unixTimestamp,
 			minimumConfidence: 67,
 		})
-		const signature = await requestAttempt(solana, integrator, question)
+		const signature = await requestAttempts(solana, integrator, [question])
 		const earlierRequestCount = parallel.requests.length
 		const simulation = await simulate({
 			rpcUrl: surfpool.url,

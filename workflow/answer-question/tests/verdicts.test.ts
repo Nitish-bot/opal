@@ -19,13 +19,13 @@ import {
 	QuestionState,
 	REQUEST_LIFETIME,
 	type SpecificationArgs,
-} from './opal-client'
+} from '../opal-client'
 import {
 	createQuestion,
 	type QuestionInput,
-	requestAttempt,
+	requestAttempts,
 	type Solana,
-} from './opal'
+} from '../devnet/opal'
 import { simulate } from './simulate'
 import {
 	ERROR_RESPONSE,
@@ -86,7 +86,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 			minimumConfidence: MINIMUM_CONFIDENCE,
 			...settings,
 		})
-		return { question, signature: await requestAttempt(solana, integrator, question) }
+		return { question, signature: await requestAttempts(solana, integrator, [question]) }
 	}
 
 	/** Runs the workflow on the request in `signature`, with Parallel's stand-in replying as given. */
@@ -212,7 +212,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		const { question, signature } = await createAndRequest()
 		const { unixTimestamp } = await fetchSysvarClock(solana.rpc)
 		await setClock(surfpool, unixTimestamp + REQUEST_LIFETIME)
-		await requestAttempt(solana, integrator, question)
+		await requestAttempts(solana, integrator, [question])
 		await assertRunStops(question, signature)
 	})
 })
