@@ -10,20 +10,29 @@ The website for opalhq.xyz: an Astro site with a landing page, docs at `/docs`, 
 
 ## Rules
 
-- **Ink and Light.** All text and interface is Ink. Light is the opal spectrum, whose five colours are in `src/styles/tokens.css`. It appears only as light: in the Stone, the Beam, hover and focus. It is never a flat fill or a text colour.
+- **Ink and Light.** All text and interface is Ink. Light is the opal spectrum, whose five colours are in `src/styles/tokens.css`. It appears only as light: in the Prism, the Beam, the code block's top edge in the Dark band, hover and focus. It is never a flat fill or a text colour.
 - **The Dark theme.** Only the docs have one: paper text on an Ink ground, picked with a light and dark switch that follows the system theme until the visitor chooses a theme. Light stays light there too, never a fill or a text colour.
-- **Type.** Fonts load from the site itself, never from a third party. Figtree stands in for Basic Sans through `--font-display` in `src/styles/tokens.css`, so changing that one variable swaps the face, in the docs too. Geist Mono is for Callouts, code and handles, such as a Channel's @name or address.
+- **Type.** Fonts load from the site itself, never from a third party. Figtree stands in for Basic Sans through `--font-display` in `src/styles/tokens.css`, so changing that one variable swaps the face, in the docs too. Geist Mono is for small labels, code and handles, such as a Channel's @name or address.
 - **Defined terms.** Write them in lowercase on the landing page and the blog. Capitalise them in the docs and on the Question card.
 - **Claims.** Never call Opal an oracle. Never say "audited" until an audit report exists. Never mention a bonded, dispute-and-token-vote route, and never suggest Integrators can compose their own Routes.
 - **Docs follow the program.** The docs describe only what the program does. A program PR that changes how Integrators use Opal updates the docs and landing page in the same PR.
-- **Motion.** The page scrolls normally. The only pinned section is Routes. Under reduced motion nothing moves: the Stone becomes the Still, with no smooth scrolling or scrubbing.
-- **One scene.** The Stone is the only WebGL scene on the site.
+- **Motion.** The page scrolls normally. The only pinned section is Routes. Under reduced motion nothing moves: the Prism becomes the Still, with no smooth scrolling or scrubbing.
+- **One scene.** The Prism is the only WebGL scene on the site.
 - **Privacy.** No cookies and no consent banner.
 - **Every page** has a title, a description and a share image. Build pages on `src/layouts/Base.astro`, which also gives them the nav, the skip link and the Footer. The docs are the exception: Starlight lays them out, with the shared nav links from `src/components/nav-links.ts` in its header and no Footer, and each docs page sets its title and description in its frontmatter, with the share image from `astro.config.mjs`.
 
-## The Stone gate
+## The Prism
 
-The Stone is built first, as a prototype on a preview link, and nothing else on the landing page is built until the founder has judged it at phone and desktop sizes. If it fails, the Disc chain replaces it in both places it appears, the Hero and Routes. Don't build Routes or the Hero's final form around the Stone before that verdict.
+The founder judged four prototypes for the Hero's visual and chose light through glass (#64), now the Prism. It shows that a Question can take any of several Routes before it becomes an Answer. It doesn't draw or name any one Route: that is Routes' job, in words and the Question card.
+
+- It plays by its own clock, never by scroll position: a steady stream of Questions, a new one every half second, each on a different Route from the one before, with no pause and no moment where every Route is lit at once. On first showing it draws itself in, in about a second: the lines run out from the left, the slabs rise from the axis, and one glint runs down the glass as they settle, before the first Question sets off.
+- At rest it is a diagram in Ink hairlines, with no labels: the headline beside it says what it is. Colour means a Question is there: a Route and its Beads light only as one passes, then fade. While a Question is held in the first slab every Route glows briefly at its start, then only the one it takes carries it on.
+- Questions come in as Ink and leave as one colour of Light, deepened enough to read on white.
+- Questions never move at a constant speed. The first slab catches each one and launches it, it crosses fast, and the second slab brakes it hard and lets it go at an easy pace, as its Answer. Its speed is set by where it is, and its streak runs back to where its head was a moment before, so it stretches in flight and gathers to a point in the glass.
+- Its two slabs are thick dichroic glass, standing straight and seen from between them, so each shows its inner side. Against white, dichroic glass shows the colour it lets through, and the colour it reflects only at glancing angles, so: the face is all but clear, tinted faintly; the bevels round it darken where they turn away, take the reflected colour and catch the light along the top; the side shows the film edge-on at its most saturated. The glass shifts the line seen through it, as a slab does, and squeezes it into the bevels, split into colours. Its far face shows faintly through its near one. It casts a soft shadow, and a seam of the colour it lets through on the page beyond it. A Question passing lights it from inside, and the light runs along the glass to its ends. Its film's colours pool, drift and turn with the pointer.
+- Lines keep their weight in CSS pixels at any density. It draws at the screen's own pixel ratio, up to three, within about two million pixels a frame.
+- Its canvas sits in the page and scrolls with it. A canvas fixed over the viewport and moved to follow an element lags native scrolling and jitters on a fast scroll, so don't bring one back.
+- It draws only while on screen, and its shader is raw WebGL 2: no three.js.
 
 ## Hosting
 

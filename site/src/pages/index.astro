@@ -1,15 +1,136 @@
 ---
 import Base from "../layouts/Base.astro";
-import Stone from "../components/Stone.astro";
+import Prism from "../components/Prism.astro";
 
 const explorer =
   "https://explorer.solana.com/address/9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji?cluster=devnet";
+const github = "https://github.com/jewl-labs/opal";
+
+// Creating the Example Question on panel → review, with the client that
+// `anchor codama generate` builds from Opal's IDL.
+const code = `import { getCreateQuestionInstructionAsync } from "./opal-client";
+
+// In the same transaction as your market.
+const createQuestion = await getCreateQuestionInstructionAsync({
+  creator,
+  payer,
+  feeMint,
+  payerTokenAccount,
+  treasury,
+  tokenProgram,
+  id,
+  specification, // its Arweave address, length and hash
+  outcomeCount: 4, // Alice, Bob, Carol, Other
+  askTime,
+  deadline: null, // 7 days after the ask time
+  attemptInterval: null, // 12 hours
+  minimumConfidence: null, // 67%
+  // The route: panel → review. A panel answers, then
+  // your reviewer can veto or overrule it for a day.
+  reviewer,
+  reviewerCanOverrule: true,
+  reviewWindow: 86_400n,
+});`;
+
+const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Comments are set apart from the code they explain.
+const highlighted = code
+  .split("\n")
+  .map((line) => {
+    const at = line.indexOf("//");
+    if (at < 0) return escape(line);
+    return `${escape(line.slice(0, at))}<span class="comment">${escape(line.slice(at))}</span>`;
+  })
+  .join("\n");
+
+const problems = [
+  {
+    title: "Built once, shared by every venue",
+    text: "Each venue writes its own resolution and carries its own risk of getting it wrong. It is the part that can least afford a bug, so it should be built once, done right and shared.",
+  },
+  {
+    title: "Grow without rebuilding",
+    text: "A new venue starts with one key deciding everything, then outgrows it. With Opal you pick the route per question, so you move to a stronger one on your next question, on the same integration.",
+  },
+];
+
+const beyond = [
+  {
+    kind: "A DAO decision",
+    question: "Did the grantee ship milestone two by 1 March?",
+    text: "A panel answers from the public record, and the DAO's multisig reviews the answer before the treasury releases the next payment.",
+  },
+  {
+    kind: "An awards vote",
+    question: "Which project wins best new protocol?",
+    text: "The judges you list each vote onchain, and the outcome they pick is the answer.",
+  },
+];
+
+const trust = [
+  {
+    title: "The specification is fixed by its hash",
+    text: "A question records its specification's SHA-256 hash when it is created, so its rules can't change afterwards.",
+  },
+  {
+    title: "Everything happens onchain",
+    text: "Every question, answer and decision is recorded on Solana, where anyone can check it.",
+  },
+  { title: "Final once resolved", text: "Once a question is resolved, its answer never changes." },
+  {
+    title: "Opal holds no market funds",
+    text: "Your market keeps its own funds and settles them from the answer. Opal only records it.",
+  },
+  {
+    title: "Open source",
+    text: "The program and the workflow that answers questions are public on GitHub.",
+    link: { href: github, label: "See the code" },
+  },
+];
+
+const live = [
+  { route: "key", text: "One key you name, which may be a multisig, posts the answer." },
+  { route: "panel", text: "A panel of LLMs posts the answer." },
+  { route: "panel → review", text: "A panel posts the answer, and in its review window your reviewer can veto it, or overrule it if you allow." },
+  { route: "vote", text: "A list of voters you set picks the outcome." },
+];
+
+const faq = [
+  {
+    q: "What does void mean?",
+    a: "Void is the answer when a question can't be answered: the panel finds no outcome in three attempts, the deadline passes first, or a reviewer vetoes the answer. What void means for your market's funds is up to you, so say so before anyone trades.",
+  },
+  {
+    q: "Which routes are there besides key, panel → review and vote?",
+    a: "A panel on its own, whose answer is final as soon as it is posted, is live too. Panel → vote, where voters can change the panel's answer, comes next.",
+  },
+  {
+    q: "Who pays the fee, and in what?",
+    a: "The payer you name when you create a question pays one flat fee for it, in USDC, in the same transaction.",
+  },
+  {
+    q: "What happens if the panel can't decide?",
+    a: "It reports no answer, and the question stays pending. Anyone can request its next attempt once its attempt interval has passed: 12 hours, unless you set another. After three attempts without an answer, or once its deadline passes, the question ends void.",
+  },
+  {
+    q: "Does Opal hold funds?",
+    a: "No. Your market holds its own funds and settles them from the answer. Opal takes only its fee.",
+  },
+];
 ---
 
 <Base
   title="Opal"
   description="A programmable resolution engine for markets on Solana. Pick how each question gets its answer."
 >
+  <script is:inline>
+    // Headings start hidden only where they will reveal, and never for long.
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.documentElement.classList.add("reveal");
+      setTimeout(() => document.documentElement.classList.remove("reveal"), 3000);
+    }
+  </script>
+
   <section class="hero wrap">
     <div class="copy">
       <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
@@ -19,11 +140,155 @@ const explorer =
         <a class="button" href="/contact">Contact us</a>
       </div>
     </div>
-    <Stone />
+    <Prism />
+  </section>
+
+  <section class="section wrap" aria-labelledby="problem">
+    <h2 id="problem" data-reveal>Every venue rebuilds the one part that can't go wrong</h2>
+    <ol class="points">
+      {
+        problems.map((point, i) => (
+          <li>
+            <span class="mono">0{i + 1}</span>
+            <h3>{point.title}</h3>
+            <p>{point.text}</p>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <section class="section wrap" id="routes" aria-labelledby="routes-heading">
+    <div class="gap">
+      <p class="mono">routes · to come</p>
+      <h2 id="routes-heading">Start with a key, grow into what your market needs</h2>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="integrators">
+    <div class="band-inner wrap">
+      <div class="band-copy">
+        <h2 id="integrators" data-reveal>One instruction, in your market's own transaction</h2>
+        <p>
+          Create the question alongside your market and pick its route. Bind your market to the question and an
+          outcome, then settle as soon as the answer is final.
+        </p>
+        <div class="actions">
+          <a class="button button-light" href="/docs">Read the docs</a>
+        </div>
+      </div>
+      <figure class="example">
+        <figcaption class="mono">Example question · the 2028 US presidential election</figcaption>
+        <pre class="code" tabindex="0" aria-label="Creating the example question in TypeScript"><code set:html={highlighted} /></pre>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section wrap" aria-labelledby="beyond">
+    <h2 id="beyond" data-reveal>Beyond markets</h2>
+    <p class="lead">Any question with a fixed list of outcomes can get its answer from Opal.</p>
+    <div class="cards">
+      {
+        beyond.map((item) => (
+          <article class="card">
+            <p class="mono">{item.kind}</p>
+            <h3>{item.question}</h3>
+            <p>{item.text}</p>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="section wrap" aria-labelledby="trust">
+    <h2 id="trust" data-reveal>What holds on every route</h2>
+    <ul class="trust">
+      {
+        trust.map((item) => (
+          <li>
+            <h3>{item.title}</h3>
+            <p>
+              {item.text}
+              {item.link && (
+                <>
+                  {" "}
+                  <a href={item.link.href}>{item.link.label}</a>
+                </>
+              )}
+            </p>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="section wrap" aria-labelledby="roadmap">
+    <h2 id="roadmap" data-reveal>Roadmap</h2>
+    <div class="roadmap">
+      <div>
+        <p class="mono">Live on devnet</p>
+        <ul>
+          {
+            live.map((item) => (
+              <li>
+                <strong>{item.route}</strong>
+                <span>{item.text}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+      <div>
+        <p class="mono">Next</p>
+        <ul>
+          <li>
+            <strong>panel → vote</strong>
+            <span>A panel posts the answer, and a vote can change it in its window.</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" aria-labelledby="faq">
+    <h2 id="faq" data-reveal>Questions</h2>
+    <div class="faq">
+      {
+        faq.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="close wrap" aria-labelledby="close">
+    <h2 id="close" data-reveal>Pick how your next question gets its answer</h2>
+    <div class="actions">
+      <a class="button button-primary" href="/docs">Read the docs</a>
+      <a class="button" href="/contact">Contact us</a>
+    </div>
   </section>
 </Base>
 
+<script>
+  import "../scripts/motion";
+</script>
+
 <style>
+  :global(html.reveal [data-reveal]) {
+    visibility: hidden;
+  }
+
+  /* Each section is at least one screen under the nav. */
+  .hero,
+  .section,
+  .band {
+    min-height: calc(100svh - 4.625rem);
+  }
+
   .hero {
     display: grid;
     gap: 1rem;
@@ -46,11 +311,302 @@ const explorer =
     max-width: 16ch;
   }
 
+  h2 {
+    font-size: clamp(2rem, 4.2vw, 3.25rem);
+    max-width: 20ch;
+  }
+
+  h3 {
+    font-size: 1.25rem;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .section {
+    display: grid;
+    gap: clamp(2rem, 4vw, 3rem);
+    align-content: center;
+    padding-block: clamp(4rem, 10vw, 8rem);
+  }
+
+  .lead {
+    margin-top: -1rem;
+    max-width: 46ch;
+    font-size: 1.125rem;
+  }
+
+  ol,
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .points {
+    display: grid;
+    gap: 2.5rem;
+  }
+
+  .points li,
+  .trust li {
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .points p,
+  .trust p {
+    max-width: 46ch;
+  }
+
+  /* Routes is built next; until then the gap is marked. */
+  .gap {
+    display: grid;
+    gap: 1rem;
+    align-content: center;
+    min-height: 60svh;
+    padding: clamp(2rem, 5vw, 4rem);
+    border: 1px dashed rgb(12 12 16 / 0.25);
+    border-radius: 1.5rem;
+  }
+
+  .band {
+    display: grid;
+    align-items: center;
+    padding-block: clamp(4rem, 10vw, 8rem);
+    color: var(--paper);
+    background: var(--ink);
+  }
+
+  .band-inner {
+    display: grid;
+    gap: clamp(2rem, 5vw, 4rem);
+    align-items: center;
+  }
+
+  .band-copy {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .band-copy p {
+    max-width: 42ch;
+    font-size: 1.125rem;
+  }
+
+  /* Focus on Ink shows as a Paper ring, still glowing with Light. */
+  .band :focus-visible {
+    outline-color: var(--paper);
+  }
+
+  .example {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    min-width: 0;
+  }
+
+  .example figcaption {
+    color: rgb(255 255 255 / 0.7);
+  }
+
+  .button-light {
+    color: var(--ink);
+    border-color: var(--paper);
+    background: var(--paper);
+  }
+
+  /* The code catches Light along its top edge. */
+  .code {
+    position: relative;
+    margin: 0;
+    padding: 1.5rem;
+    overflow-x: auto;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 1rem;
+    background: rgb(255 255 255 / 0.03);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    font-size: 0.8125rem;
+    line-height: 1.7;
+  }
+
+  .code::before {
+    content: "";
+    position: absolute;
+    inset: -1px 10% auto;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--light-cyan),
+      var(--light-lilac),
+      var(--light-pink),
+      var(--light-peach),
+      transparent
+    );
+    box-shadow: 0 0 18px 1px var(--light-lilac);
+    opacity: 0.8;
+  }
+
+  .code :global(.comment) {
+    color: rgb(255 255 255 / 0.6);
+  }
+
+  .cards {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .card {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+    padding: clamp(1.5rem, 3vw, 2.25rem);
+    border: 1px solid var(--hairline);
+    border-radius: 1.5rem;
+  }
+
+  .card h3 {
+    font-size: clamp(1.375rem, 2.4vw, 1.75rem);
+    max-width: 22ch;
+  }
+
+  .trust {
+    display: grid;
+    gap: 2rem;
+  }
+
+  .roadmap {
+    display: grid;
+    gap: 2.5rem;
+  }
+
+  .roadmap ul {
+    display: grid;
+    margin-top: 1rem;
+  }
+
+  .roadmap li {
+    display: grid;
+    gap: 0.25rem;
+    padding-block: 1rem;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .roadmap strong {
+    font-size: 1.25rem;
+  }
+
+  .faq {
+    display: grid;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  details {
+    border-top: 1px solid var(--hairline);
+  }
+
+  summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    align-items: center;
+    min-height: 48px;
+    padding-block: 1.25rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: "+";
+    font-family: var(--font-mono);
+    font-weight: 400;
+    transition: transform 200ms ease;
+  }
+
+  details[open] summary::after {
+    transform: rotate(45deg);
+  }
+
+  details p {
+    max-width: 60ch;
+    padding-bottom: 1.5rem;
+  }
+
+  .close {
+    display: grid;
+    gap: 2rem;
+    justify-items: center;
+    align-content: center;
+    min-height: 50svh;
+    padding-block: clamp(4rem, 10vw, 8rem) 0;
+    text-align: center;
+  }
+
+  .close .actions {
+    justify-content: center;
+  }
+
+  @media (min-width: 768px) {
+    .points,
+    .cards {
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+    }
+
+    .trust {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 2.5rem 2rem;
+    }
+
+    .roadmap {
+      grid-template-columns: 2fr 1fr;
+      gap: 2rem;
+    }
+  }
+
+  /* Stacked, the Hero starts under the nav, so the Prism fits on the first
+     screen below the headline. */
+  @media (max-width: 899px) {
+    .hero {
+      align-content: start;
+      padding-top: 2.5rem;
+    }
+  }
+
   @media (min-width: 900px) {
     .hero {
       grid-template-columns: 1fr 1fr;
       gap: 2rem;
-      min-height: min(80dvh, 760px);
+    }
+
+    .band-inner {
+      grid-template-columns: 5fr 7fr;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .trust {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .faq {
+      max-width: 52rem;
     }
   }
 </style>
