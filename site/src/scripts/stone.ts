@@ -28,8 +28,7 @@ import {
   type CubeTexture,
 } from "three";
 import { MeshBVH, MeshBVHUniformStruct, SAH, shaderIntersectFunction, shaderStructs } from "three-mesh-bvh";
-
-const LIGHT = ["cyan", "sky", "lilac", "pink", "peach"];
+import { gradient, readLight } from "./light";
 
 // The Beam runs level through the Stone's centre.
 const BEAM_LENGTH = 12;
@@ -37,24 +36,15 @@ const BEAM_LENGTH = 12;
 // A frame that shows the fire well, for the Still.
 const STILL_TIME = 4.2;
 
-const gradient = /* glsl */ `
-  uniform vec3 uLight[5];
-
-  // The Light gradient, from cyan at 0 to peach at 1.
-  vec3 light(float t) {
-    t = clamp(t, 0.0, 1.0) * 4.0;
-    int i = int(min(floor(t), 3.0));
-    return mix(uLight[i], uLight[i + 1], smoothstep(0.0, 1.0, t - float(i)));
-  }
-`;
-
 const stoneVertex = /* glsl */ `
   uniform mat4 viewMatrixInverse;
   varying vec3 vWorld;
+  varying vec3 vObject;
   varying vec3 vNormal;
   varying mat4 vModelInverse;
 
   void main() {
+    vObject = position;
     vModelInverse = inverse(modelMatrix);
     vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
     vNormal = normalize((viewMatrixInverse * vec4(normalMatrix * normal, 0.0)).xyz);
@@ -74,11 +64,18 @@ const stoneFragment = /* glsl */ `
   uniform vec3 uAnswer;
   uniform float ior;
   uniform float spread;
+  uniform float uTime;
+  uniform float uTint;
+  uniform float uExit;
+  uniform vec3 uStepAt[2];
+  uniform float uStep[2];
   uniform vec2 resolution;
+  uniform vec2 uOffset;
   uniform mat4 modelMatrix;
   uniform mat4 viewMatrixInverse;
   uniform mat4 projectionMatrixInverse;
   varying vec3 vWorld;
+  varying vec3 vObject;
   varying vec3 vNormal;
   varying mat4 vModelInverse;
 
@@ -113,7 +110,7 @@ const stoneFragment = /* glsl */ `
   }
 
   void main() {
-    vec2 uv = gl_FragCoord.xy / resolution;
+    vec2 uv = (gl_FragCoord.xy - uOffset) / resolution;
     vec3 steady = (projectionMatrixInverse * vec4(uv * 2.0 - 1.0, 0.0, 1.0)).xyz;
     steady = normalize((viewMatrixInverse * vec4(steady, 0.0)).xyz);
     vec3 view = normalize(vWorld - cameraPosition);
@@ -135,6 +132,8 @@ const stoneFragment = /* glsl */ `
     // Lift the fire's colour along its own hue, so Light reads against white.
     float luma = dot(colour, vec3(0.299, 0.587, 0.114));
     colour = max(mix(vec3(luma), colour, 1.7), 0.0);
+    // Once the Answer is settled, the fire leans to its colour.
+    colour = mix(colour, colour * (0.45 + 0.7 * uAnswer), uTint);
 
     // The surface reflects the studio too, most at grazing angles.
     float fresnel = 0.17 + 0.83 * pow(1.0 - max(dot(-view, normal), 0.0), 5.0);
@@ -142,7 +141,16 @@ const stoneFragment = /* glsl */ `
 
     // The Answer's band of Light, where the Beam leaves the Stone.
     vec2 exit = vWorld.xy - vec2(0.9, 0.0);
-    colour = mix(colour, uAnswer, exp(-dot(exit, exit) * 7.0) * 0.4);
+    colour = mix(colour, uAnswer, exp(-dot(exit, exit) * 7.0) * uExit);
+
+    // A Step glows on its Facets: the Panel shimmers with every band of
+    // Light as it weighs the Outcomes, the Review holds the Answer's colour.
+    vec3 weighing = light(fract(dot(vObject, vec3(1.3, 0.7, 0.4)) + uTime * 0.35));
+    for (int i = 0; i < 2; i++) {
+      vec3 d = vObject - uStepAt[i];
+      float glow = exp(-dot(d, d) * 4.0) * uStep[i];
+      colour = mix(colour, i == 0 ? weighing : uAnswer, glow * 0.85);
+    }
 
     gl_FragColor = vec4(min(colour, 1.0), 1.0);
   }
@@ -197,19 +205,21 @@ const beamFragment = /* glsl */ `
   uniform float uTime;
   uniform vec3 uAnswer;
   uniform vec2 uSize;
+  uniform vec2 uOffset;
   uniform bool uLeaving;
+  uniform float uStrength;
   varying vec2 vUv;
 
   void main() {
     float across = (vUv.y - 0.5) * 2.0;
-    float x = gl_FragCoord.x / uSize.x;
+    float x = (gl_FragCoord.x - uOffset.x) / uSize.x;
     if (uLeaving) {
       // One band of Light: the Answer.
       float core = exp(-across * across * 40.0);
       float halo = exp(-across * across * 6.0);
       float fade = smoothstep(0.0, 0.03, vUv.x) * (1.0 - smoothstep(0.7, 1.0, x));
       vec3 colour = mix(uAnswer, vec3(1.0), core * 0.35);
-      gl_FragColor = vec4(colour, (halo * 0.55 + core * 0.9) * fade);
+      gl_FragColor = vec4(colour, (halo * 0.55 + core * 0.9) * fade * uStrength);
     } else {
       // White light, a hairline with every band of Light still in it.
       float core = exp(-across * across * 400.0);
@@ -217,18 +227,10 @@ const beamFragment = /* glsl */ `
       float fade = smoothstep(0.0, 0.3, x) * (1.0 - smoothstep(0.97, 1.0, vUv.x));
       vec3 fringe = light(fract(vUv.x * 3.0 - uTime * 0.12 + across));
       vec3 colour = mix(fringe, vec3(1.0), core);
-      gl_FragColor = vec4(colour, (edge * 0.95 + core) * fade);
+      gl_FragColor = vec4(colour, (edge * 0.95 + core) * fade * uStrength);
     }
   }
 `;
-
-function readLight(): Vector3[] {
-  const style = getComputedStyle(document.documentElement);
-  return LIGHT.map((name) => {
-    const hex = parseInt(style.getPropertyValue(`--light-${name}`).trim().slice(1), 16);
-    return new Vector3((hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
-  });
-}
 
 // A brilliant cut, stretched into an oval: an octagonal table, star, kite
 // and upper girdle facets on the crown, and lower girdle and main facets
@@ -318,7 +320,7 @@ function beamMesh(direction: Vector2, leaving: boolean, uniforms: object) {
   const material = new ShaderMaterial({
     vertexShader: beamVertex,
     fragmentShader: beamFragment,
-    uniforms: { ...uniforms, uLeaving: { value: leaving } },
+    uniforms: { ...uniforms, uLeaving: { value: leaving }, uStrength: { value: 1 } },
     transparent: true,
     depthWrite: false,
   });
@@ -329,25 +331,16 @@ function beamMesh(direction: Vector2, leaving: boolean, uniforms: object) {
   return mesh;
 }
 
-export function mount(root: HTMLElement) {
-  const canvas = root.querySelector("canvas")!;
-  const lite = matchMedia("(max-width: 767px), (pointer: coarse)").matches;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
-  // A GPU that rejects the shaders would draw nothing, so show the Stand-in.
-  let failed = false;
-  renderer.debug.onShaderError = () => {
-    failed = true;
-    root.dataset.state = "stand-in";
-  };
-
+// Builds the Stone, its shadow and the Beam into one scene. The Hero mounts
+// it as it is; the Stone options also drive the uniforms it returns.
+export function createStone(renderer: WebGLRenderer, lite: boolean) {
   const light = readLight();
-  const answer = light[2];
+  const answer = { value: light[2].clone() };
   const time = { value: STILL_TIME };
+  // The drawing-buffer size and corner of the view the Stone is drawn in.
   const size = { value: new Vector2() };
-  const shared = { uLight: { value: light }, uTime: time, uAnswer: { value: answer }, uSize: size };
+  const offset = { value: new Vector2() };
+  const shared = { uLight: { value: light }, uTime: time, uAnswer: answer, uSize: size, uOffset: offset };
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(26, 1, 0.1, 50);
@@ -357,23 +350,30 @@ export function mount(root: HTMLElement) {
   bvh.updateFrom(new MeshBVH(geometry, { strategy: SAH, maxLeafSize: 1 }));
   const viewMatrixInverse = { value: new Matrix4() };
   const projectionMatrixInverse = { value: new Matrix4() };
+  const uniforms = {
+    uLight: shared.uLight,
+    uAnswer: answer,
+    uTime: time,
+    bvh: { value: bvh },
+    envMap: { value: studio(renderer, light, lite ? 128 : 256) },
+    ior: { value: 2.4 },
+    spread: { value: 0.03 },
+    uTint: { value: 0 },
+    uExit: { value: 0.4 },
+    uStepAt: { value: [new Vector3(), new Vector3()] },
+    uStep: { value: [0, 0] },
+    resolution: size,
+    uOffset: offset,
+    viewMatrixInverse,
+    projectionMatrixInverse,
+  };
   const stone = new Mesh(
     geometry,
     new ShaderMaterial({
       vertexShader: stoneVertex,
       fragmentShader: stoneFragment,
       defines: { BOUNCES: lite ? 3 : 4, SAMPLES: lite ? 4 : 7 },
-      uniforms: {
-        uLight: shared.uLight,
-        uAnswer: shared.uAnswer,
-        bvh: { value: bvh },
-        envMap: { value: studio(renderer, light, lite ? 128 : 256) },
-        ior: { value: 2.4 },
-        spread: { value: 0.03 },
-        resolution: size,
-        viewMatrixInverse,
-        projectionMatrixInverse,
-      },
+      uniforms,
     }),
   );
   const holder = new Group();
@@ -393,20 +393,66 @@ export function mount(root: HTMLElement) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -1.25;
 
-  scene.add(holder, ground, beamMesh(new Vector2(1, 0), false, shared), beamMesh(new Vector2(1, 0), true, shared));
+  const entering = beamMesh(new Vector2(1, 0), false, shared);
+  const leaving = beamMesh(new Vector2(1, 0), true, shared);
+  scene.add(holder, ground, entering, leaving);
 
-  // Fit the Stone to the canvas, leaving room either side for the Beam.
+  // Fits the Stone to a view of this aspect, leaving room either side for the Beam.
+  function fit(aspect: number) {
+    camera.aspect = aspect;
+    const span = Math.max(2.5 / 0.62 / aspect, 2.1 / 0.8);
+    const distance = span / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    camera.position.set(0, distance * 0.28, distance);
+    camera.lookAt(0, -0.15, 0);
+    camera.updateProjectionMatrix();
+  }
+
+  function render(seconds: number) {
+    time.value = seconds;
+    camera.updateMatrixWorld();
+    viewMatrixInverse.value.copy(camera.matrixWorld);
+    projectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
+    renderer.render(scene, camera);
+  }
+
+  return {
+    scene,
+    camera,
+    stone,
+    holder,
+    light,
+    uniforms,
+    size,
+    offset,
+    lift,
+    beams: { entering: entering.material.uniforms.uStrength, leaving: leaving.material.uniforms.uStrength },
+    fit,
+    render,
+  };
+}
+
+export function mount(root: HTMLElement) {
+  const canvas = root.querySelector("canvas")!;
+  const lite = matchMedia("(max-width: 767px), (pointer: coarse)").matches;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
+  // A GPU that rejects the shaders would draw nothing, so show the Stand-in.
+  let failed = false;
+  renderer.debug.onShaderError = () => {
+    failed = true;
+    root.dataset.state = "stand-in";
+  };
+
+  const { holder, lift, size, fit, render } = createStone(renderer, lite);
+
   function resize() {
     const { width, height } = root.getBoundingClientRect();
     if (!width || !height) return;
     renderer.setSize(width, height, false);
     renderer.getDrawingBufferSize(size.value);
-    camera.aspect = width / height;
-    const fit = Math.max(2.5 / 0.62 / camera.aspect, 2.1 / 0.8);
-    const distance = fit / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    camera.position.set(0, distance * 0.28, distance);
-    camera.lookAt(0, -0.15, 0);
-    camera.updateProjectionMatrix();
+    fit(width / height);
   }
 
   const pointer = new Vector2();
@@ -418,17 +464,13 @@ export function mount(root: HTMLElement) {
   }
 
   function draw(seconds: number) {
-    time.value = seconds;
     tilt.lerp(pointer, 0.05);
     // The Stone floats and turns slowly, so its facets catch the studio.
     const bob = Math.sin(seconds * 0.8) * 0.05;
     lift.value = bob;
     holder.position.y = bob;
     holder.rotation.set(0.62 + tilt.y * 0.3, seconds * 0.22 + tilt.x * 0.8, 0.08);
-    camera.updateMatrixWorld();
-    viewMatrixInverse.value.copy(camera.matrixWorld);
-    projectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
-    renderer.render(scene, camera);
+    render(seconds);
   }
 
   let visible = true;
