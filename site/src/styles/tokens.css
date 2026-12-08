@@ -21,7 +21,7 @@
     var(--light-peach)
   );
 
-  /* Light as a glow around a box, shared by focus and hover. */
+  /* Light as a glow around the keyboard focus ring. */
   --glow-light:
     -6px 0 14px 2px var(--light-cyan),
     0 -4px 14px 2px var(--light-lilac),

@@ -6,11 +6,11 @@ import Mail from "../icons/mail.svg";
 import GitHub from "../icons/github.svg";
 
 const channels = [
-  { name: "Opal on X", handle: "@opal_hq", href: "https://x.com/opal_hq", Icon: X, arrow: "↗" },
-  { name: "Nitish on X", handle: "@nitish_boht", href: "https://x.com/nitish_boht", Icon: X, arrow: "↗" },
-  { name: "Telegram", handle: "@qtrsb", href: "https://t.me/qtrsb", Icon: Telegram, arrow: "↗" },
-  { name: "Email", handle: "hello@opalhq.xyz", href: "mailto:hello@opalhq.xyz", Icon: Mail, arrow: "→" },
-  { name: "GitHub", handle: "jewl-labs/opal", href: "https://github.com/jewl-labs/opal", Icon: GitHub, arrow: "↗" },
+  { name: "Opal on X", handle: "@opal_hq", href: "https://x.com/opal_hq", Icon: X },
+  { name: "Nitish on X", handle: "@nitish_boht", href: "https://x.com/nitish_boht", Icon: X },
+  { name: "Telegram", handle: "@qtrsb", href: "https://t.me/qtrsb", Icon: Telegram },
+  { name: "Email", handle: "hello@opalhq.xyz", href: "mailto:hello@opalhq.xyz", Icon: Mail },
+  { name: "GitHub", handle: "jewl-labs/opal", href: "https://github.com/jewl-labs/opal", Icon: GitHub },
 ];
 ---
 
@@ -18,20 +18,30 @@ const channels = [
   <section class="page wrap">
     <h1>Contact us</h1>
     <p>Reach us wherever you already are. Every channel gets to the team.</p>
-    <ul class="channels">
+    <ul class="channels" role="list">
       {
-        channels.map(({ name, handle, href, Icon, arrow }) => (
-          <li>
-            <a class="channel" href={href}>
-              <Icon class="channel-icon" aria-hidden="true" />
-              <span class="channel-arrow" aria-hidden="true">
-                {arrow}
-              </span>
-              <span class="channel-name">{name}</span>
-              <span class="channel-handle">{handle}</span>
-            </a>
-          </li>
-        ))
+        channels.map(({ name, handle, href, Icon }) => {
+          const opensNewTab = href.startsWith("https://");
+          return (
+            <li>
+              <a
+                class="channel"
+                href={href}
+                target={opensNewTab ? "_blank" : undefined}
+                rel={opensNewTab ? "noopener" : undefined}
+              >
+                <span class="channel-card">
+                  <Icon class="channel-icon" aria-hidden="true" />
+                  <span class="channel-arrow" aria-hidden="true">
+                    {opensNewTab ? "↗" : "→"}
+                  </span>
+                  <span class="channel-name">{name}</span>
+                  <span class="channel-handle">{handle}</span>
+                </span>
+              </a>
+            </li>
+          );
+        })
       }
     </ul>
   </section>
@@ -58,28 +68,37 @@ const channels = [
 
   .channel {
     display: grid;
+    height: 100%;
+    border-radius: 1.25rem;
+    text-decoration: none;
+  }
+
+  .channel-card {
+    display: grid;
     grid-template-columns: 1fr auto;
     grid-template-rows: 1fr auto auto;
     gap: 0.375rem 1rem;
-    height: 100%;
     min-height: 11rem;
     padding: 1.5rem;
     border: 1px solid var(--hairline);
-    border-radius: 1.25rem;
+    border-radius: inherit;
     background: var(--paper);
-    text-decoration: none;
     transition:
       transform 200ms ease,
       box-shadow 250ms ease;
   }
 
-  /* On hover the card catches Light, the same glow as focus. */
-  .channel:hover {
-    box-shadow: var(--glow-light);
+  .channel:hover:not(:focus-visible) .channel-card {
+    box-shadow:
+      0 0 22px 4px color-mix(in srgb, var(--light-lilac) 34%, transparent),
+      -3px 0 12px 1px color-mix(in srgb, var(--light-cyan) 42%, transparent),
+      3px 0 12px 1px color-mix(in srgb, var(--light-pink) 42%, transparent),
+      0 3px 12px 1px color-mix(in srgb, var(--light-peach) 36%, transparent);
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .channel:hover {
+    /* Keep the link stationary so the lift cannot move it away from the pointer. */
+    .channel:hover:not(:focus-visible) .channel-card {
       transform: translateY(-4px);
     }
   }
@@ -130,7 +149,7 @@ const channels = [
       grid-template-columns: 1fr;
     }
 
-    .channel {
+    .channel-card {
       min-height: 0;
       padding: 1.25rem;
     }
