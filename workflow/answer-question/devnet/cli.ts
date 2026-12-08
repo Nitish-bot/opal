@@ -7,8 +7,13 @@ const rpcUrl = Bun.env.DEVNET_RPC_URL || 'https://api.devnet.solana.com'
 
 export const CONNECTION_OPTIONS = {
 	rpc: { type: 'string', default: rpcUrl },
-	'rpc-subscriptions': { type: 'string', default: rpcUrl.replace(/^http/, 'ws') },
+	// Defaults to `--rpc` with `ws` in place of `http`.
+	'rpc-subscriptions': { type: 'string' },
 } as const
+
+/** The subscriptions URL `--rpc-subscriptions` names, or the one that goes with `--rpc`. */
+export const getRpcSubscriptionsUrl = (options: { rpc: string; 'rpc-subscriptions'?: string }) =>
+	options['rpc-subscriptions'] ?? options.rpc.replace(/^http/, 'ws')
 
 export const SIGNER_OPTIONS = {
 	...CONNECTION_OPTIONS,
@@ -23,3 +28,13 @@ export const exitWithError = (message: string): never => {
 	console.error(message)
 	process.exit(1)
 }
+
+// The simulator and failed RPC connections name the RPC's whole URL, where
+// Helius puts its API key.
+export const hideApiKey = (value: unknown) =>
+	(typeof value === 'string' ? value : Bun.inspect(value)).replace(/api-key=[\w-]+/g, 'api-key=<hidden>')
+
+// Bun reports a failed top-level `await` as an uncaught exception, so this
+// hides the API key in any error a tool doesn't catch.
+process.on('uncaughtException', (thrownObject) => exitWithError(hideApiKey(thrownObject)))
+process.on('unhandledRejection', (reason) => exitWithError(hideApiKey(reason)))

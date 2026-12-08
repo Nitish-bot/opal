@@ -21,7 +21,7 @@ import {
 	QuestionState,
 } from '../opal-client'
 import { ensureError } from '../errors'
-import { CONNECTION_OPTIONS } from './cli'
+import { CONNECTION_OPTIONS, getRpcSubscriptionsUrl, hideApiKey } from './cli'
 import { simulate } from './simulator'
 
 const { values: options } = parseArgs({
@@ -35,12 +35,8 @@ const { values: options } = parseArgs({
 })
 
 const rpc = createSolanaRpc(options.rpc)
-const rpcSubscriptions = createSolanaRpcSubscriptions(options['rpc-subscriptions'])
-
-// The simulator and failed WebSocket connections name the RPC's whole URL, where
-// Helius puts its API key.
-const hideApiKey = (value: unknown) =>
-	(typeof value === 'string' ? value : Bun.inspect(value)).replace(/api-key=[\w-]+/g, 'api-key=<hidden>')
+const rpcSubscriptionsUrl = getRpcSubscriptionsUrl(options)
+const rpcSubscriptions = createSolanaRpcSubscriptions(rpcSubscriptionsUrl)
 
 // A request older than this can still be answered once someone requests again.
 const CATCH_UP_SECONDS = 24 * 60 * 60
@@ -201,7 +197,7 @@ const watch = async () => {
 		const catchUpAndAnnounce = async () => {
 			await catchUp()
 			// The host only: the rest of the URL may hold an API key.
-			console.log(`Watching Opal's logs at ${new URL(options['rpc-subscriptions']).host}`)
+			console.log(`Watching Opal's logs at ${new URL(rpcSubscriptionsUrl).host}`)
 		}
 		await Promise.all([queueNotifications(), catchUpAndAnnounce()])
 	} finally {

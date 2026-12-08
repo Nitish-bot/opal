@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util'
 import { createKeyPairSignerFromBytes } from '@solana/kit'
 import devnetConfig from '../config.devnet.json'
 import { findConfigPda } from '../opal-client'
-import { exitWithError, readKeypair, SIGNER_OPTIONS } from './cli'
+import { exitWithError, getRpcSubscriptionsUrl, readKeypair, SIGNER_OPTIONS } from './cli'
 import { connectToSolana, initializeConfig } from './opal'
 import { getWorkflowName } from './simulator'
 
@@ -24,6 +24,6 @@ if (config !== devnetConfig.opalConfig) {
 }
 
 const upgradeAuthority = await createKeyPairSignerFromBytes(await readKeypair(options.keypair))
-const solana = connectToSolana(options.rpc, options['rpc-subscriptions'])
+const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
 const treasury = await initializeConfig(solana, upgradeAuthority, await getWorkflowName(TARGET))
 console.log(`Initialized Opal's Config at ${config}, with ${upgradeAuthority.address} as Admin and ${treasury} as treasury`)

@@ -7,7 +7,7 @@
 //     [--attempt-interval <seconds>] [--minimum-confidence <percent>]
 //     [--reviewer <address>] [--reviewer-can-overrule] [--review-window <seconds>]
 //
-// Turbo stores the file for free: a Specification, at most 16 KB, is within
+// Turbo stores the file for free: a Specification, at most 5,000 bytes, is within
 // the per-file free limit Turbo publishes as `freeUploadLimitBytes` at
 // https://upload.ardrive.io/info. The upload is signed with the same private
 // key that creates the Question.
@@ -20,7 +20,7 @@ import devnetConfig from '../config.devnet.json'
 import { fetchConfig, findConfigPda } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
-import { exitWithError, readKeypair, SIGNER_OPTIONS } from './cli'
+import { exitWithError, getRpcSubscriptionsUrl, readKeypair, SIGNER_OPTIONS } from './cli'
 import { connectToSolana, createQuestion } from './opal'
 
 const { values: options, positionals } = parseArgs({
@@ -38,11 +38,11 @@ const { values: options, positionals } = parseArgs({
 })
 
 // Opal's `create_question` refuses a longer Specification.
-const MAX_SPECIFICATION_LENGTH = 16_384
+const MAX_SPECIFICATION_LENGTH = 5000
 
-// The README's limit on a Specification's byte length plus its Outcome names'
-// byte lengths, which keeps the workflow's Parallel request within 24 KB.
-const MAX_SPECIFICATION_AND_NAMES_LENGTH = 23 * 1024
+// Opal's `create_question` refuses any other minimum confidence.
+const MIN_MINIMUM_CONFIDENCE = 51
+const MAX_MINIMUM_CONFIDENCE = 100
 
 const ARWEAVE_TRANSACTION_ID_LENGTH = 32
 
@@ -50,12 +50,12 @@ const GATEWAY_POLL_MILLISECONDS = 5000
 
 const GATEWAY_TIMEOUT_MILLISECONDS = 10 * 60 * 1000
 
-const utf8 = new TextEncoder()
+// A gateway that sends a 5,000-byte file slower than this has stalled.
+const GATEWAY_REQUEST_MILLISECONDS = 30 * 1000
 
 /**
  * Returns the Specification in a file, or exits if the workflow would fail
- * every Attempt for it. The Specification check is the workflow's own, and the
- * size checks are the limits in the README.
+ * every Attempt for it. The Specification check is the workflow's own.
  */
 const checkFile = (file: Uint8Array): Specification => {
 	const check = parseSpecification(file)
@@ -65,16 +65,6 @@ const checkFile = (file: Uint8Array): Specification => {
 	if (file.length > MAX_SPECIFICATION_LENGTH) {
 		return exitWithError(`byte length check: the file is ${file.length} bytes, over Opal's ${MAX_SPECIFICATION_LENGTH}`)
 	}
-	// The request carries each name as JSON writes it, without its quotes.
-	const namesLength = check.specification.outcomes.reduce(
-		(total, { name }) => total + utf8.encode(JSON.stringify(name)).length - 2,
-		0,
-	)
-	if (file.length + namesLength > MAX_SPECIFICATION_AND_NAMES_LENGTH) {
-		return exitWithError(
-			`size check: the file's ${file.length} bytes and its Outcome names' ${namesLength} bytes total over ${MAX_SPECIFICATION_AND_NAMES_LENGTH}`,
-		)
-	}
 	return check.specification
 }
 
@@ -83,6 +73,27 @@ const parseTime = (isoTime: string) => BigInt(Math.floor(new Date(isoTime).getTi
 const parseOptionalTime = (isoTime: string | undefined) => (isoTime === undefined ? undefined : parseTime(isoTime))
 
 const parseOptionalInteger = (value: string | undefined) => (value === undefined ? undefined : BigInt(value))
+
+/** Returns the minimum confidence option, or exits unless it is a whole percent Opal accepts. */
+const parseMinimumConfidence = (value: string | undefined) => {
+	if (value === undefined) {
+		return undefined
+	}
+	const percent = Number(value)
+	if (!Number.isInteger(percent) || percent < MIN_MINIMUM_CONFIDENCE || percent > MAX_MINIMUM_CONFIDENCE) {
+		return exitWithError(
+			`--minimum-confidence must be a whole number from ${MIN_MINIMUM_CONFIDENCE} to ${MAX_MINIMUM_CONFIDENCE}`,
+		)
+	}
+	return percent
+}
+
+/** Exits if a Review option is set without a Reviewer, which Opal refuses or ignores. */
+const checkReviewOptions = () => {
+	if (options.reviewer === undefined && (options['reviewer-can-overrule'] || options['review-window'] !== undefined)) {
+		exitWithError('--reviewer-can-overrule and --review-window need --reviewer')
+	}
+}
 
 /** Uploads the file through Turbo, signed with the private key in `keypair`, and returns its Arweave transaction ID. */
 const uploadToArweave = async (keypair: Uint8Array, file: Uint8Array) => {
@@ -96,9 +107,12 @@ const uploadToArweave = async (keypair: Uint8Array, file: Uint8Array) => {
 	return id
 }
 
-const isServedBy = async (gateway: string, transactionId: string, file: Uint8Array) => {
+const isServedBy = async (gateway: string, transactionId: string, file: Uint8Array, timeoutMilliseconds: number) => {
 	try {
-		const response = await fetch(`${gateway}/raw/${transactionId}`)
+		// The signal also ends a body that is still arriving when it fires.
+		const response = await fetch(`${gateway}/raw/${transactionId}`, {
+			signal: AbortSignal.timeout(timeoutMilliseconds),
+		})
 		return response.ok && Buffer.from(await response.arrayBuffer()).equals(file)
 	} catch (thrownObject) {
 		console.error(`${gateway} didn't answer: ${ensureError(thrownObject).message}`)
@@ -108,10 +122,11 @@ const isServedBy = async (gateway: string, transactionId: string, file: Uint8Arr
 
 /** Waits until one of the workflow's gateways serves the file's exact bytes. */
 const waitUntilServed = async (transactionId: string, file: Uint8Array) => {
-	const startedAt = Date.now()
-	while (Date.now() - startedAt < GATEWAY_TIMEOUT_MILLISECONDS) {
+	const deadline = Date.now() + GATEWAY_TIMEOUT_MILLISECONDS
+	while (Date.now() < deadline) {
 		for (const gateway of devnetConfig.arweaveGateways) {
-			if (await isServedBy(gateway, transactionId, file)) {
+			const timeoutMilliseconds = Math.min(GATEWAY_REQUEST_MILLISECONDS, deadline - Date.now())
+			if (timeoutMilliseconds > 0 && (await isServedBy(gateway, transactionId, file, timeoutMilliseconds))) {
 				console.log(`${gateway} serves the Specification`)
 				return
 			}
@@ -124,6 +139,8 @@ const waitUntilServed = async (transactionId: string, file: Uint8Array) => {
 const ask = async (path: string) => {
 	const file = new Uint8Array(await Bun.file(path).arrayBuffer())
 	const specification = checkFile(file)
+	const minimumConfidence = parseMinimumConfidence(options['minimum-confidence'])
+	checkReviewOptions()
 
 	const keypair = await readKeypair(options.keypair)
 	const integrator = await createKeyPairSignerFromBytes(keypair)
@@ -134,7 +151,7 @@ const ask = async (path: string) => {
 	if (arweaveTransactionId.length !== ARWEAVE_TRANSACTION_ID_LENGTH) {
 		exitWithError(`Turbo returned ${transactionId}, which isn't an Arweave transaction ID`)
 	}
-	const solana = connectToSolana(options.rpc, options['rpc-subscriptions'])
+	const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
 	const { data: config } = await fetchConfig(solana.rpc, (await findConfigPda())[0])
 	const question = await createQuestion(solana, integrator, config.settings.treasury, {
 		specification: {
@@ -146,7 +163,7 @@ const ask = async (path: string) => {
 		askTime: parseOptionalTime(options['ask-time']) ?? BigInt(Math.floor(Date.now() / 1000)),
 		deadline: parseOptionalTime(options.deadline),
 		attemptInterval: parseOptionalInteger(options['attempt-interval']),
-		minimumConfidence: options['minimum-confidence'] === undefined ? undefined : Number(options['minimum-confidence']),
+		minimumConfidence,
 		reviewer: options.reviewer === undefined ? undefined : address(options.reviewer),
 		reviewerCanOverrule: options['reviewer-can-overrule'],
 		reviewWindow: parseOptionalInteger(options['review-window']),

@@ -1,5 +1,10 @@
 // Runs the workflow in CRE's simulator, which needs the `cre` CLI and a CRE
 // account.
+// Unprefixed: with the devnet tools' dependencies, which bring several copies
+// of @types/node, `tsc -p devnet` types `node:fs/promises` and `node:os`
+// imports as `never`.
+import { mkdtemp } from 'fs/promises'
+import { tmpdir } from 'os'
 import { join } from 'node:path'
 
 const PROJECT_ROOT = new URL('../..', import.meta.url).pathname
@@ -36,6 +41,34 @@ export const getMissingPrerequisites = (): Array<string> => {
 	return missing
 }
 
+// The simulator ignores a Confidential HTTP request's own timeout and ends a
+// call at 30 seconds, or at the limits file's Confidential HTTP timeout if that
+// is lower, so every run lowers it to the timeout the workflow asks for, as a
+// DON would honour it.
+const CONFIDENTIAL_HTTP_TIMEOUT = '10s'
+
+type Limits = { ConfidentialHTTP: Record<string, string> }
+
+/**
+ * Writes CRE's production limits with the lower Confidential HTTP timeout and
+ * returns the file's path. A limits file replaces every default rather than
+ * adding to them, so it starts from the exported production limits.
+ */
+const writeLimits = async () => {
+	const exported = Bun.spawnSync(['cre', 'workflow', 'limits', 'export'])
+	if (exported.exitCode !== 0) {
+		throw new Error(`cre workflow limits export failed: ${exported.stderr.toString()}`)
+	}
+	const limits = JSON.parse(exported.stdout.toString()) as Limits
+	limits.ConfidentialHTTP.ConnectionTimeout = CONFIDENTIAL_HTTP_TIMEOUT
+	const path = join(await mkdtemp(join(tmpdir(), 'opal-limits-')), 'limits.json')
+	await Bun.write(path, JSON.stringify(limits))
+	return path
+}
+
+// Every simulation uses the same limits, so they are exported once per process.
+let limitsFile: Promise<string> | undefined
+
 export type Simulation = {
 	// A target in workflow.yaml and project.yaml.
 	target: string
@@ -43,9 +76,8 @@ export type Simulation = {
 	// The event's position among every `Program data:` log line in the
 	// transaction, from any program.
 	eventIndex: number
-	// Override the target's config and CRE's production limits.
+	// Overrides the target's config.
 	configPath?: string
-	limitsPath?: string
 	environment?: Record<string, string>
 }
 
@@ -54,6 +86,7 @@ export type Simulation = {
  * Returns the simulator's exit code and its output, which holds the run's logs.
  */
 export const simulate = async (simulation: Simulation) => {
+	limitsFile ??= writeLimits()
 	const simulator = Bun.spawn(
 		[
 			'cre',
@@ -71,7 +104,14 @@ export const simulate = async (simulation: Simulation) => {
 			'--solana-event-index',
 			String(simulation.eventIndex),
 			'--broadcast',
-			...(simulation.limitsPath ? ['--limits', simulation.limitsPath] : []),
+			'--limits',
+			await limitsFile,
+			// The CLI reads workflow/.env by default, and its values override the
+			// environment, so the tests' own API key would lose to a developer's
+			// real one. Every caller passes what the simulator needs in the
+			// environment: the package scripts load workflow/.env for the runner.
+			'--env',
+			'/dev/null',
 		],
 		{
 			cwd: PROJECT_ROOT,
