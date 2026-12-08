@@ -4,11 +4,16 @@
 import { LinkChecker } from "linkinator";
 
 const port = 5799;
-const result = await new LinkChecker().check({
+const checker = new LinkChecker();
+checker.on("statusCodeWarning", ({ url, status }) => {
+  console.warn(`[${status}] ${url} (warning only)`);
+});
+
+const result = await checker.check({
   path: "dist",
   port,
   recurse: true,
-  retry: true,
+  // Retries stay bounded: `retry` would follow every Retry-After without limit.
   retryErrors: true,
   // Some sites, Solana Explorer among them, rate-limit checkers with 429.
   statusCodes: { 429: "warn" },
