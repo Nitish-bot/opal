@@ -1,0 +1,6 @@
+// The devnet tooling runs in Bun, like the tests, so it shares their compiler
+// options. The workflow's tsconfig.json covers only the workflow.
+{
+  "extends": "../tests/tsconfig.json",
+  "include": ["."]
+}

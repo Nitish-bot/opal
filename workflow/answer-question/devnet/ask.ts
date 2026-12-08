@@ -1,0 +1,156 @@
+// Asks a Question on devnet, acting as an Integrator: checks a Specification
+// file as the workflow will, uploads it to Arweave through Turbo, waits until a
+// gateway serves it, and creates a Question that references it. Run it from
+// workflow/answer-question:
+//
+//   bun run ask <specification.json> [--ask-time <ISO 8601>] [--deadline <ISO 8601>]
+//     [--attempt-interval <seconds>] [--minimum-confidence <percent>]
+//     [--reviewer <address>] [--reviewer-can-overrule] [--review-window <seconds>]
+//
+// Turbo uploads files under about 105 KB for free, signed by the keypair that
+// creates the Question.
+import { parseArgs } from 'node:util'
+import { TurboFactory } from '@ardrive/turbo-sdk'
+import { CryptoHasher } from 'bun'
+import { address, createKeyPairSignerFromBytes } from '@solana/kit'
+import { getBase58Decoder } from '@solana/codecs'
+import devnetConfig from '../config.devnet.json'
+import { fetchConfig, findConfigPda } from '../opal-client'
+import { parseSpecification, type Specification } from '../specification'
+import { exitWithError, readKeypair, SIGNER_OPTIONS } from './cli'
+import { connectToSolana, createQuestion } from './opal'
+
+const { values: options, positionals } = parseArgs({
+	allowPositionals: true,
+	options: {
+		...SIGNER_OPTIONS,
+		'ask-time': { type: 'string' },
+		deadline: { type: 'string' },
+		'attempt-interval': { type: 'string' },
+		'minimum-confidence': { type: 'string' },
+		reviewer: { type: 'string' },
+		'reviewer-can-overrule': { type: 'boolean', default: false },
+		'review-window': { type: 'string' },
+	},
+})
+
+// Opal's `create_question` refuses a longer Specification.
+const MAX_SPECIFICATION_LENGTH = 16_384
+
+// The README's limit on a Specification's byte length plus its Outcome names'
+// byte lengths, which keeps the workflow's Parallel request within 24 KB.
+const MAX_SPECIFICATION_AND_NAMES_LENGTH = 23 * 1024
+
+const ARWEAVE_TRANSACTION_ID_LENGTH = 32
+
+const GATEWAY_POLL_MILLISECONDS = 5000
+
+const GATEWAY_TIMEOUT_MILLISECONDS = 10 * 60 * 1000
+
+const utf8 = new TextEncoder()
+
+/**
+ * Returns the Specification in a file, or exits if the workflow would fail
+ * every Attempt for it. The Specification check is the workflow's own, and the
+ * size checks are the limits in the README.
+ */
+const checkFile = (file: Uint8Array): Specification => {
+	const check = parseSpecification(file)
+	if (!check.success) {
+		return exitWithError(check.error)
+	}
+	if (file.length > MAX_SPECIFICATION_LENGTH) {
+		return exitWithError(`byte length check: the file is ${file.length} bytes, over Opal's ${MAX_SPECIFICATION_LENGTH}`)
+	}
+	// The request carries each name as JSON writes it, without its quotes.
+	const namesLength = check.specification.outcomes.reduce(
+		(total, { name }) => total + utf8.encode(JSON.stringify(name)).length - 2,
+		0,
+	)
+	if (file.length + namesLength > MAX_SPECIFICATION_AND_NAMES_LENGTH) {
+		return exitWithError(
+			`size check: the file's ${file.length} bytes and its Outcome names' ${namesLength} bytes total over ${MAX_SPECIFICATION_AND_NAMES_LENGTH}`,
+		)
+	}
+	return check.specification
+}
+
+const parseTime = (isoTime: string) => BigInt(Math.floor(new Date(isoTime).getTime() / 1000))
+
+const parseOptionalTime = (isoTime: string | undefined) => (isoTime === undefined ? undefined : parseTime(isoTime))
+
+const parseOptionalInteger = (value: string | undefined) => (value === undefined ? undefined : BigInt(value))
+
+/** Uploads the file through Turbo, signed with the keypair, and returns its Arweave transaction ID. */
+const uploadToArweave = async (keypair: Uint8Array, file: Uint8Array) => {
+	const turbo = TurboFactory.authenticated({ privateKey: getBase58Decoder().decode(keypair), token: 'solana' })
+	const { id } = await turbo.upload({
+		data: file,
+		// Gateways serve the bytes as uploaded only for some content types.
+		dataItemOpts: { tags: [{ name: 'Content-Type', value: 'application/json' }] },
+	})
+	console.log(`Uploaded the Specification to Arweave as ${id}`)
+	return id
+}
+
+const isServedBy = async (gateway: string, transactionId: string, file: Uint8Array) => {
+	try {
+		const response = await fetch(`${gateway}/raw/${transactionId}`)
+		return response.ok && Buffer.from(await response.arrayBuffer()).equals(file)
+	} catch {
+		return false
+	}
+}
+
+/** Waits until one of the workflow's gateways serves the file's exact bytes. */
+const waitUntilServed = async (transactionId: string, file: Uint8Array) => {
+	const startedAt = Date.now()
+	while (Date.now() - startedAt < GATEWAY_TIMEOUT_MILLISECONDS) {
+		for (const gateway of devnetConfig.arweaveGateways) {
+			if (await isServedBy(gateway, transactionId, file)) {
+				console.log(`${gateway} serves the Specification`)
+				return
+			}
+		}
+		await Bun.sleep(GATEWAY_POLL_MILLISECONDS)
+	}
+	exitWithError(`No gateway served ${transactionId} within ${GATEWAY_TIMEOUT_MILLISECONDS / 60_000} minutes`)
+}
+
+const ask = async (path: string) => {
+	const file = new Uint8Array(await Bun.file(path).arrayBuffer())
+	const specification = checkFile(file)
+
+	const keypair = await readKeypair(options.keypair)
+	const integrator = await createKeyPairSignerFromBytes(keypair)
+	const transactionId = await uploadToArweave(keypair, file)
+	await waitUntilServed(transactionId, file)
+
+	const arweaveTransactionId = Buffer.from(transactionId, 'base64url')
+	if (arweaveTransactionId.length !== ARWEAVE_TRANSACTION_ID_LENGTH) {
+		exitWithError(`Turbo returned ${transactionId}, which isn't an Arweave transaction ID`)
+	}
+	const solana = connectToSolana(options.rpc, options['rpc-subscriptions'])
+	const { data: config } = await fetchConfig(solana.rpc, (await findConfigPda())[0])
+	const question = await createQuestion(solana, integrator, config.settings.treasury, {
+		specification: {
+			arweaveTransactionId,
+			length: file.length,
+			sha256: new CryptoHasher('sha256').update(file).digest(),
+		},
+		outcomeCount: specification.outcomes.length,
+		askTime: parseOptionalTime(options['ask-time']) ?? BigInt(Math.floor(Date.now() / 1000)),
+		deadline: parseOptionalTime(options.deadline),
+		attemptInterval: parseOptionalInteger(options['attempt-interval']),
+		minimumConfidence: options['minimum-confidence'] === undefined ? undefined : Number(options['minimum-confidence']),
+		reviewer: options.reviewer === undefined ? undefined : address(options.reviewer),
+		reviewerCanOverrule: options['reviewer-can-overrule'],
+		reviewWindow: parseOptionalInteger(options['review-window']),
+	})
+	console.log(`Created Question ${question}`)
+}
+
+if (positionals.length !== 1) {
+	exitWithError('Usage: bun run ask <specification.json> [options]; see devnet/ask.ts')
+}
+await ask(positionals[0])

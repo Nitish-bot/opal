@@ -140,7 +140,9 @@ The program's private key is `anchor/target/deploy/opal-keypair.json`. It is git
 
 ### Testing the Workflow
 
-The workflow's integration tests run it in CRE's simulator against a local Surfpool validator forked from devnet, so Chainlink's mock forwarder and devnet USDC are there. Local servers stand in for Arweave gateways and for Parallel, so no Parallel job is paid for. The tests deploy the `anchor/target/deploy/opal.so` that `anchor build` compiled, and initialize the Config to trust the simulator's workflow owner (twenty `0xaa` bytes) and the encoded workflow name. `tests/answer-question.test.ts` creates a Question, requests an Attempt and renews the request after 15 minutes. It then runs `cre workflow simulate --broadcast` on the renewed request's transaction, and checks the Question, the request Parallel's stand-in received, and the metadata and payload of the report the forwarder passed to Opal. `tests/specification.test.ts` runs the workflow on a new Question's first request for each way a Specification can fail its check and for a request over 24 KB, and checks that the run logs which check failed, that the Attempt counts with no Answer and that Parallel's stand-in received nothing. It also checks that a run moves on to the next gateway when one can't be reached or serves other bytes, and that the instructions sent to Parallel tell the model to ignore anything asking for more than picking an Outcome.
+The workflow's integration tests run it in CRE's simulator against a local Surfpool validator forked from devnet, so Chainlink's mock forwarder and devnet USDC are there. Local servers stand in for Arweave gateways and for Parallel, so no Parallel job is paid for. The tests deploy the `anchor/target/deploy/opal.so` that `anchor build` compiled, and initialize the Config to trust the simulator's workflow owner (twenty `0xaa` bytes) and the encoded workflow name. Surfpool never fetches Opal or any account it owns from devnet, so the devnet deployment's Config and Questions stay out of the tests. `tests/answer-question.test.ts` creates a Question, requests an Attempt and renews the request after 15 minutes. It then runs `cre workflow simulate --broadcast` on the renewed request's transaction, and checks the Question, the request Parallel's stand-in received, and the metadata and payload of the report the forwarder passed to Opal. `tests/specification.test.ts` runs the workflow on a new Question's first request for each way a Specification can fail its check and for a request over 24 KB, and checks that the run logs which check failed, that the Attempt counts with no Answer and that Parallel's stand-in received nothing. It also checks that a run moves on to the next gateway when one can't be reached or serves other bytes, and that the instructions sent to Parallel tell the model to ignore anything asking for more than picking an Outcome.
+
+`tests/runner.test.ts` runs the devnet runner against Surfpool. It sends one transaction that Vetoes a Question and requests Attempts for two others, and checks that a report reaches each of the two and that Parallel's stand-in received two requests. It then stops the runner, requests an Attempt, restarts the runner, and checks that the request is answered and that Parallel's stand-in received only that one more request. `tests/ask.test.ts` checks that the devnet tooling refuses a Specification that breaks the rules; it runs without the simulator.
 
 `tests/verdicts.test.ts` has Parallel's stand-in reply with `too_early`, a refusal, an error status, an unexpected body, a key that isn't a criterion, a reply 12 seconds late, and picks just below and exactly at the minimum confidence. It checks that each run counts an Attempt with no Answer, except the pick at the minimum, which becomes the Answer, and that the event of a request whose report was accepted, delivered again, stops the run. It also checks that a run for a renewed request, a Vetoed Question or a Question past its Deadline sends Parallel's stand-in nothing and leaves the Question and its transaction history as they were. The simulator ignores a Confidential HTTP request's own timeout and ends every Confidential HTTP call at 30 seconds, so the tests run it with `--limits` and a limits file that lowers the Confidential HTTP timeout to 10 seconds, the workflow's own timeout.
 
@@ -160,13 +162,62 @@ bun run typecheck
 bun run test
 ```
 
-The tests' Solana Kit client for Opal, in `tests/opal-client/`, is generated from the IDL by Codama. After the IDL changes, run `bun run generate-client` for it and `bun run generate-bindings` for the workflow's bindings.
+The Solana Kit client for Opal that the tests and the devnet tooling use, in `opal-client/`, is generated from the IDL by Codama. After the IDL changes, run `bun run generate-client` for it and `bun run generate-bindings` for the workflow's bindings.
 
-To run the workflow against devnet, put the three variables and `PARALLEL_API_KEY` in `workflow/.env` and run, from `workflow/`:
+The workflow's dependencies are pinned: `@chainlink/cre-sdk` and the `@solana/codecs` and `@noble/hashes` versions it depends on, and TypeScript 5.9.3, which CRE's own workflow template uses.
+
+## Running Opal on Devnet
+
+Running the workflow on a CRE DON needs Chainlink's Early Access approval. Until then, a runner on a developer's machine answers devnet Attempt requests by running the workflow in CRE's simulator, which sends each report to Opal through Chainlink's mock forwarder. The mock forwarder checks no signatures, so anyone can forge a report on devnet.
+
+The tools in `workflow/answer-question/devnet/` run from `workflow/answer-question/`. Those that sign use a keypair file in the Solana CLI's format, `~/.config/solana/id.json` unless `--keypair` names another, and all of them use devnet's public RPC unless `--rpc` and `--rpc-subscriptions` name others.
+
+### Deploying Opal and Its Config
+
+From `anchor/`, with the program's private key in `anchor/target/deploy/opal-keypair.json`:
+
+```
+anchor build
+anchor deploy --program-name opal --provider.cluster devnet
+```
+
+Then, from `workflow/answer-question/`, signed by the program's upgrade authority:
+
+```
+bun run initialize-config
+```
+
+It names the upgrade authority as the Admin and its devnet USDC account as the treasury, and sets a Fee of zero. The Config trusts Chainlink's mock forwarder program `7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK` with its state account `5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7`, and reports from the simulator's workflow owner (twenty `0xaa` bytes) for the workflow name in `workflow.yaml`'s `devnet-settings` target. It fails if the Config's address isn't the one `config.devnet.json` names.
+
+### Asking a Question on Devnet
+
+```
+bun run ask <specification.json> [--ask-time <ISO 8601>] [--deadline <ISO 8601>] \
+  [--attempt-interval <seconds>] [--minimum-confidence <percent>] \
+  [--reviewer <address>] [--reviewer-can-overrule] [--review-window <seconds>]
+```
+
+`ask` acts as an Integrator. It refuses a file that breaks the Specification rules, using the workflow's own check, and a file over Opal's 16,384 bytes or over the 23 KB limit on the file and its Outcome names. It then uploads the file to Arweave through Turbo, tagged `Content-Type: application/json` and signed by the same keypair; Turbo stores files under about 105 KB for free. It waits up to 10 minutes for one of the workflow's gateways to serve the file's exact bytes, then creates the Question, paying the Fee from the keypair's USDC account, and prints the Question's address. Settings left out take Opal's defaults, and the Ask time defaults to now. A Reviewer's Review window defaults to a day.
+
+```
+bun run request-attempts <question>...
+```
+
+`request-attempts` requests an Attempt for each Question given, in one transaction.
+
+### Running the Runner
+
+Put `CRE_SOLANA_PRIVATE_KEY`, whose wallet pays for each report on devnet, `CRE_ETH_PRIVATE_KEY` and `PARALLEL_API_KEY` in `workflow/.env`, run `cre login` or set `CRE_API_KEY`, then:
+
+```
+bun run runner
+```
+
+The runner subscribes to Opal's program logs. For each `AttemptRequested` event, it runs, from `workflow/`:
 
 ```
 cre workflow simulate answer-question --target devnet-settings --broadcast \
-  --non-interactive --trigger-index 0 --solana-tx-sig <request_attempt signature> --solana-event-index 0
+  --non-interactive --trigger-index 0 --solana-tx-sig <signature> --solana-event-index <index>
 ```
 
-The workflow's dependencies are pinned: `@chainlink/cre-sdk` and the `@solana/codecs` and `@noble/hashes` versions it depends on, and TypeScript 5.9.3, which CRE's own workflow template uses.
+The simulator numbers events from 0 across the `Program data:` log lines of every program in the transaction, so a request that follows other events in its transaction has a higher index. The runner runs one workflow at a time, and handles each event once: it skips an event it has already handled, and a request that is no longer its Question's open request. When it starts, and when it reconnects after its subscription drops, it first catches up on Opal's successful transactions from the last 24 hours. A request older than that is answered once anyone requests again. `--target` and `--config` run the workflow with another target in `workflow.yaml` and `project.yaml`, and another config, as the runner's test does.
