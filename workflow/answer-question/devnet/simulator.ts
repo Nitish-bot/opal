@@ -43,9 +43,9 @@ export const getMissingPrerequisites = (): Array<string> => {
 
 // The simulator ignores a Confidential HTTP request's own timeout and ends a
 // call at 30 seconds, or at the limits file's Confidential HTTP timeout if that
-// is lower, so every run lowers it to the timeout the workflow asks for, as a
-// DON would honour it.
-const CONFIDENTIAL_HTTP_TIMEOUT = '10s'
+// is lower, so every run lowers it to the timeout the workflow asks for,
+// `DECISIONS_TIMEOUT` in decisions.ts, as a DON would honour it.
+const CONFIDENTIAL_HTTP_TIMEOUT = '25s'
 
 type Limits = { ConfidentialHTTP: Record<string, string> }
 

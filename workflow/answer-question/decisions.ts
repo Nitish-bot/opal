@@ -18,8 +18,12 @@ const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 
 // The workflow's own choice, not a CRE limit: a production DON lets a
 // Confidential HTTP call run up to 90 seconds and refuses a longer timeout
-// (https://docs.chain.link/cre/service-quotas).
-const DECISIONS_TIMEOUT = '10s'
+// (https://docs.chain.link/cre/service-quotas), but the relay in front of the
+// enclave may cut a call off at 30 seconds (`EnclaveRequestTimeout`, read from
+// source, not confirmed). A timed-out call uses up an Attempt, and a call that
+// searches the web can take longer than 10 seconds. Not yet checked against
+// real Decisions latencies (#44).
+const DECISIONS_TIMEOUT = '25s'
 
 const QUESTION_NAME = 'outcome'
 
