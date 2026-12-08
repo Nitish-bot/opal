@@ -1,12 +1,11 @@
-// Cloudflare serves the built site as static files. Workers Builds deploys main
-// to opalhq.xyz and gives every other branch a preview link.
+// Cloudflare serves the built site as static files.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "opal-site",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./dist" },
   "routes": [{ "pattern": "opalhq.xyz", "custom_domain": true }],
-  // Previews live on workers.dev. The live site is served only at opalhq.xyz.
+  // Previews live on workers.dev, so the live site doesn't need an address there.
   "workers_dev": false,
   "preview_urls": true,
   "previews": {},
