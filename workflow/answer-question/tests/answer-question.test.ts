@@ -29,7 +29,8 @@ const METADATA_NAME = { start: 32, end: 42 }
 const METADATA_OWNER = { start: 42, end: 62 }
 
 type DecisionsRequestBody = {
-	questions: { outcome: { criteria: Record<string, string> } }
+	state: Record<string, string>
+	questions: { outcome: { instructions: string; criteria: Record<string, string> } }
 }
 
 /** The `on_report` instruction the forwarder sent Opal in a transaction. */
@@ -101,12 +102,17 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 		assert.equal(parallel.requests.length, 1)
 		const [decisionsRequest] = parallel.requests
 		const body = JSON.parse(decisionsRequest.body) as DecisionsRequestBody
-		const { too_early: tooEarlyCriterion, ...outcomeCriteria } = body.questions.outcome.criteria
-		assert.deepEqual(outcomeCriteria, { 0: 'Alice', 1: 'Bob', 2: 'Carol', 3: 'Other' })
-		assert.equal(typeof tooEarlyCriterion, 'string')
+		// Parallel searches from the start of the question, so it opens with the Title, then the rules.
+		const { instructions, criteria } = body.questions.outcome
+		assert.ok(instructions.startsWith(`${SPECIFICATION.title}\n\n${SPECIFICATION.rules}\n\n`), instructions)
+		const { unknown: unknownCriterion, ...outcomeCriteria } = criteria
+		assert.deepEqual(outcomeCriteria, { 0: 'Alice', 1: 'Bob', 2: 'Carol', 3: 'Other: Any candidate not listed above' })
+		assert.equal(typeof unknownCriterion, 'string')
+		assert.deepEqual(Object.keys(body.state).sort(), ['ask_time', 'today'])
 
 		// The API key goes only in the x-api-key header.
-		assert.equal(decisionsRequest.headers.get('x-api-key'), parallelApiKey)
+		// Compared without printing either value, so a failure can't show a real key.
+		assert.ok(decisionsRequest.headers.get('x-api-key') === parallelApiKey, "the x-api-key header isn't the tests' key")
 		assert.ok(!decisionsRequest.url.includes(parallelApiKey))
 		assert.ok(!decisionsRequest.body.includes(parallelApiKey))
 		for (const [name, value] of decisionsRequest.headers) {
