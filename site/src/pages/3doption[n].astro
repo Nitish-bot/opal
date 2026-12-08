@@ -116,7 +116,8 @@ const explorer =
 
     <nav class="switcher" aria-label="Stone options">
       <p>
-        <strong>{n}. {option.name}</strong>. A step is {option.step}. <span>{option.reference}</span>
+        <strong>{n}. {option.name}</strong><span class="step">. A step is {option.step}.</span>{" "}
+        <span class="reference">{option.reference}</span>
       </p>
       <ol>
         {
@@ -138,6 +139,11 @@ const explorer =
 </script>
 
 <style>
+  /* Room under the Footer for the switcher, so it never covers it. */
+  :global(body) {
+    padding-bottom: 6rem;
+  }
+
   .stage {
     position: fixed;
     inset: 0;
@@ -204,7 +210,7 @@ const explorer =
     font-size: 0.8125rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    opacity: 0.55;
+    opacity: 0.7;
   }
 
   .problem {
@@ -383,7 +389,7 @@ const explorer =
     flex: 1;
   }
 
-  .switcher p span {
+  .switcher .reference {
     opacity: 0.6;
   }
 
@@ -452,7 +458,13 @@ const explorer =
       display: none;
     }
 
-    .switcher p span {
+    .switcher .reference {
+      display: none;
+    }
+  }
+
+  @media (max-width: 479px) {
+    .switcher .step {
       display: none;
     }
   }
