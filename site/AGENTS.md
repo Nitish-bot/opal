@@ -24,10 +24,11 @@ The website for opalhq.xyz: an Astro site with a landing page, docs at `/docs`, 
 
 The founder judged four prototypes for the Hero's visual and chose light through glass (#64), now the Prism. It shows that a Question can take any of several Routes before it becomes an Answer. It doesn't draw or name any one Route: that is Routes' job, in words and the Question card.
 
-- It plays by its own clock, never by scroll position: a steady stream of requests, each on a different Route from the one before, with no pause and no moment where every Route is lit at once.
-- Its two panes are flat dichroic glass, standing straight: a thin film whose thickness drifts unevenly, so its colours pool and shift rather than band, turning with the pointer. A lit edge catches white; there's no outline or drop shadow. A request passing makes a soft glow where it crosses, gone well before the pane's ends. Steps are small glass beads, a different object from the panes.
-- Requests never move at a constant speed: they ease through each pane, as light slows in glass, and speed up between, and their tails stretch and gather with their speed.
-- Its lines, beads and pulses use Light deepened enough to read on white, never grey hairlines.
+- It plays by its own clock, never by scroll position: a steady stream of Questions, each on a different Route from the one before, with no pause and no moment where every Route is lit at once. On first showing it draws itself in, lines from the left and then the slabs, before the first Question sets off.
+- At rest it is a diagram in Ink hairlines, with small mono labels, Question and Answer. Colour means a Question is there: a Route and its Beads light only as one passes, then fade. As a Question enters the glass every Route glows briefly at its start, then only the one it takes carries it on.
+- Questions come in as Ink and leave as one colour of Light, deepened enough to read on white.
+- Its two slabs are dichroic glass, standing straight: a clear face under a thin film whose colours pool and shift unevenly and turn with the pointer, and a side that shows the film edge-on, so the slab reads on white whatever colour its face has turned. A Question crossing glows softly only where it passes.
+- Questions never move at a constant speed: they ease a little through each slab and pick up speed between, and their tails stretch and gather with their speed.
 - Its canvas sits in the page and scrolls with it. A canvas fixed over the viewport and moved to follow an element lags native scrolling and jitters on a fast scroll, so don't bring one back.
 - It draws only while on screen, and its shader is raw WebGL 2: no three.js.
 

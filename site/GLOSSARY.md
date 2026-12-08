@@ -67,15 +67,15 @@ The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appe
 _Avoid_: Brand colour, accent, rainbow
 
 **Prism**:
-The one live WebGL visual, in the **Hero**. Requests stream in one after another, each a pulse of white light: the **Beam**. At a pane of dichroic glass each takes one of several lines of **Light**, the **Routes** a Question could take, then leaves through a second pane as one colour: the **Answer**. Successive requests take different Routes, and the stream never stops. It shows that a Question can take any of several Routes, not how any one Route works, so it names none.
+The one live WebGL visual, in the **Hero**. Questions stream in one after another, each a pulse of Ink: the **Beam**. At a slab of dichroic glass every **Route** a Question could take glows for a moment, then one lights in its band of **Light** and carries it, and it leaves through a second slab as one colour: the **Answer**. At rest the Routes are hairlines of Ink; they light only while a Question passes. Successive Questions take different Routes, and the stream never stops. It shows that a Question can take any of several Routes, not how any one Route works, so it names none.
 _Avoid_: Stone, gem, crystal, orb, scene
 
 **Beam**:
-A pulse of light that enters the **Prism** as a **Question**, white with every **Outcome** still possible, and leaves as one colour: the **Answer**.
+A pulse that enters the **Prism** as a **Question**, Ink while every **Outcome** is still possible, and leaves as one colour: the **Answer**.
 _Avoid_: Ray, laser, signal
 
 **Bead**:
-A small bead of tinted glass on one of the **Prism**'s lines of **Light**, where a **Step** shows. Lines carry one, two or three, because Routes have different numbers of Steps.
+A small ring of Ink on one of the **Prism**'s **Routes**, where a **Step** shows. It fills with the Route's colour as a Question reaches it, then fades. Lines carry one, two or three, because Routes have different numbers of Steps.
 _Avoid_: Pane, Facet, node, block
 
 **Still**:
