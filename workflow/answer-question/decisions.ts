@@ -22,7 +22,8 @@ const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 // enclave may cut a call off at 30 seconds (`EnclaveRequestTimeout`, read from
 // source, not confirmed). A timed-out call uses up an Attempt, and a call that
 // searches the web can take longer than 10 seconds. On the devnet checklist
-// (#44), calls took under a second.
+// (#44), five timed calls took under a second, and log timestamps put the
+// others at 1 to 2 seconds.
 const DECISIONS_TIMEOUT = '25s'
 
 const QUESTION_NAME = 'outcome'
