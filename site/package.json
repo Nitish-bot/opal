@@ -1,0 +1,19 @@
+{
+  "name": "opal-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "links": "node check-links.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "5.2.10",
+    "@fontsource-variable/geist-mono": "5.2.8",
+    "astro": "7.3.8"
+  },
+  "devDependencies": {
+    "linkinator": "8.0.4"
+  }
+}

@@ -8,7 +8,7 @@ When a change alters a decision, update #33, `README.md` or `GLOSSARY.md` in the
 
 ## Website
 
-The website for opalhq.xyz lives in `site/` and has its own spec, [jewl-labs/opal#60](https://github.com/jewl-labs/opal/issues/60), independent of #33. Its words are in `site/GLOSSARY.md`, and its rules will be in `site/AGENTS.md`. For website work, read those rather than the rest of this file. Program work doesn't touch `site/`, except under the rule above.
+The website for opalhq.xyz lives in `site/` and has its own spec, [jewl-labs/opal#60](https://github.com/jewl-labs/opal/issues/60), independent of #33. Its words are in `site/GLOSSARY.md`, and its rules are in `site/AGENTS.md`. For website work, read those rather than the rest of this file. Program work doesn't touch `site/`, except under the rule above.
 
 ## Agent skills
 

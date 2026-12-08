@@ -1,0 +1,99 @@
+---
+const links = [
+  { href: "/blog", label: "Blog" },
+  { href: "/docs", label: "Docs" },
+  { href: "/contact", label: "Contact us" },
+];
+
+const path = Astro.url.pathname.replace(/\/$/, "");
+---
+
+<header class="nav">
+  <nav class="nav-pill" aria-label="Main">
+    <a class="nav-home" href="/" aria-current={path === "" ? "page" : undefined}>Opal</a>
+    <ul>
+      {
+        links.map(({ href, label }) => (
+          <li>
+            <a href={href} aria-current={path.startsWith(href) ? "page" : undefined}>
+              {label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+</header>
+
+<style>
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    padding: 0.75rem 0;
+  }
+
+  .nav-pill {
+    width: var(--wrap);
+    margin-inline: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0 0.5rem 0 1.25rem;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-pill);
+    background: rgb(255 255 255 / 0.72);
+    backdrop-filter: blur(16px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  }
+
+  ul {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    text-decoration: none;
+  }
+
+  .nav-home {
+    font-weight: 700;
+    font-size: 1.25rem;
+    letter-spacing: -0.02em;
+  }
+
+  li a {
+    --pad: 0.875rem;
+    padding: 0 var(--pad);
+    border-radius: var(--radius-pill);
+    font-weight: 500;
+    background-image: linear-gradient(var(--ink), var(--ink));
+    background-size: 0 1.5px;
+    background-position: 50% 75%;
+    background-repeat: no-repeat;
+    transition: background-size 200ms ease;
+  }
+
+  /* The underline spans the label, inside the link's padding. */
+  li a:hover,
+  li a[aria-current="page"] {
+    background-size: calc(100% - 2 * var(--pad)) 1.5px;
+  }
+
+  @media (max-width: 420px) {
+    .nav-pill {
+      padding-left: 1rem;
+    }
+
+    li a {
+      --pad: 0.5rem;
+    }
+  }
+</style>
