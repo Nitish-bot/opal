@@ -2,15 +2,16 @@
 // Each is caught by a slab of dichroic glass, launched onto one of several
 // Routes, the lines it could take, which light up in their colour only while
 // it passes, and caught again by a second slab, which lets it go as one
-// colour: its Answer. The stream never stops, and no two questions in a row
+// colour: its Answer. Questions arrive in bursts, and no two in a row
 // take the same Route.
 //
 // It plays by its own clock, never by scroll, and its canvas scrolls with the
 // page, so a fast scroll can't make it lag or jitter.
 
-// A new question every INTERVAL seconds, each taking TRAVEL seconds to cross,
-// a little longer on the outer Routes.
-const INTERVAL = 0.5;
+// A repeating rhythm of bursts and single Questions, with pauses between.
+const ARRIVALS = [0, 0.5, 1, 4, 7, 7.5, 8, 11.5, 14];
+const CYCLE = 17;
+// Each Question takes a little longer to cross on the outer Routes.
 const TRAVEL = 2.0;
 const ROUTES = [1, 3, 0, 2, 4, 1, 4, 2, 0, 3];
 // Up to this many questions in flight at once.
@@ -18,7 +19,7 @@ const PULSES = 6;
 // How long, in seconds, the Prism takes to draw itself in.
 const INTRO = 1.1;
 // The Still: a moment with several questions on different Routes.
-const STILL = 21.62;
+const STILL = 8.8;
 // Where the slabs stand, as a share of the canvas's width either side of its
 // centre.
 const EDGE = 0.25;
@@ -519,13 +520,19 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     pulses.fill(0);
     let slot = 0;
     const longest = TRAVEL * 1.2;
-    const first = fromStart ? 0 : -Infinity;
-    for (let n = Math.max(first, Math.ceil((seconds - longest) / INTERVAL)); n * INTERVAL <= seconds && slot < PULSES; n++) {
-      const route = ROUTES[((n % ROUTES.length) + ROUTES.length) % ROUTES.length];
-      const t = (seconds - n * INTERVAL) / (TRAVEL * (1 + 0.06 * Math.abs(route - 2)));
-      if (t < 0 || t > 1) continue;
-      pulses.set([journey(t), route, Math.min(t / 0.05, 1), journey(t - LAG)], slot * 4);
-      slot++;
+    const firstCycle = Math.floor((seconds - longest) / CYCLE);
+    const lastCycle = Math.floor(seconds / CYCLE);
+    for (let cycle = firstCycle; cycle <= lastCycle; cycle++) {
+      for (let i = 0; i < ARRIVALS.length && slot < PULSES; i++) {
+        const arrival = cycle * CYCLE + ARRIVALS[i];
+        if ((fromStart && arrival < 0) || arrival > seconds) continue;
+        const n = cycle * ARRIVALS.length + i;
+        const route = ROUTES[((n % ROUTES.length) + ROUTES.length) % ROUTES.length];
+        const t = (seconds - arrival) / (TRAVEL * (1 + 0.06 * Math.abs(route - 2)));
+        if (t > 1) continue;
+        pulses.set([journey(t), route, Math.min(t / 0.05, 1), journey(t - LAG)], slot * 4);
+        slot++;
+      }
     }
   }
 

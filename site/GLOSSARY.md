@@ -71,7 +71,7 @@ The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appe
 _Avoid_: Brand colour, accent, rainbow
 
 **Prism**:
-The one live WebGL visual, in the **Hero**. Questions stream in one after another, each a pulse of Ink: the **Beam**. A slab of dichroic glass catches each one; every **Route** it could take glows for a moment, then the slab launches it onto one, which lights in its band of **Light**. A second slab catches it and lets it go as one colour: the **Answer**. At rest the Routes are hairlines of Ink; they light only while a Question passes. Successive Questions take different Routes, and the stream never stops. It shows that a Question can take any of several Routes, not how any one Route works, so it names none.
+The one live WebGL visual, in the **Hero**. Questions arrive in bursts and singly, with pauses between, each a pulse of Ink: the **Beam**. A slab of dichroic glass catches each one; every **Route** it could take glows for a moment, then the slab launches it onto one, which lights in its band of **Light**. A second slab catches it and lets it go as one colour: the **Answer**. At rest the Routes are hairlines of Ink; they light only while a Question passes. Successive Questions take different Routes. It shows that a Question can take any of several Routes, not how any one Route works, so it names none.
 _Avoid_: Stone, gem, crystal, orb, scene
 
 **Beam**:
