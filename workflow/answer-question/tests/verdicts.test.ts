@@ -48,8 +48,9 @@ const SPECIFICATION_FILE = new TextEncoder().encode(
 
 const MINIMUM_CONFIDENCE = 57
 
-// Longer than the workflow's 10-second timeout for the Decisions call.
-const LATE_REPLY_MILLISECONDS = 12_000
+// Either side of the workflow's timeout for the Decisions call.
+const SLOW_REPLY_MILLISECONDS = 20_000
+const LATE_REPLY_MILLISECONDS = 27_000
 
 // Long enough to create a Question and request an Attempt before its Deadline.
 const DEADLINE_AFTER_NOW_SECONDS = 10n
@@ -169,6 +170,13 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		const { question, signature } = await createAndRequest()
 		await runWorkflow(signature, getChoiceResponse('1', 0.9), { delayMilliseconds: LATE_REPLY_MILLISECONDS })
 		await assertNoAnswer(question)
+	})
+
+	test('answers when Parallel replies slowly but within the timeout', async () => {
+		const { question, signature } = await createAndRequest()
+		await runWorkflow(signature, getChoiceResponse('1', 0.9), { delayMilliseconds: SLOW_REPLY_MILLISECONDS })
+		const { data } = await fetchQuestion(solana.rpc, question)
+		assert.deepEqual(data.answer, some(1))
 	})
 
 	test('reports no Answer for a pick below the minimum confidence', async () => {
