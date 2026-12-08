@@ -110,7 +110,7 @@ const outcomeSchema = z
 const hasUniqueNames = (outcomes: Array<{ name: string }>) =>
 	new Set(outcomes.map(({ name }) => comparableName(name))).size === outcomes.length
 
-// The Specification rules, as the README's "Integrating with Opal" section
+// The Specification rules, as site/src/content/docs/docs/specification.md
 // describes them. `strict` refuses any field they don't list.
 const specificationSchema = z
 	.object({
