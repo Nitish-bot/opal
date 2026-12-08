@@ -53,14 +53,18 @@ The panel in **Routes** that shows the **Example Question**'s Route, state, Answ
 _Avoid_: State card, inspector, account view
 
 **Dark band**:
-The **Integrators** section, the only one set on **Ink**.
-_Avoid_: Dark mode, dark section
+The **Integrators** section, the only landing-page section set on **Ink**.
+_Avoid_: Dark mode, dark section, Dark theme
 
 ### Look
 
 **Ink**:
-The near-black that carries all text and interface.
+The near-black that carries all text and interface. In the **Dark theme** it is the ground instead.
 _Avoid_: Black, primary, foreground
+
+**Dark theme**:
+The docs' theme of paper text on an **Ink** ground, picked with Starlight's light and dark switch. Only the docs have it, and **Light** stays light in it.
+_Avoid_: Dark mode, Dark band, night mode
 
 **Light**:
 The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Stone**, the **Beam**, hover and focus, and is never a flat fill or a text colour.
