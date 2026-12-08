@@ -7,10 +7,10 @@
     "generate-client": "bun tests/generate-client.ts",
     "generate-bindings": "cd .. && cre generate-bindings solana -l typescript -o answer-question/generated",
     "test": "bun test --timeout 600000",
-    "runner": "bun devnet/runner.ts",
-    "ask": "bun devnet/ask.ts",
-    "request-attempts": "bun devnet/request-attempts.ts",
-    "initialize-config": "bun devnet/initialize-config.ts"
+    "runner": "bun --env-file=../.env devnet/runner.ts",
+    "ask": "bun --env-file=../.env devnet/ask.ts",
+    "request-attempts": "bun --env-file=../.env devnet/request-attempts.ts",
+    "initialize-config": "bun --env-file=../.env devnet/initialize-config.ts"
   },
   "dependencies": {
     "@chainlink/cre-sdk": "1.23.0",

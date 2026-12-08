@@ -1,5 +1,6 @@
 node_modules/
-# Holds CRE_SOLANA_PRIVATE_KEY, CRE_ETH_PRIVATE_KEY and PARALLEL_API_KEY.
+# Holds CRE_SOLANA_PRIVATE_KEY, CRE_ETH_PRIVATE_KEY, PARALLEL_API_KEY and
+# DEVNET_RPC_URL.
 .env
 # `cre workflow simulate` compiles the workflow here.
 .cre_build_tmp.js

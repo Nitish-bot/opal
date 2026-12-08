@@ -170,7 +170,7 @@ The workflow's dependencies are pinned: `@chainlink/cre-sdk` and the `@solana/co
 
 Running the workflow on a CRE DON needs Chainlink's Early Access approval. Until then, a runner on a developer's machine answers devnet Attempt requests by running the workflow in CRE's simulator, which sends each report to Opal through Chainlink's mock forwarder. The mock forwarder checks no signatures, so anyone can forge a report on devnet.
 
-The tools in `workflow/answer-question/devnet/` run from `workflow/answer-question/`. Those that sign use a keypair file in the Solana CLI's format, `~/.config/solana/id.json` unless `--keypair` names another, and all of them use devnet's public RPC unless `--rpc` and `--rpc-subscriptions` name others.
+The tools in `workflow/answer-question/devnet/` run from `workflow/answer-question/`. Those that sign use a keypair file in the Solana CLI's format, `~/.config/solana/id.json` unless `--keypair` names another, and all of them use the RPC that `DEVNET_RPC_URL` names in `workflow/.env`, with `ws` in place of `http` for subscriptions. Without it they use devnet's public RPC, but the simulator the runner starts fails. `--rpc` and `--rpc-subscriptions` name other RPCs for the tools themselves.
 
 ### Deploying Opal and Its Config
 
@@ -207,7 +207,7 @@ bun run request-attempts <question>...
 
 ### Running the Runner
 
-Put `CRE_SOLANA_PRIVATE_KEY`, whose wallet pays for each report on devnet, `CRE_ETH_PRIVATE_KEY` and `PARALLEL_API_KEY` in `workflow/.env`, run `cre login` or set `CRE_API_KEY`, then:
+Put `CRE_SOLANA_PRIVATE_KEY`, whose wallet pays for each report on devnet, `CRE_ETH_PRIVATE_KEY`, `PARALLEL_API_KEY` and `DEVNET_RPC_URL` in `workflow/.env`, run `cre login` or set `CRE_API_KEY`, then:
 
 ```
 bun run runner
@@ -219,5 +219,7 @@ The runner subscribes to Opal's program logs. For each `AttemptRequested` event,
 cre workflow simulate answer-question --target devnet-settings --broadcast \
   --non-interactive --trigger-index 0 --solana-tx-sig <signature> --solana-event-index <index>
 ```
+
+The simulator reaches devnet at `DEVNET_RPC_URL`, through `project.yaml`, whatever `--rpc` names. Use a provider's URL there, such as Helius's `https://devnet.helius-rpc.com/?api-key=<key>`: devnet's public RPC rate-limits the runner's catch-up.
 
 The simulator numbers events from 0 across the `Program data:` log lines of every program in the transaction, so a request that follows other events in its transaction has a higher index. The runner runs one workflow at a time, and handles each event once: it skips an event it has already handled, and a request that is no longer its Question's open request. When it starts, and when it reconnects after its subscription drops, it also catches up on Opal's successful transactions from the last 24 hours, reading new ones from the subscription meanwhile. A request older than that is answered once anyone requests again. `--target` and `--config` run the workflow with another target in `workflow.yaml` and `project.yaml`, and another config, as the runner's test does.

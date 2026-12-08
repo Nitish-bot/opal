@@ -1,9 +1,13 @@
 // Command-line options the devnet tools share.
 import { join } from 'node:path'
 
+// workflow/.env names the RPC, since a provider's URL holds an API key, and the
+// package scripts load that file.
+const rpcUrl = Bun.env.DEVNET_RPC_URL || 'https://api.devnet.solana.com'
+
 export const CONNECTION_OPTIONS = {
-	rpc: { type: 'string', default: 'https://api.devnet.solana.com' },
-	'rpc-subscriptions': { type: 'string', default: 'wss://api.devnet.solana.com' },
+	rpc: { type: 'string', default: rpcUrl },
+	'rpc-subscriptions': { type: 'string', default: rpcUrl.replace(/^http/, 'ws') },
 } as const
 
 export const SIGNER_OPTIONS = {

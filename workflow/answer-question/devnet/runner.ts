@@ -37,6 +37,11 @@ const { values: options } = parseArgs({
 const rpc = createSolanaRpc(options.rpc)
 const rpcSubscriptions = createSolanaRpcSubscriptions(options['rpc-subscriptions'])
 
+// The simulator and failed WebSocket connections name the RPC's whole URL, where
+// Helius puts its API key.
+const hideApiKey = (value: unknown) =>
+	(typeof value === 'string' ? value : Bun.inspect(value)).replace(/api-key=[\w-]+/g, 'api-key=<hidden>')
+
 // A request older than this can still be answered once someone requests again.
 const CATCH_UP_SECONDS = 24 * 60 * 60
 
@@ -125,7 +130,7 @@ const runWorkflow = async (signature: Signature, { eventIndex, event }: AttemptR
 		eventIndex,
 		configPath: options.config,
 	})
-	console.log(output)
+	console.log(hideApiKey(output))
 	if (exitCode !== 0) {
 		console.error(`The simulator exited with code ${exitCode} for ${description}`)
 	}
@@ -140,7 +145,7 @@ const queueTransaction = (signature: Signature, logs: ReadonlyArray<string>) => 
 			try {
 				await runWorkflow(signature, request)
 			} catch (thrownObject) {
-				console.error(`Handling event ${request.eventIndex} of ${signature} failed:`, ensureError(thrownObject))
+				console.error(`Handling event ${request.eventIndex} of ${signature} failed:`, hideApiKey(ensureError(thrownObject)))
 			}
 		}
 	})
@@ -195,7 +200,8 @@ const watch = async () => {
 		}
 		const catchUpAndAnnounce = async () => {
 			await catchUp()
-			console.log(`Watching Opal's logs at ${options['rpc-subscriptions']}`)
+			// The host only: the rest of the URL may hold an API key.
+			console.log(`Watching Opal's logs at ${new URL(options['rpc-subscriptions']).host}`)
 		}
 		await Promise.all([queueNotifications(), catchUpAndAnnounce()])
 	} finally {
@@ -208,7 +214,7 @@ while (true) {
 		await watch()
 		console.error("The subscription to Opal's logs ended; reconnecting")
 	} catch (thrownObject) {
-		console.error("Watching Opal's logs failed; reconnecting:", ensureError(thrownObject))
+		console.error("Watching Opal's logs failed; reconnecting:", hideApiKey(ensureError(thrownObject)))
 	}
 	await Bun.sleep(RECONNECT_DELAY_MILLISECONDS)
 }
