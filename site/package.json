@@ -12,7 +12,8 @@
     "@fontsource-variable/figtree": "5.2.10",
     "@fontsource-variable/geist-mono": "5.2.8",
     "astro": "7.3.8",
-    "three": "0.186.1"
+    "three": "0.186.1",
+    "three-mesh-bvh": "0.9.18"
   },
   "devDependencies": {
     "@types/three": "0.186.0",

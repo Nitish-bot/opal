@@ -67,7 +67,7 @@ The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appe
 _Avoid_: Brand colour, accent, rainbow
 
 **Stone**:
-The one live 3D opal, shown in the **Hero** and in **Routes**.
+The one live 3D object: a clear, cut stone that bends the **Beam** through its **Facets**, shown in the **Hero** and in **Routes**. Its fire is drawn only from **Light**.
 _Avoid_: Gem, crystal, orb, scene
 
 **Beam**:
