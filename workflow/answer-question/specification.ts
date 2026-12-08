@@ -15,7 +15,7 @@ const MAX_OUTCOME_NAME_LENGTH = 100
 // with the Title, so a short Title keeps the search on the Question's subject.
 const MAX_TITLE_LENGTH = 200
 
-const BYTE_ORDER_MARK = '﻿'
+const BYTE_ORDER_MARK = '\uFEFF'
 
 // Zero-width spaces and joiners, the BOM, soft hyphens, bidi controls and the
 // like, which render as nothing.
@@ -33,71 +33,71 @@ const comparableName = (name: string) => visibleText(name).toUpperCase().toLower
 
 const nonEmptyText = z.string().refine((text) => visibleText(text) !== '', 'Must not be empty')
 
-// Counts Unicode code points, as most languages count characters. A string's
-// `length` counts UTF-16 code units.
+// Counts the Unicode code points of the text as traders see it, as most
+// languages count characters. A string's `length` counts UTF-16 code units.
 const isAtMost = (maxLength: number) => (text: string) => [...visibleText(text)].length <= maxLength
 
 const shortText = (maxLength: number) =>
 	nonEmptyText.refine(isAtMost(maxLength), `Must be at most ${maxLength} characters`)
 
-// Digits, punctuation, spaces, emoji and combining marks are used with every
-// script.
-const ANY_SCRIPT = /[\p{Script=Common}\p{Script=Inherited}]/u
+// Characters used with every script, such as digits, spaces, emoji and
+// combining marks. Punctuation used with only some scripts, such as the CJK
+// comma, has those scripts as its Script_Extensions instead.
+const SCRIPT_NEUTRAL = /[\p{Script_Extensions=Common}\p{Script_Extensions=Inherited}]/u
 
 // The writing systems each of Unicode's recommended scripts (UAX #31, table 5)
 // belongs to. As in UTS #39's mixed-script test, Han is written with kana in
 // Japanese, with Hangul in Korean and with Bopomofo in Chinese.
-const WRITING_SYSTEMS: Array<[RegExp, Array<string>]> = (
-	[
-		['Han', ['Japanese', 'Korean', 'Chinese']],
-		['Hiragana', ['Japanese']],
-		['Katakana', ['Japanese']],
-		['Hangul', ['Korean']],
-		['Bopomofo', ['Chinese']],
-		...[
-			'Arabic',
-			'Armenian',
-			'Bengali',
-			'Cyrillic',
-			'Devanagari',
-			'Ethiopic',
-			'Georgian',
-			'Greek',
-			'Gujarati',
-			'Gurmukhi',
-			'Hebrew',
-			'Kannada',
-			'Khmer',
-			'Lao',
-			'Latin',
-			'Malayalam',
-			'Myanmar',
-			'Oriya',
-			'Sinhala',
-			'Tamil',
-			'Telugu',
-			'Thaana',
-			'Thai',
-			'Tibetan',
-		].map((script): [string, Array<string>] => [script, [script]]),
-	] satisfies Array<[string, Array<string>]>
-).map(([script, systems]) => [new RegExp(`\\p{Script=${script}}`, 'u'), systems])
+const WRITING_SYSTEMS: Array<{ pattern: RegExp; systems: Array<string> }> = [
+	{ pattern: /\p{Script_Extensions=Han}/u, systems: ['Japanese', 'Korean', 'Chinese'] },
+	{ pattern: /\p{Script_Extensions=Hiragana}/u, systems: ['Japanese'] },
+	{ pattern: /\p{Script_Extensions=Katakana}/u, systems: ['Japanese'] },
+	{ pattern: /\p{Script_Extensions=Hangul}/u, systems: ['Korean'] },
+	{ pattern: /\p{Script_Extensions=Bopomofo}/u, systems: ['Chinese'] },
+	{ pattern: /\p{Script_Extensions=Arabic}/u, systems: ['Arabic'] },
+	{ pattern: /\p{Script_Extensions=Armenian}/u, systems: ['Armenian'] },
+	{ pattern: /\p{Script_Extensions=Bengali}/u, systems: ['Bengali'] },
+	{ pattern: /\p{Script_Extensions=Cyrillic}/u, systems: ['Cyrillic'] },
+	{ pattern: /\p{Script_Extensions=Devanagari}/u, systems: ['Devanagari'] },
+	{ pattern: /\p{Script_Extensions=Ethiopic}/u, systems: ['Ethiopic'] },
+	{ pattern: /\p{Script_Extensions=Georgian}/u, systems: ['Georgian'] },
+	{ pattern: /\p{Script_Extensions=Greek}/u, systems: ['Greek'] },
+	{ pattern: /\p{Script_Extensions=Gujarati}/u, systems: ['Gujarati'] },
+	{ pattern: /\p{Script_Extensions=Gurmukhi}/u, systems: ['Gurmukhi'] },
+	{ pattern: /\p{Script_Extensions=Hebrew}/u, systems: ['Hebrew'] },
+	{ pattern: /\p{Script_Extensions=Kannada}/u, systems: ['Kannada'] },
+	{ pattern: /\p{Script_Extensions=Khmer}/u, systems: ['Khmer'] },
+	{ pattern: /\p{Script_Extensions=Lao}/u, systems: ['Lao'] },
+	{ pattern: /\p{Script_Extensions=Latin}/u, systems: ['Latin'] },
+	{ pattern: /\p{Script_Extensions=Malayalam}/u, systems: ['Malayalam'] },
+	{ pattern: /\p{Script_Extensions=Myanmar}/u, systems: ['Myanmar'] },
+	{ pattern: /\p{Script_Extensions=Oriya}/u, systems: ['Oriya'] },
+	{ pattern: /\p{Script_Extensions=Sinhala}/u, systems: ['Sinhala'] },
+	{ pattern: /\p{Script_Extensions=Tamil}/u, systems: ['Tamil'] },
+	{ pattern: /\p{Script_Extensions=Telugu}/u, systems: ['Telugu'] },
+	{ pattern: /\p{Script_Extensions=Thaana}/u, systems: ['Thaana'] },
+	{ pattern: /\p{Script_Extensions=Thai}/u, systems: ['Thai'] },
+	{ pattern: /\p{Script_Extensions=Tibetan}/u, systems: ['Tibetan'] },
+]
 
-// Letters of any other script count as one other writing system.
-const writingSystemsOf = (character: string) =>
-	WRITING_SYSTEMS.find(([pattern]) => pattern.test(character))?.[1] ?? ['other']
+// A character belongs to the writing systems of every script it's used with,
+// and a letter of any other script to one other writing system.
+const writingSystemsOf = (character: string) => {
+	const systems = WRITING_SYSTEMS.filter(({ pattern }) => pattern.test(character)).flatMap(({ systems }) => systems)
+	return systems.length > 0 ? systems : ['other']
+}
 
-// Whether the name's letters share a writing system, so a Cyrillic `А` can't
-// pass for a Latin `A` inside a Latin name.
+// Whether the name's characters share a writing system, so a Cyrillic A can't
+// pass for a Latin A inside a Latin name.
 const isInOneScript = (name: string) => {
-	let shared: Array<string> | undefined
+	let sharedSystems: Array<string> | undefined
 	for (const character of visibleText(name)) {
-		if (!ANY_SCRIPT.test(character)) {
+		if (!SCRIPT_NEUTRAL.test(character)) {
 			const systems = writingSystemsOf(character)
-			shared = shared?.filter((system) => systems.includes(system)) ?? systems
+			sharedSystems = sharedSystems?.filter((system) => systems.includes(system)) ?? systems
 		}
 	}
-	return shared === undefined || shared.length > 0
+	return sharedSystems === undefined || sharedSystems.length > 0
 }
 
 const outcomeSchema = z

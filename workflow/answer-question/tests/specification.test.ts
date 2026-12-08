@@ -18,13 +18,6 @@ import { getFreePort } from './surfpool'
 
 const encode = (specification: unknown) => new TextEncoder().encode(JSON.stringify(specification))
 
-/** SPECIFICATION's file with `bytes`, which need not be UTF-8, as its rules. */
-const withRulesBytes = (bytes: Array<number>) => {
-	const [start, end] = JSON.stringify({ ...SPECIFICATION, rules: '' }).split('""}')
-	const encoder = new TextEncoder()
-	return new Uint8Array([...encoder.encode(`${start}"`), ...bytes, ...encoder.encode(`"}${end}`)])
-}
-
 type DecisionsRequestBody = {
 	questions: { outcome: { instructions: string; criteria: Record<string, string> } }
 }
@@ -129,8 +122,8 @@ describeWithSimulator("the workflow's Specification checks", () => {
 			/fails its JSON check/,
 		],
 		[
-			"a file that isn't UTF-8",
-			{ specification: storeSpecification(files, withRulesBytes([0xff])) },
+			"a file with a byte that isn't UTF-8 at the end of its rules",
+			{ specification: storeSpecification(files, new Uint8Array([...file.subarray(0, -2), 0xff, ...file.subarray(-2)])) },
 			/fails its UTF-8 check/,
 		],
 		[
@@ -156,7 +149,7 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		],
 		[
 			'an Outcome name of only invisible characters',
-			changeSpecification({ outcomes: [alice, { name: '​⁠﻿' }, carol, other] }),
+			changeSpecification({ outcomes: [alice, { name: '\u200B\u2060\uFEFF' }, carol, other] }),
 			/fails its rules check: outcomes\.1\.name: Must not be empty/,
 		],
 		[
@@ -171,17 +164,22 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		],
 		[
 			'two Outcome names that differ only in width and invisible characters',
-			changeSpecification({ outcomes: [alice, { name: 'Ａ​ｌｉｃｅ' }, carol, other] }),
+			changeSpecification({ outcomes: [alice, { name: '\uFF21\u200B\uFF4C\uFF49\uFF43\uFF45' }, carol, other] }),
 			/fails its rules check: outcomes: Outcome names must be unique/,
 		],
 		[
 			'two Outcome names that differ only in how ß and accents are written',
-			changeSpecification({ outcomes: [{ name: 'Straße Zürich' }, { name: 'STRASSE ZÜRICH' }, carol, other] }),
+			changeSpecification({ outcomes: [{ name: 'Straße Zürich' }, { name: 'STRASSE ZU\u0308RICH' }, carol, other] }),
 			/fails its rules check: outcomes: Outcome names must be unique/,
 		],
 		[
 			'an Outcome name that mixes Cyrillic and Latin letters',
-			changeSpecification({ outcomes: [{ name: 'Аlice' }, bob, carol, other] }),
+			changeSpecification({ outcomes: [{ name: '\u0410lice' }, bob, carol, other] }),
+			/fails its rules check: outcomes\.0\.name: Must be written in one script/,
+		],
+		[
+			'an Outcome name that puts CJK punctuation in a Latin name',
+			changeSpecification({ outcomes: [{ name: 'Alice\u3001Bob' }, bob, carol, other] }),
 			/fails its rules check: outcomes\.0\.name: Must be written in one script/,
 		],
 		[
@@ -233,7 +231,7 @@ describeWithSimulator("the workflow's Specification checks", () => {
 	})
 
 	test('passes names in any one script, and sends them to Parallel as written', async () => {
-		const names = ['São Paulo', '東京タワー', '서울 特別市', '\u{1F468}‍\u{1F469}‍\u{1F467} Family']
+		const names = ['Sa\u0303o Paulo', '東京タワー', '서울 特別市', '\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Family']
 		const { question, decisionsRequests } = await runAttempt(
 			changeSpecification({ outcomes: names.map((name) => ({ name })) }),
 		)
