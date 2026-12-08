@@ -580,6 +580,15 @@ const faq = [
     }
   }
 
+  /* Stacked, the Hero starts under the nav, so the Prism fits on the first
+     screen below the headline. */
+  @media (max-width: 899px) {
+    .hero {
+      align-content: start;
+      padding-top: 2.5rem;
+    }
+  }
+
   @media (min-width: 900px) {
     .hero {
       grid-template-columns: 1fr 1fr;
