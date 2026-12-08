@@ -67,16 +67,16 @@ The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appe
 _Avoid_: Brand colour, accent, rainbow
 
 **Prism**:
-The one live WebGL visual, in the **Hero**. Requests stream in one after another, each a pulse of white light: the **Beam**. At a mirror each takes one of several lines of **Light**, the **Routes** a Question could take, then leaves through a second mirror as one colour: the **Answer**. Successive requests take different Routes, and the stream never stops. It shows that a Question can take any of several Routes, not how any one Route works, so it names none.
+The one live WebGL visual, in the **Hero**. Requests stream in one after another, each a pulse of white light: the **Beam**. At a pane of dichroic glass each takes one of several lines of **Light**, the **Routes** a Question could take, then leaves through a second pane as one colour: the **Answer**. Successive requests take different Routes, and the stream never stops. It shows that a Question can take any of several Routes, not how any one Route works, so it names none.
 _Avoid_: Stone, gem, crystal, orb, scene
 
 **Beam**:
 A pulse of light that enters the **Prism** as a **Question**, white with every **Outcome** still possible, and leaves as one colour: the **Answer**.
 _Avoid_: Ray, laser, signal
 
-**Pane**:
-A small mirror on one of the **Prism**'s lines of **Light**, where a **Step** shows. Lines carry one, two or three, because Routes have different numbers of Steps.
-_Avoid_: Facet, node, block
+**Bead**:
+A small bead of tinted glass on one of the **Prism**'s lines of **Light**, where a **Step** shows. Lines carry one, two or three, because Routes have different numbers of Steps.
+_Avoid_: Pane, Facet, node, block
 
 **Still**:
 One frame of the **Prism**, with several requests on different Routes, drawn once and shown to visitors who prefer reduced motion.
