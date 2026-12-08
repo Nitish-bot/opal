@@ -1,0 +1,484 @@
+---
+// The Stone options, one page each, for the founder and the design team to
+// judge: the Hero, a placeholder Problem, and a rough Routes pin.
+import Base from "../layouts/Base.astro";
+
+const options = [
+  {
+    name: "The cut stone",
+    step: "a facet that lights up",
+    reference: "Ray tracing after N8Programs' MeshRefractionMaterial in drei.",
+  },
+  {
+    name: "Light through glass",
+    step: "a glass pane the beam passes through",
+    reference: "After the beam and prism in Vercel's hero, as written up on Codrops.",
+  },
+  {
+    name: "The disc chain",
+    step: "a glass disc",
+    reference: "Flat: CSS and SVG, no WebGL.",
+  },
+  {
+    name: "A real opal",
+    step: "a zone of the opal's colour",
+    reference: "Play-of-colour as cells that flash with the viewing angle, after GIA's description.",
+  },
+];
+
+export function getStaticPaths() {
+  return [1, 2, 3, 4].map((n) => ({ params: { n: String(n) } }));
+}
+
+const n = Number(Astro.params.n);
+const option = options[n - 1];
+
+const explorer =
+  "https://explorer.solana.com/address/9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji?cluster=devnet";
+---
+
+<Base
+  title={`Stone option ${n}: ${option.name}`}
+  description={`Stone option ${n} of 4 for the Opal landing page: ${option.name.toLowerCase()}, in the Hero and in Routes.`}
+  noindex
+>
+  <div class="prototype" data-prototype data-option={n}>
+    <div class="stage" data-stage aria-hidden="true"></div>
+
+    <section class="hero wrap">
+      <div class="copy">
+        <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
+        <h1>A programmable resolution engine for markets on Solana</h1>
+        <div class="actions">
+          <a class="button button-primary" href="/docs">Read the docs</a>
+          <a class="button" href="/contact">Contact us</a>
+        </div>
+      </div>
+      <div
+        class="slot"
+        data-slot="hero"
+        role="img"
+        aria-label="A beam of white light, a question with every outcome still possible, is resolved into one colour: the answer."
+      >
+        <div class="stand-in" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <section class="problem wrap" aria-label="Problem (placeholder)">
+      <div class="placeholder">
+        <p class="tag">Problem · placeholder</p>
+        <h2>Every venue rebuilds the same risky thing</h2>
+        <span class="bar"></span><span class="bar short"></span><span class="bar"></span>
+      </div>
+    </section>
+
+    <section class="routes" data-routes aria-label="Routes">
+      <div class="pin wrap">
+        <div class="routes-copy">
+          <h2>Start with a key, grow into what your market needs</h2>
+          <p>
+            Pick a route per question. With a key, one key you name posts the answer. With panel → review, LLMs post
+            it and a reviewer can veto or overrule it. With a vote, a list of voters you set picks the outcome. Shown
+            here: panel → review.
+          </p>
+          <dl class="card" aria-live="polite">
+            <div class="card-head">
+              <span>Example Question</span>
+              <span class="route">Route: Panel → Review</span>
+            </div>
+            <p class="question">Who wins the 2028 US presidential election?</p>
+            <p class="outcomes">Alice · Bob · Carol · Other</p>
+            <div><dt>State</dt><dd data-field="state">Pending</dd></div>
+            <div><dt>Answer</dt><dd data-field="answer">None yet</dd></div>
+            <div><dt>Decided by</dt><dd data-field="by">Nobody yet</dd></div>
+          </dl>
+        </div>
+        <div
+          class="slot"
+          data-slot="routes"
+          role="img"
+          aria-label="The question passes the panel, which settles it on one colour, then the review, which locks it."
+        >
+          <div class="stand-in" aria-hidden="true"></div>
+          <svg class="lines" aria-hidden="true"><line data-line></line><line data-line></line></svg>
+          <div class="callout panel" data-callout aria-hidden="true">
+            <span class="dot"></span><span class="label">panel · LLMs post the answer</span>
+          </div>
+          <div class="callout review" data-callout aria-hidden="true">
+            <span class="dot"></span><span class="label">review · a reviewer can veto or overrule</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" aria-label="Integrators (placeholder)">
+      <p class="tag wrap">Integrators · placeholder</p>
+    </section>
+
+    <nav class="switcher" aria-label="Stone options">
+      <p>
+        <strong>{n}. {option.name}</strong><span class="step">. A step is {option.step}.</span>{" "}
+        <span class="reference">{option.reference}</span>
+      </p>
+      <ol>
+        {
+          options.map((o, i) => (
+            <li>
+              <a href={`/3doption${i + 1}/`} aria-current={i + 1 === n ? "page" : undefined} title={o.name}>
+                {i + 1}
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+    </nav>
+  </div>
+</Base>
+
+<script>
+  import "../scripts/prototype/shell";
+</script>
+
+<style>
+  /* Room under the Footer for the switcher, so it never covers it. */
+  :global(body) {
+    padding-bottom: 6rem;
+  }
+
+  .stage {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .stage :global(canvas) {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .hero {
+    display: grid;
+    gap: 1rem;
+    align-items: center;
+    padding-block: clamp(3rem, 9vw, 6rem) clamp(2rem, 6vw, 4rem);
+  }
+
+  .copy {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .status {
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+
+  h1 {
+    font-size: clamp(2.5rem, 6vw, 4.75rem);
+    max-width: 16ch;
+  }
+
+  h2 {
+    font-size: clamp(1.75rem, 3.5vw, 2.75rem);
+    max-width: 18ch;
+  }
+
+  .slot {
+    position: relative;
+    aspect-ratio: 1 / 0.8;
+  }
+
+  /* The Stand-in, where the option can't run. */
+  .stand-in {
+    position: absolute;
+    inset: 24% 22%;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.95), transparent 38%),
+      linear-gradient(135deg, var(--light-cyan), var(--light-sky), var(--light-lilac), var(--light-pink), var(--light-peach));
+    filter: blur(2px);
+    visibility: hidden;
+  }
+
+  [data-state="stand-in"] .stand-in {
+    visibility: visible;
+  }
+
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.7;
+  }
+
+  .problem {
+    min-height: 90dvh;
+    display: grid;
+    align-items: center;
+  }
+
+  .placeholder {
+    display: grid;
+    gap: 1.25rem;
+    max-width: 30rem;
+  }
+
+  .bar {
+    display: block;
+    height: 0.875rem;
+    border-radius: var(--radius-pill);
+    background: var(--hairline);
+  }
+
+  .bar.short {
+    width: 60%;
+  }
+
+  .routes {
+    height: 340dvh;
+  }
+
+  .pin {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    display: grid;
+    align-content: center;
+    gap: 1rem;
+    padding-top: 4.5rem;
+  }
+
+  .routes-copy {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .routes-copy > p {
+    max-width: 44ch;
+  }
+
+  .card {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 1.25rem;
+    max-width: 26rem;
+    border: 1px solid var(--hairline);
+    border-radius: 1rem;
+    font-size: 0.9375rem;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.6;
+  }
+
+  .question {
+    font-weight: 600;
+  }
+
+  .outcomes {
+    opacity: 0.6;
+  }
+
+  .card div:not(.card-head) {
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid var(--hairline);
+    padding-top: 0.5rem;
+  }
+
+  dt {
+    opacity: 0.6;
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-mono);
+  }
+
+  /* A Callout: a hairline from a Step to a small monospace label. */
+  .callout {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .lines {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .lines line {
+    stroke: var(--ink);
+    stroke-width: 1;
+    opacity: 0;
+  }
+
+  .dot {
+    position: absolute;
+    left: var(--ax);
+    top: var(--ay);
+    width: 7px;
+    height: 7px;
+    margin: -3.5px 0 0 -3.5px;
+    border-radius: 50%;
+    background: var(--paper);
+    box-shadow: 0 0 0 1.5px var(--ink);
+  }
+
+  .label {
+    position: absolute;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    white-space: nowrap;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid var(--ink);
+  }
+
+  .panel .label {
+    left: 0;
+    top: 4%;
+  }
+
+  .review .label {
+    right: 0;
+    bottom: 4%;
+  }
+
+  .band {
+    min-height: 70dvh;
+    padding-block: 4rem;
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .switcher {
+    position: fixed;
+    left: 50%;
+    bottom: 1rem;
+    z-index: 60;
+    transform: translateX(-50%);
+    width: min(44rem, 100% - 2rem);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 0.5rem 0.5rem 1.25rem;
+    border: 1px solid var(--hairline);
+    border-radius: 1.25rem;
+    background: rgb(255 255 255 / 0.85);
+    backdrop-filter: blur(12px);
+    font-size: 0.8125rem;
+  }
+
+  .switcher p {
+    flex: 1;
+  }
+
+  .switcher .reference {
+    opacity: 0.6;
+  }
+
+  .switcher ol {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .switcher a {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    font-family: var(--font-mono);
+    text-decoration: none;
+  }
+
+  .switcher a[aria-current="page"] {
+    color: var(--paper);
+    background: var(--ink);
+  }
+
+  @media (min-width: 900px) {
+    .hero {
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+      min-height: min(80dvh, 760px);
+    }
+
+    .problem {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .pin {
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: 2rem;
+    }
+  }
+
+  @media (max-width: 899px) {
+    .pin {
+      align-content: start;
+      padding-top: 5rem;
+    }
+
+    .routes-copy > p {
+      display: none;
+    }
+
+    .routes-copy h2 {
+      font-size: 1.5rem;
+    }
+
+    .pin .slot {
+      order: -1;
+      aspect-ratio: auto;
+      height: 34dvh;
+    }
+
+    .outcomes {
+      display: none;
+    }
+
+    .switcher .reference {
+      display: none;
+    }
+  }
+
+  @media (max-width: 479px) {
+    .switcher .step {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .routes {
+      height: auto;
+    }
+
+    .pin {
+      position: static;
+      height: auto;
+      padding-block: 4rem;
+    }
+  }
+</style>

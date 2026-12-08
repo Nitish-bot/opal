@@ -1,12 +1,18 @@
-name: Site
+name: Site CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
+
+# A newer push to a PR replaces its run.
+concurrency:
+  group: site-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     defaults:
       run:

@@ -24,9 +24,15 @@ The website for opalhq.xyz: an Astro site with a landing page, docs at `/docs`, 
 
 The Stone is built first, as a prototype on a preview link, and nothing else on the landing page is built until the founder has judged it at phone and desktop sizes. If it fails, the Disc chain replaces it in both places it appears, the Hero and Routes. Don't build Routes or the Hero's final form around the Stone before that verdict.
 
+## Hosting
+
+Cloudflare Workers serves the built site, as `wrangler.jsonc` sets out. `.github/workflows/site-ci.yml` builds the site and checks its links on every PR commit. `.github/workflows/site-cd.yml` ships it: a push to `main` deploys to opalhq.xyz, and a PR gets a preview link in a comment. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
+Push site branches to `jewl-labs/opal`, not to a fork: GitHub gives a fork's PR no secrets, so it gets no preview.
+
 ## Checks
 
-Every PR runs `.github/workflows/site.yml`, which builds the whole site and checks every link in it. Run the same thing locally before pushing:
+Every PR runs the same workflow, which builds the whole site and checks every link in it. Run the same thing locally before pushing:
 
 ```bash
 npm install
