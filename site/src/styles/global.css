@@ -118,12 +118,14 @@ pre {
   transition: transform 150ms ease;
 }
 
-.button:hover {
-  transform: translateY(-2px);
-}
+@media (prefers-reduced-motion: no-preference) {
+  .button:hover {
+    transform: translateY(-2px);
+  }
 
-.button:active {
-  transform: translateY(0);
+  .button:active {
+    transform: translateY(0);
+  }
 }
 
 .button-primary {
