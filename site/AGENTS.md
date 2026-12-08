@@ -26,7 +26,7 @@ The Stone is built first, as a prototype on a preview link, and nothing else on 
 
 ## Hosting
 
-Cloudflare Workers serves the built site, as `wrangler.jsonc` sets out. `.github/workflows/site.yml` deploys it once the build and link check pass: a push to `main` goes to opalhq.xyz, and a PR gets a preview link in a comment. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+Cloudflare Workers serves the built site, as `wrangler.jsonc` sets out. `.github/workflows/site-ci.yml` builds the site and checks its links on every PR commit. `.github/workflows/site-cd.yml` ships it: a push to `main` deploys to opalhq.xyz, and a PR gets a preview link in a comment. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 Push site branches to `jewl-labs/opal`, not to a fork: GitHub gives a fork's PR no secrets, so it gets no preview.
 
