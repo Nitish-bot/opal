@@ -21,8 +21,8 @@ const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 // (https://docs.chain.link/cre/service-quotas), but the relay in front of the
 // enclave may cut a call off at 30 seconds (`EnclaveRequestTimeout`, read from
 // source, not confirmed). A timed-out call uses up an Attempt, and a call that
-// searches the web can take longer than 10 seconds. Not yet checked against
-// real Decisions latencies (#44).
+// searches the web can take longer than 10 seconds. On the devnet checklist
+// (#44), calls took under a second.
 const DECISIONS_TIMEOUT = '25s'
 
 const QUESTION_NAME = 'outcome'
@@ -101,8 +101,8 @@ export const buildDecisionsRequest = (
 
 // The simulator raises code 3, InvalidArgument, with Go's "context deadline
 // exceeded" in the detail, for a call that outlasts its timeout. Matching that
-// text is a stopgap: the devnet run in #44 confirms which error a real DON
-// raises.
+// text is a stopgap until a run on a CRE DON shows which error it raises
+// (#77).
 const isTimeout = (error: Error) =>
 	isCapabilityExecutionError(error) &&
 	(error.code === DeadlineExceeded || error.detail.includes('context deadline exceeded'))

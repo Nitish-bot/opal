@@ -10,7 +10,10 @@
     "runner": "bun --env-file=../.env devnet/runner.ts",
     "ask": "bun --env-file=../.env devnet/ask.ts",
     "request-attempts": "bun --env-file=../.env devnet/request-attempts.ts",
-    "initialize-config": "bun --env-file=../.env devnet/initialize-config.ts"
+    "initialize-config": "bun --env-file=../.env devnet/initialize-config.ts",
+    "veto": "bun --env-file=../.env devnet/veto.ts",
+    "void-after-deadline": "bun --env-file=../.env devnet/void-after-deadline.ts",
+    "show-question": "bun --env-file=../.env devnet/show-question.ts"
   },
   "dependencies": {
     "@chainlink/cre-sdk": "1.23.0",

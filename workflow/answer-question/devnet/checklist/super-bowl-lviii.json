@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "title": "Did the Kansas City Chiefs win Super Bowl LVIII?",
+  "outcomes": [{ "name": "Yes" }, { "name": "No" }],
+  "rules": "Resolves Yes if the Kansas City Chiefs won Super Bowl LVIII, played in February 2024, as recorded by the NFL. Resolves No otherwise."
+}

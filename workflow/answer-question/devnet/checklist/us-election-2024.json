@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "title": "Who won the 2024 US presidential election?",
+  "outcomes": [
+    { "name": "Donald Trump" },
+    { "name": "Kamala Harris" },
+    { "name": "Robert F. Kennedy Jr." },
+    { "name": "Other", "description": "Any candidate not listed above" }
+  ],
+  "rules": "Resolves to the candidate whose Electoral College victory in the November 2024 United States presidential election was certified by Congress in January 2025."
+}
