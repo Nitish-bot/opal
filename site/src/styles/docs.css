@@ -54,10 +54,11 @@
   --sl-color-text-invert: var(--paper);
 }
 
-/* The header and sidebar sit on the page's own ground, split by a hairline. */
-header.header,
-:root[data-theme="light"] header.header {
-  background-color: var(--sl-color-black);
+/* The header and sidebar sit on the page's own ground, split by hairlines. */
+:root,
+:root[data-theme="light"] {
+  --sl-color-bg-nav: var(--sl-color-black);
+  --sl-color-bg-sidebar: var(--sl-color-black);
 }
 
 .site-title {
@@ -74,7 +75,7 @@ h1#_top {
 }
 
 /* Content links are underlined Ink; on hover the underline catches Light. */
-.sl-markdown-content a:not(:where(.not-content *)) {
+.sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)) {
   color: var(--sl-color-white);
   text-decoration: none;
   background-image: linear-gradient(currentColor, currentColor), var(--light);
@@ -88,16 +89,16 @@ h1#_top {
   transition: background-size 250ms ease;
 }
 
-.sl-markdown-content a:not(:where(.not-content *)):hover {
+.sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)):hover {
   background-size:
     0 1px,
     100% 2px;
 }
 
 /* The current sidebar page is Ink on a pale ground, not a coloured fill. */
-.sidebar-content a[aria-current="page"],
-.sidebar-content a[aria-current="page"]:hover,
-.sidebar-content a[aria-current="page"]:focus {
+.sidebar-content ul a[aria-current="page"],
+.sidebar-content ul a[aria-current="page"]:hover,
+.sidebar-content ul a[aria-current="page"]:focus {
   color: var(--sl-color-white);
   background-color: var(--sl-color-accent-low);
   font-weight: 600;
