@@ -7,7 +7,7 @@ Opal answers Questions on Solana. An Integrator is any program that creates Ques
 
 A Question lists 2 to 32 Outcomes in its Specification, a JSON file on Arweave. From the Question's Ask time, Attempts run: the Panel, for now a single Parallel Decisions call that searches the web, reads the Specification and picks one Outcome. If it is sure enough, that Outcome becomes the Answer; if not, the Attempt counts with no Answer and the Question stays Pending. The Answer is Void after three counted Attempts without an Answer, if the Deadline passes while the Question is Pending, or if the Reviewer Vetoes it. An optional Reviewer can still Veto or Overrule the Answer during its Review window. Once the Question is Resolved, the Answer never changes again.
 
-Opal is live on Solana devnet, at program ID `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji`.
+Opal is live on Solana devnet, at program ID `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji`. On devnet, a runner answers Attempts through Chainlink's mock forwarder, which checks no signatures, so anyone can forge a report there. Treat devnet Answers as test results, not authenticated workflow results.
 
 ## Start here
 

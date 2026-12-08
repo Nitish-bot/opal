@@ -21,8 +21,19 @@ import { Icon } from "@astrojs/starlight/components";
     }
   }
 
+  // Storage can be blocked, so a choice is also kept for this page.
+  let chosen: string | null = null;
+
+  function readChoice() {
+    try {
+      return localStorage.getItem(storageKey) ?? chosen;
+    } catch {
+      return chosen;
+    }
+  }
+
   function syncTheme() {
-    const stored = localStorage.getItem(storageKey);
+    const stored = readChoice();
     const preferred = systemTheme.matches ? "dark" : "light";
     applyTheme(stored === "dark" || stored === "light" ? stored : preferred);
   }
@@ -30,7 +41,10 @@ import { Icon } from "@astrojs/starlight/components";
   for (const control of switches) {
     control.addEventListener("click", () => {
       const theme = root.dataset.theme === "dark" ? "light" : "dark";
-      localStorage.setItem(storageKey, theme);
+      chosen = theme;
+      try {
+        localStorage.setItem(storageKey, theme);
+      } catch {}
       applyTheme(theme);
     });
   }
