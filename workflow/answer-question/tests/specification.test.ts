@@ -18,8 +18,15 @@ import { getFreePort } from './surfpool'
 
 const encode = (specification: unknown) => new TextEncoder().encode(JSON.stringify(specification))
 
+/** SPECIFICATION's file with `bytes`, which need not be UTF-8, as its rules. */
+const withRulesBytes = (bytes: Array<number>) => {
+	const [start, end] = JSON.stringify({ ...SPECIFICATION, rules: '' }).split('""}')
+	const encoder = new TextEncoder()
+	return new Uint8Array([...encoder.encode(`${start}"`), ...bytes, ...encoder.encode(`"}${end}`)])
+}
+
 type DecisionsRequestBody = {
-	questions: { outcome: { instructions: string } }
+	questions: { outcome: { instructions: string; criteria: Record<string, string> } }
 }
 
 type AttemptInput = {
@@ -121,6 +128,16 @@ describeWithSimulator("the workflow's Specification checks", () => {
 			{ specification: storeSpecification(files, file.subarray(0, -1)) },
 			/fails its JSON check/,
 		],
+		[
+			"a file that isn't UTF-8",
+			{ specification: storeSpecification(files, withRulesBytes([0xff])) },
+			/fails its UTF-8 check/,
+		],
+		[
+			'a file that starts with a byte order mark',
+			{ specification: storeSpecification(files, new Uint8Array([0xef, 0xbb, 0xbf, ...file])) },
+			/fails its UTF-8 check: the file starts with a byte order mark/,
+		],
 		['a version other than 1', changeSpecification({ version: 2 }), /fails its rules check: version: /],
 		[
 			'a title of only whitespace',
@@ -138,6 +155,11 @@ describeWithSimulator("the workflow's Specification checks", () => {
 			/fails its rules check: outcomes\.1\.name: Must not be empty/,
 		],
 		[
+			'an Outcome name of only invisible characters',
+			changeSpecification({ outcomes: [alice, { name: '​⁠﻿' }, carol, other] }),
+			/fails its rules check: outcomes\.1\.name: Must not be empty/,
+		],
+		[
 			'an Outcome name over 100 characters',
 			changeSpecification({ outcomes: [alice, { name: 'B'.repeat(101) }, carol, other] }),
 			/fails its rules check: outcomes\.1\.name: Must be at most 100 characters/,
@@ -146,6 +168,21 @@ describeWithSimulator("the workflow's Specification checks", () => {
 			'two Outcome names that differ only in case and surrounding whitespace',
 			changeSpecification({ outcomes: [alice, { name: ' ALICE\t' }, carol, other] }),
 			/fails its rules check: outcomes: Outcome names must be unique/,
+		],
+		[
+			'two Outcome names that differ only in width and invisible characters',
+			changeSpecification({ outcomes: [alice, { name: 'Ａ​ｌｉｃｅ' }, carol, other] }),
+			/fails its rules check: outcomes: Outcome names must be unique/,
+		],
+		[
+			'two Outcome names that differ only in how ß and accents are written',
+			changeSpecification({ outcomes: [{ name: 'Straße Zürich' }, { name: 'STRASSE ZÜRICH' }, carol, other] }),
+			/fails its rules check: outcomes: Outcome names must be unique/,
+		],
+		[
+			'an Outcome name that mixes Cyrillic and Latin letters',
+			changeSpecification({ outcomes: [{ name: 'Аlice' }, bob, carol, other] }),
+			/fails its rules check: outcomes\.0\.name: Must be written in one script/,
 		],
 		[
 			"a description that isn't a string",
@@ -192,6 +229,17 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		wrongGateway.stop(true)
 		assert.equal(decisionsRequests.length, 1)
 		assert.equal(question.state, QuestionState.Resolved)
+		assert.deepEqual(question.answer, some(1))
+	})
+
+	test('passes names in any one script, and sends them to Parallel as written', async () => {
+		const names = ['São Paulo', '東京タワー', '서울 特別市', '\u{1F468}‍\u{1F469}‍\u{1F467} Family']
+		const { question, decisionsRequests } = await runAttempt(
+			changeSpecification({ outcomes: names.map((name) => ({ name })) }),
+		)
+		assert.equal(decisionsRequests.length, 1)
+		const { criteria } = (JSON.parse(decisionsRequests[0].body) as DecisionsRequestBody).questions.outcome
+		assert.deepEqual(names.map((_, index) => criteria[index]), names)
 		assert.deepEqual(question.answer, some(1))
 	})
 

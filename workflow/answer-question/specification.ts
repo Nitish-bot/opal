@@ -15,26 +15,100 @@ const MAX_OUTCOME_NAME_LENGTH = 100
 // with the Title, so a short Title keeps the search on the Question's subject.
 const MAX_TITLE_LENGTH = 200
 
-// Outcome names are compared ignoring surrounding whitespace, so text of only
-// whitespace counts as empty.
-const nonEmptyText = z.string().refine((text) => text.trim() !== '', 'Must not be empty')
+const BYTE_ORDER_MARK = '﻿'
+
+// Zero-width spaces and joiners, the BOM, soft hyphens, bidi controls and the
+// like, which render as nothing.
+const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu
+
+// A title or name as traders see it: without characters that render as
+// nothing, in NFKC form, which merges lookalike forms such as `é` and `e`
+// with a combining accent, or `Ａ` and `A`, and without surrounding whitespace.
+// Invisible characters go first, so marks they separated compose.
+const visibleText = (text: string) => text.replace(DEFAULT_IGNORABLE, '').normalize('NFKC').trim()
+
+// Upper- then lower-casing folds `ß` and `SS` together, as lower-casing alone
+// doesn't.
+const comparableName = (name: string) => visibleText(name).toUpperCase().toLowerCase()
+
+const nonEmptyText = z.string().refine((text) => visibleText(text) !== '', 'Must not be empty')
 
 // Counts Unicode code points, as most languages count characters. A string's
 // `length` counts UTF-16 code units.
-const isAtMost = (maxLength: number) => (text: string) => [...text].length <= maxLength
+const isAtMost = (maxLength: number) => (text: string) => [...visibleText(text)].length <= maxLength
 
 const shortText = (maxLength: number) =>
 	nonEmptyText.refine(isAtMost(maxLength), `Must be at most ${maxLength} characters`)
 
+// Digits, punctuation, spaces, emoji and combining marks are used with every
+// script.
+const ANY_SCRIPT = /[\p{Script=Common}\p{Script=Inherited}]/u
+
+// The writing systems each of Unicode's recommended scripts (UAX #31, table 5)
+// belongs to. As in UTS #39's mixed-script test, Han is written with kana in
+// Japanese, with Hangul in Korean and with Bopomofo in Chinese.
+const WRITING_SYSTEMS: Array<[RegExp, Array<string>]> = (
+	[
+		['Han', ['Japanese', 'Korean', 'Chinese']],
+		['Hiragana', ['Japanese']],
+		['Katakana', ['Japanese']],
+		['Hangul', ['Korean']],
+		['Bopomofo', ['Chinese']],
+		...[
+			'Arabic',
+			'Armenian',
+			'Bengali',
+			'Cyrillic',
+			'Devanagari',
+			'Ethiopic',
+			'Georgian',
+			'Greek',
+			'Gujarati',
+			'Gurmukhi',
+			'Hebrew',
+			'Kannada',
+			'Khmer',
+			'Lao',
+			'Latin',
+			'Malayalam',
+			'Myanmar',
+			'Oriya',
+			'Sinhala',
+			'Tamil',
+			'Telugu',
+			'Thaana',
+			'Thai',
+			'Tibetan',
+		].map((script): [string, Array<string>] => [script, [script]]),
+	] satisfies Array<[string, Array<string>]>
+).map(([script, systems]) => [new RegExp(`\\p{Script=${script}}`, 'u'), systems])
+
+// Letters of any other script count as one other writing system.
+const writingSystemsOf = (character: string) =>
+	WRITING_SYSTEMS.find(([pattern]) => pattern.test(character))?.[1] ?? ['other']
+
+// Whether the name's letters share a writing system, so a Cyrillic `А` can't
+// pass for a Latin `A` inside a Latin name.
+const isInOneScript = (name: string) => {
+	let shared: Array<string> | undefined
+	for (const character of visibleText(name)) {
+		if (!ANY_SCRIPT.test(character)) {
+			const systems = writingSystemsOf(character)
+			shared = shared?.filter((system) => systems.includes(system)) ?? systems
+		}
+	}
+	return shared === undefined || shared.length > 0
+}
+
 const outcomeSchema = z
 	.object({
-		name: shortText(MAX_OUTCOME_NAME_LENGTH),
+		name: shortText(MAX_OUTCOME_NAME_LENGTH).refine(isInOneScript, 'Must be written in one script'),
 		description: z.string().optional(),
 	})
 	.strict()
 
 const hasUniqueNames = (outcomes: Array<{ name: string }>) =>
-	new Set(outcomes.map(({ name }) => name.trim().toLowerCase())).size === outcomes.length
+	new Set(outcomes.map(({ name }) => comparableName(name))).size === outcomes.length
 
 // The Specification rules, as the README's "Integrating with Opal" section
 // describes them. `strict` refuses any field they don't list.
@@ -46,7 +120,7 @@ const specificationSchema = z
 			.array(outcomeSchema)
 			.min(MIN_OUTCOMES)
 			.max(MAX_OUTCOMES)
-			.refine(hasUniqueNames, 'Outcome names must be unique, ignoring case and surrounding whitespace'),
+			.refine(hasUniqueNames, 'Outcome names must be unique, ignoring case, invisible characters and lookalike forms'),
 		rules: z.string(),
 	})
 	.strict()
@@ -72,9 +146,20 @@ const isEqual = (bytes: Uint8Array, expected: ArrayLike<number>) =>
 
 /** Parses a Specification file and checks it against the Specification rules. */
 export const parseSpecification = (file: Uint8Array): SpecificationCheck => {
+	let text: string
+	try {
+		// Fatal, so bytes that aren't UTF-8 fail rather than becoming U+FFFD, and
+		// ignoring no BOM, so it stays in the text to be refused.
+		text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(file)
+	} catch (thrownObject) {
+		return fail('UTF-8', ensureError(thrownObject).message)
+	}
+	if (text.startsWith(BYTE_ORDER_MARK)) {
+		return fail('UTF-8', 'the file starts with a byte order mark')
+	}
 	let json: unknown
 	try {
-		json = JSON.parse(new TextDecoder().decode(file))
+		json = JSON.parse(text)
 	} catch (thrownObject) {
 		return fail('JSON', ensureError(thrownObject).message)
 	}
