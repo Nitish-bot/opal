@@ -1,13 +1,24 @@
-import { ConfidentialHTTPClient, httpRequest, json, ok, type Runtime } from '@chainlink/cre-sdk'
+import {
+	ConfidentialHTTPClient,
+	DeadlineExceeded,
+	httpRequest,
+	isCapabilityExecutionError,
+	ok,
+	type Runtime,
+	text,
+} from '@chainlink/cre-sdk'
 import { z } from 'zod'
+import { ensureError } from './errors'
 import type { Question } from './generated/Opal'
-import { NO_ANSWER } from './opal'
+import { MILLISECONDS_PER_SECOND, NO_ANSWER } from './opal'
 import type { Specification } from './specification'
 
 /** The Vault DON secret holding the Parallel API key. */
 const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 
-// CRE's Confidential HTTP refuses timeouts above 10 seconds.
+// The workflow's own choice, not a CRE limit: a production DON lets a
+// Confidential HTTP call run up to 90 seconds and refuses a longer timeout
+// (https://docs.chain.link/cre/service-quotas).
 const DECISIONS_TIMEOUT = '10s'
 
 // Before a Confidential HTTP call, CRE's nodes agree on the exact request, and
@@ -17,8 +28,6 @@ const DECISIONS_TIMEOUT = '10s'
 export const MAX_DECISIONS_REQUEST_LENGTH = 24 * 1024
 
 const QUESTION_NAME = 'outcome'
-
-const MILLISECONDS_PER_SECOND = 1000
 
 // The `YYYY-MM-DD` that starts an ISO 8601 timestamp.
 const getIsoDate = (time: Date) => time.toISOString().split('T')[0]
@@ -40,7 +49,7 @@ const decisionsResponseSchema = z.object({
 			z.object({
 				type: z.literal('choice'),
 				choice: z.string(),
-				probabilities: z.record(z.string(), z.number()),
+				probabilities: z.record(z.string(), z.number().min(0).max(1)),
 			}),
 			z.object({ type: z.literal('refusal') }),
 		]),
@@ -84,39 +93,93 @@ export const buildDecisionsRequest = (
 export const encodeDecisionsRequest = (request: ReturnType<typeof buildDecisionsRequest>) =>
 	new TextEncoder().encode(JSON.stringify(request))
 
+// The simulator raises code 3, InvalidArgument, with Go's "context deadline
+// exceeded" in the detail, for a call that outlasts its timeout. Matching that
+// text is a stopgap: the devnet run in #44 confirms which error a real DON
+// raises.
+const isTimeout = (error: Error) =>
+	isCapabilityExecutionError(error) &&
+	(error.code === DeadlineExceeded || error.detail.includes('context deadline exceeded'))
+
+/** Parses a reply body as a Decisions answer, or returns `undefined` if it isn't one. */
+const parseDecisions = (body: string) => {
+	try {
+		const parsed = decisionsResponseSchema.safeParse(JSON.parse(body))
+		return parsed.success ? parsed.data : undefined
+	} catch {
+		// JSON.parse throws on a body that isn't JSON.
+		return undefined
+	}
+}
+
 /**
- * Makes one Parallel Decisions call through Confidential HTTP. The API key
- * reaches the request only through the header template, and the request goes
- * in the raw body, which isn't run through the template engine.
+ * Sends the Decisions request, or returns `undefined` if Parallel doesn't reply
+ * within the timeout.
+ */
+const sendDecisionsRequest = (
+	runtime: Runtime<unknown>,
+	decisionsUrl: string,
+	request: ReturnType<typeof buildDecisionsRequest>,
+) => {
+	try {
+		return new ConfidentialHTTPClient()
+			.sendRequest(runtime, {
+				vaultDonSecrets: [{ key: PARALLEL_API_KEY_SECRET }],
+				request: httpRequest({
+					url: decisionsUrl,
+					method: 'POST',
+					bodyBytes: encodeDecisionsRequest(request),
+					headers: {
+						'content-type': 'application/json',
+						'x-api-key': `{{.${PARALLEL_API_KEY_SECRET}}}`,
+					},
+					timeout: DECISIONS_TIMEOUT,
+				}),
+			})
+			.result()
+	} catch (thrownObject) {
+		const error = ensureError(thrownObject)
+		if (!isTimeout(error)) {
+			throw error
+		}
+		runtime.log(`Parallel didn't reply in time: ${error.message}`)
+		return undefined
+	}
+}
+
+/**
+ * Makes one Parallel Decisions call through Confidential HTTP and returns
+ * Parallel's answer. The API key reaches the request only through the header
+ * template, and the request goes in the raw body, which isn't run through the
+ * template engine. Returns `undefined` if the call times out, Parallel replies
+ * with an error status, or the reply isn't a Decisions answer to the `outcome`
+ * question; the run reports "no Answer" for each. Any other failure throws, so
+ * the run writes no report and the request can be renewed.
  */
 export const callDecisions = (
 	runtime: Runtime<unknown>,
 	decisionsUrl: string,
 	request: ReturnType<typeof buildDecisionsRequest>,
-): DecisionsAnswer => {
-	const response = new ConfidentialHTTPClient()
-		.sendRequest(runtime, {
-			vaultDonSecrets: [{ key: PARALLEL_API_KEY_SECRET }],
-			request: httpRequest({
-				url: decisionsUrl,
-				method: 'POST',
-				bodyBytes: encodeDecisionsRequest(request),
-				headers: {
-					'content-type': 'application/json',
-					'x-api-key': `{{.${PARALLEL_API_KEY_SECRET}}}`,
-				},
-				timeout: DECISIONS_TIMEOUT,
-			}),
-		})
-		.result()
-	if (!ok(response)) {
-		throw new Error(`Parallel Decisions call failed with status ${response.statusCode}`)
+): DecisionsAnswer | undefined => {
+	const response = sendDecisionsRequest(runtime, decisionsUrl, request)
+	if (response === undefined) {
+		return undefined
 	}
-	const decisions = decisionsResponseSchema.parse(json(response))
+	if (!ok(response)) {
+		runtime.log(`Parallel replied with status ${response.statusCode}`)
+		return undefined
+	}
+	const decisions = parseDecisions(text(response))
+	if (decisions === undefined) {
+		runtime.log("Parallel's reply isn't a Decisions answer")
+		return undefined
+	}
 	for (const citation of decisions.citations) {
 		runtime.log(`Cited: ${citation.url}`)
 	}
-	return decisions.answers[QUESTION_NAME]
+	const answer = decisions.answers[QUESTION_NAME]
+	runtime.log(`Parallel answered ${JSON.stringify(answer)}`)
+	return answer
 }
 
 /**
@@ -124,12 +187,14 @@ export const callDecisions = (
  * picked, if it is at least as sure as the Question's minimum confidence, or
  * "no Answer".
  */
-export const getAnswerByte = (answer: DecisionsAnswer, question: Question): number => {
-	if (answer.type !== 'choice' || answer.choice === TOO_EARLY) {
+export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Question): number => {
+	if (answer?.type !== 'choice' || answer.choice === TOO_EARLY) {
 		return NO_ANSWER
 	}
+	// Only an Outcome's own criterion key names it: Number() also reads keys
+	// such as "", " 1", "1.0" and "0x1" as indexes.
 	const index = Number(answer.choice)
-	if (!Number.isInteger(index) || index < 0 || index >= question.outcomeCount) {
+	if (String(index) !== answer.choice || index < 0 || index >= question.outcomeCount) {
 		return NO_ANSWER
 	}
 	const probability = answer.probabilities[answer.choice] ?? 0

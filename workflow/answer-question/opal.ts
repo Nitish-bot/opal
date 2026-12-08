@@ -1,12 +1,40 @@
-// Opal's report, which the workflow writes back through the forwarder. Opal's
-// accounts, events and log trigger come from the bindings that
-// `cre generate-bindings solana` generates from Opal's IDL into `generated/`.
+// Opal's report, which the workflow writes back through the forwarder, and the
+// runs whose report Opal would ignore. Opal's accounts, events and log trigger
+// come from the bindings that `cre generate-bindings solana` generates from
+// Opal's IDL into `generated/`.
 import { type Runtime, type SolanaAccountMeta, solanaAccountMeta } from '@chainlink/cre-sdk'
 import { getStructEncoder, getU8Encoder, getU32Encoder } from '@solana/codecs'
-import type { AttemptRequested, Opal } from './generated/Opal'
+import { type AttemptRequested, type Opal, type Question, QuestionState } from './generated/Opal'
 
 /** The Answer byte Opal reads as "no Answer". */
 export const NO_ANSWER = 255
+
+export const MILLISECONDS_PER_SECOND = 1000
+
+/**
+ * Why Opal would ignore a report for `event`, or `undefined` if it would
+ * accept one. The run stops when there is a reason, before calling Parallel.
+ */
+export const getReasonToStop = (
+	question: Question,
+	event: AttemptRequested,
+	now: Date,
+): string | undefined => {
+	if (question.state !== QuestionState.Pending) {
+		return "the Question isn't Pending"
+	}
+	if (question.requestedAt === null || question.requestNumber !== event.requestNumber) {
+		return `request ${event.requestNumber} isn't the Question's open Attempt request`
+	}
+	// Opal checks the Deadline against the chain's Clock when the report lands.
+	// The run checks it against DON time, which every node agrees on, rather
+	// than the Clock sysvar, which changes every slot, so nodes reading it at
+	// different moments would see different values.
+	if (BigInt(Math.floor(now.getTime() / MILLISECONDS_PER_SECOND)) >= question.deadline) {
+		return "the Question's Deadline has passed"
+	}
+	return undefined
+}
 
 // CRE refuses a Solana write without a compute limit. This is the most the
 // simulator allows, leaving room for the real forwarder, which recovers a

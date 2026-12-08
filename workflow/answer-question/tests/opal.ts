@@ -140,9 +140,15 @@ export type QuestionInput = {
 	outcomeCount: number
 	askTime: bigint
 	minimumConfidence: number
+	// Defaults to 7 days after the Ask time.
+	deadline?: bigint
+	reviewer?: Address
 }
 
-/** Creates a Question with no Reviewer, as an Integrator paying its own zero Fee. */
+// Any Review window from 1 second to 10 days is valid.
+const REVIEW_WINDOW = 86_400n
+
+/** Creates a Question, as an Integrator paying its own zero Fee. */
 export const createQuestion = async (
 	solana: Solana,
 	integrator: KeyPairSigner,
@@ -163,12 +169,12 @@ export const createQuestion = async (
 			specification: input.specification,
 			outcomeCount: input.outcomeCount,
 			askTime: input.askTime,
-			deadline: null,
+			deadline: input.deadline ?? null,
 			attemptInterval: null,
 			minimumConfidence: input.minimumConfidence,
-			reviewer: null,
+			reviewer: input.reviewer ?? null,
 			reviewerCanOverrule: false,
-			reviewWindow: 0n,
+			reviewWindow: input.reviewer ? REVIEW_WINDOW : 0n,
 		}),
 	])
 	return question

@@ -24,7 +24,7 @@ import {
 	Opal,
 } from './generated/Opal'
 import { fetchSpecificationFile } from './arweave'
-import { NO_ANSWER, writeReport } from './opal'
+import { getReasonToStop, NO_ANSWER, writeReport } from './opal'
 import { checkSpecification } from './specification'
 
 const configSchema = z.object({
@@ -75,6 +75,10 @@ const reportAnswer = (runtime: Runtime<Config>, event: AttemptRequested, answerB
 	return signature
 }
 
+/**
+ * Answers one Attempt request. Returns the report's transaction signature, or
+ * an empty string if the run stops without reporting.
+ */
 const onAttemptRequested = (
 	runtime: Runtime<Config>,
 	{ data: event }: SolanaDecodedLog<AttemptRequested>,
@@ -84,6 +88,12 @@ const onAttemptRequested = (
 	runtime.log(`Attempt request ${event.requestNumber} for Question ${event.question}`)
 
 	const question = readQuestion(runtime, client, event.question)
+	const now = runtime.now()
+	const reasonToStop = getReasonToStop(question, event, now)
+	if (reasonToStop !== undefined) {
+		runtime.log(`Stopping without calling Parallel or reporting: ${reasonToStop}`)
+		return ''
+	}
 	const specificationFile = fetchSpecificationFile(runtime, config.arweaveGateways, question.specification)
 	if (!specificationFile.found) {
 		runtime.log(`The Specification fails its ${specificationFile.error}; reporting no Answer`)
@@ -94,7 +104,7 @@ const onAttemptRequested = (
 		runtime.log(`The Specification fails its ${specificationCheck.error}; reporting no Answer`)
 		return reportAnswer(runtime, event, NO_ANSWER)
 	}
-	const request = buildDecisionsRequest(specificationCheck.specification, question, runtime.now())
+	const request = buildDecisionsRequest(specificationCheck.specification, question, now)
 	const requestLength = encodeDecisionsRequest(request).length
 	if (requestLength > MAX_DECISIONS_REQUEST_LENGTH) {
 		runtime.log(
@@ -104,7 +114,7 @@ const onAttemptRequested = (
 	}
 	const answer = callDecisions(runtime, config.parallelDecisionsUrl, request)
 	const answerByte = getAnswerByte(answer, question)
-	runtime.log(`Parallel answered ${JSON.stringify(answer)}; reporting Answer byte ${answerByte}`)
+	runtime.log(`Reporting Answer byte ${answerByte}`)
 	return reportAnswer(runtime, event, answerByte)
 }
 
