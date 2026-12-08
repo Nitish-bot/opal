@@ -107,8 +107,9 @@ async function start() {
       option.hide();
       return;
     }
-    tilt.x += (pointer.x - tilt.x) * 0.05;
-    tilt.y += (pointer.y - tilt.y) * 0.05;
+    // The Still keeps one pose, whatever the pointer does.
+    tilt.x = still ? 0 : tilt.x + (pointer.x - tilt.x) * 0.05;
+    tilt.y = still ? 0 : tilt.y + (pointer.y - tilt.y) * 0.05;
     option.draw({ rect, time: still ? HERO_STILL : seconds, pointer: tilt, story });
 
     // Callouts name the Steps once the object has docked in Routes.
@@ -117,14 +118,18 @@ async function start() {
     option.anchors().forEach(([ax, ay], i) => {
       const callout = callouts[i];
       const opacity = String(shown * (0.3 + 0.7 * story.steps[i]));
-      callout.style.setProperty("--ax", `${ax * 100}%`);
-      callout.style.setProperty("--ay", `${ay * 100}%`);
+      // Anchors are fractions of the drawn rect, which is still travelling
+      // as the Callouts fade in; place them in the docked slot.
+      const x = rect.x + ax * rect.width - docked.x;
+      const y = rect.y + ay * rect.height - docked.y;
+      callout.style.setProperty("--ax", `${x}px`);
+      callout.style.setProperty("--ay", `${y}px`);
       callout.style.opacity = opacity;
       // The hairline runs from the Step to the near end of its label's rule.
       const label = callout.querySelector(".label")!.getBoundingClientRect();
       const line = lines[i];
-      line.setAttribute("x1", String(ax * docked.width));
-      line.setAttribute("y1", String(ay * docked.height));
+      line.setAttribute("x1", String(x));
+      line.setAttribute("y1", String(y));
       line.setAttribute("x2", String((i ? label.left : label.right) - docked.x));
       line.setAttribute("y2", String(label.bottom - docked.y));
       line.style.opacity = opacity;
@@ -134,7 +139,9 @@ async function start() {
   if (reduced.matches) {
     const still = () => draw(HERO_STILL);
     addEventListener("scroll", still, { passive: true });
-    addEventListener("resize", still);
+    // Resizing the canvas clears it, and the renderer's own observer does
+    // that after a window resize event, so redraw from an observer made later.
+    new ResizeObserver(still).observe(stage);
     still();
     return;
   }

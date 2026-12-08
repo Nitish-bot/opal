@@ -164,7 +164,7 @@ const mount: Mount = (stage) => {
       out.style.opacity = String(story.settle * (r > 0.5 ? Math.max(story.steps[1], story.lock) : 1));
       out.style.transform = `scaleX(${0.4 + 0.6 * story.settle})`;
 
-      anchors = xs.map((x, i) => [x / width, 0.5 + ((i ? 0.5 : -0.5) * size) / height]);
+      anchors = xs.map((x, i) => [x / width, 0.5 + ((i ? 0.5 : -0.5) * size + lift * (i ? -1 : 1)) / height]);
     },
     anchors: () => anchors,
     hide() {

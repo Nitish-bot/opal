@@ -21,6 +21,7 @@ import {
   Scene,
   ShaderMaterial,
   SphereGeometry,
+  UnsignedByteType,
   Vector2,
   Vector3,
   WebGLCubeRenderTarget,
@@ -163,7 +164,7 @@ const studioFragment = /* glsl */ `
     float y = normalize(vDirection).y;
     vec3 ink = vec3(0.047, 0.047, 0.063);
     vec3 colour = mix(vec3(0.3), vec3(1.0), smoothstep(0.35, 0.8, y));
-    colour = mix(colour, ink, smoothstep(-0.1, -0.7, y));
+    colour = mix(colour, ink, 1.0 - smoothstep(-0.7, -0.1, y));
     gl_FragColor = vec4(colour, 1.0);
   }
 `;
@@ -311,7 +312,11 @@ function studio(renderer: WebGLRenderer, light: Vector3[], size: number): CubeTe
     box(1.6, 1.2, colour.clone().multiplyScalar(1.4), [Math.cos(angle) * 5, -2.2, Math.sin(angle) * 5]);
   });
 
-  const target = new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+  // Half floats keep the bright lamps above white; a GPU that can't render
+  // them gets an 8-bit studio, a little dimmer, rather than an empty one.
+  const floats = renderer.extensions.has("EXT_color_buffer_half_float") || renderer.extensions.has("EXT_color_buffer_float");
+  const type = floats ? HalfFloatType : UnsignedByteType;
+  const target = new WebGLCubeRenderTarget(size, { type, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
   new CubeCamera(0.1, 20, target).update(renderer, scene);
   return target.texture;
 }
@@ -438,12 +443,16 @@ export function mount(root: HTMLElement) {
 
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
-  // A GPU that rejects the shaders would draw nothing, so show the Stand-in.
+  // A GPU that rejects the shaders, or loses the context, draws nothing, so
+  // stop drawing and show the Stand-in.
   let failed = false;
-  renderer.debug.onShaderError = () => {
+  let frame = 0;
+  function fail() {
     failed = true;
+    cancelAnimationFrame(frame);
     root.dataset.state = "stand-in";
-  };
+  }
+  renderer.debug.onShaderError = fail;
 
   const { holder, lift, size, fit, render } = createStone(renderer, lite);
 
@@ -464,7 +473,9 @@ export function mount(root: HTMLElement) {
   }
 
   function draw(seconds: number) {
-    tilt.lerp(pointer, 0.05);
+    // The Still keeps one pose, whatever the pointer does.
+    if (reduced.matches) tilt.set(0, 0);
+    else tilt.lerp(pointer, 0.05);
     // The Stone floats and turns slowly, so its facets catch the studio.
     const bob = Math.sin(seconds * 0.8) * 0.05;
     lift.value = bob;
@@ -474,7 +485,6 @@ export function mount(root: HTMLElement) {
   }
 
   let visible = true;
-  let frame = 0;
   let last = 0;
   const start = performance.now() - STILL_TIME * 1000;
 
@@ -500,7 +510,7 @@ export function mount(root: HTMLElement) {
 
   new ResizeObserver(() => {
     resize();
-    if (reduced.matches) draw(STILL_TIME);
+    if (reduced.matches && !failed) draw(STILL_TIME);
   }).observe(root);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
@@ -508,10 +518,7 @@ export function mount(root: HTMLElement) {
   }).observe(root);
   document.addEventListener("visibilitychange", update);
   reduced.addEventListener("change", update);
-  canvas.addEventListener("webglcontextlost", () => {
-    cancelAnimationFrame(frame);
-    root.dataset.state = "stand-in";
-  });
+  canvas.addEventListener("webglcontextlost", fail);
 
   resize();
   update();

@@ -108,7 +108,8 @@ export function blend(hero: Story, routes: Story, t: number): Story {
   return {
     white: mix(hero.white, routes.white),
     spread: mix(hero.spread, routes.spread),
-    settle: mix(hero.settle, routes.settle),
+    // The Answer fades out halfway, so its band changes while unseen.
+    settle: mix(hero.settle, routes.settle) * Math.abs(1 - 2 * t),
     answer: t < 0.5 ? hero.answer : routes.answer,
     steps: [mix(hero.steps[0], routes.steps[0]), mix(hero.steps[1], routes.steps[1])],
     lock: mix(hero.lock, routes.lock),

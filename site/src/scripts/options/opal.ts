@@ -78,7 +78,7 @@ const fragment = /* glsl */ `
 
     // In Routes the Panel's half weighs the Outcomes and the Review's half
     // waits, then takes the Answer.
-    float panelHalf = smoothstep(0.25, -0.25, vObject.x);
+    float panelHalf = 1.0 - smoothstep(-0.25, 0.25, vObject.x);
     float spread = uSpread * mix(1.0, panelHalf, uRoutes);
     float settle = uSettle * mix(1.0, mix(1.0, max(uStep.y, uLock), 1.0 - panelHalf), uRoutes);
 

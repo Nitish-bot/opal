@@ -104,7 +104,7 @@ const fragment = /* glsl */ `
     // The panes, over the light they bend.
     for (int i = 0; i < 2; i++) {
       float on = uPaneOn[i];
-      float shine = smoothstep(HALF_HEIGHT, -HALF_HEIGHT, p.y);
+      float shine = 1.0 - smoothstep(-HALF_HEIGHT, HALF_HEIGHT, p.y);
       colour = mix(colour, INK, 0.03 * inside[i]);
       colour = mix(colour, vec3(1.0), 0.35 * inside[i] * shine);
       float rim = 1.0 - smoothstep(0.0, 1.4 * uPx, abs(d[i]));
