@@ -3,7 +3,8 @@
 devnet-settings:
   rpcs:
     - chain-name: solana-devnet
-      url: https://api.devnet.solana.com
+      # Set in .env, since a provider's URL holds an API key.
+      url: ${DEVNET_RPC_URL}
 
 # A local Surfpool validator forked from devnet, so Chainlink's mock forwarder
 # is there. The integration tests start one and set SURFPOOL_RPC_URL.

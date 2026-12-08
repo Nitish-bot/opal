@@ -4,9 +4,10 @@
 import { describe } from 'node:test'
 import { CryptoHasher } from 'bun'
 import { type Address, createKeyPairSignerFromBytes, getBase58Encoder, type KeyPairSigner } from '@solana/kit'
-import { OPAL_PROGRAM_ADDRESS, type SpecificationArgs } from './opal-client'
-import { connectToSolana, initializeConfig, type Solana } from './opal'
-import { getMissingPrerequisites, getWorkflowName } from './simulate'
+import { OPAL_PROGRAM_ADDRESS, type SpecificationArgs } from '../opal-client'
+import { connectToSolana, initializeConfig, type Solana } from '../devnet/opal'
+import { getMissingPrerequisites, getWorkflowName } from '../devnet/simulator'
+import { TARGET } from './simulate'
 import { deployOpal, startSurfpool, type Surfpool } from './surfpool'
 
 const missingPrerequisites = getMissingPrerequisites()
@@ -44,7 +45,7 @@ export const startEnvironment = async (): Promise<Environment> => {
 		const solana = connectToSolana(surfpool.url, surfpool.webSocketUrl)
 		const admin = await solana.createFundedSigner()
 		await deployOpal(surfpool, OPAL_PROGRAM_ADDRESS, admin.address)
-		const treasury = await initializeConfig(solana, admin, await getWorkflowName())
+		const treasury = await initializeConfig(solana, admin, await getWorkflowName(TARGET))
 		const integrator = await solana.createFundedSigner()
 		// The simulator sends the report from this wallet.
 		const transmitter = await createKeyPairSignerFromBytes(

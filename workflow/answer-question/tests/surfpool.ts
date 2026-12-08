@@ -82,12 +82,17 @@ export const startSurfpool = async (): Promise<Surfpool> => {
 	return { url, webSocketUrl: `ws://127.0.0.1:${webSocketPort}`, call, stop: () => validator.kill() }
 }
 
-/** Deploys the program `anchor build` compiled, with the given upgrade authority. */
+/**
+ * Deploys the program `anchor build` compiled, with the given upgrade
+ * authority. Surfpool never fetches Opal or any account it owns from devnet,
+ * so devnet's Config and Questions stay out of the tests.
+ */
 export const deployOpal = async (surfpool: Surfpool, programId: Address, upgradeAuthority: Address) => {
 	const programFile = Bun.file(OPAL_PROGRAM_PATH)
 	if (!(await programFile.exists())) {
 		throw new Error(`${OPAL_PROGRAM_PATH} is missing: run \`anchor build\` in anchor/ first`)
 	}
+	await surfpool.call('surfnet_offlineAccount', [programId, { includeOwnedAccounts: true }])
 	const program = new Uint8Array(await programFile.arrayBuffer())
 	for (let offset = 0; offset < program.length; offset += PROGRAM_CHUNK_LENGTH) {
 		const chunk = program.subarray(offset, offset + PROGRAM_CHUNK_LENGTH)

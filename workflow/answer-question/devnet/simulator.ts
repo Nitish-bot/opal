@@ -1,0 +1,129 @@
+// Runs the workflow in CRE's simulator, which needs the `cre` CLI and a CRE
+// account.
+// Unprefixed: with the devnet tools' dependencies, which bring several copies
+// of @types/node, `tsc -p devnet` types `node:fs/promises` and `node:os`
+// imports as `never`.
+import { mkdtemp } from 'fs/promises'
+import { tmpdir } from 'os'
+import { join } from 'node:path'
+
+const PROJECT_ROOT = new URL('../..', import.meta.url).pathname
+
+const WORKFLOW_FOLDER = 'answer-question'
+
+// The workflow has one trigger.
+const TRIGGER_INDEX = '0'
+
+type WorkflowSettings = Record<string, { 'user-workflow': { 'workflow-name': string } }>
+
+/** The workflow name the simulator puts in report metadata when it runs `target`. */
+export const getWorkflowName = async (target: string) => {
+	const settings = Bun.YAML.parse(
+		await Bun.file(join(PROJECT_ROOT, WORKFLOW_FOLDER, 'workflow.yaml')).text(),
+	) as WorkflowSettings
+	return settings[target]['user-workflow']['workflow-name']
+}
+
+/** Why the simulator can't run here, or an empty list if it can. */
+export const getMissingPrerequisites = (): Array<string> => {
+	if (!Bun.which('cre')) {
+		return ['the `cre` CLI isn\'t on PATH; install it from https://docs.chain.link/cre']
+	}
+	const missing: Array<string> = []
+	for (const name of ['CRE_SOLANA_PRIVATE_KEY', 'CRE_ETH_PRIVATE_KEY']) {
+		if (!process.env[name]) {
+			missing.push(`${name} isn't set`)
+		}
+	}
+	if (!process.env.CRE_API_KEY && Bun.spawnSync(['cre', 'whoami']).exitCode !== 0) {
+		missing.push('CRE_API_KEY isn\'t set and `cre whoami` fails; set it or run `cre login`')
+	}
+	return missing
+}
+
+// The simulator ignores a Confidential HTTP request's own timeout and ends a
+// call at 30 seconds, or at the limits file's Confidential HTTP timeout if that
+// is lower, so every run lowers it to the timeout the workflow asks for, as a
+// DON would honour it.
+const CONFIDENTIAL_HTTP_TIMEOUT = '10s'
+
+type Limits = { ConfidentialHTTP: Record<string, string> }
+
+/**
+ * Writes CRE's production limits with the lower Confidential HTTP timeout and
+ * returns the file's path. A limits file replaces every default rather than
+ * adding to them, so it starts from the exported production limits.
+ */
+const writeLimits = async () => {
+	const exported = Bun.spawnSync(['cre', 'workflow', 'limits', 'export'])
+	if (exported.exitCode !== 0) {
+		throw new Error(`cre workflow limits export failed: ${exported.stderr.toString()}`)
+	}
+	const limits = JSON.parse(exported.stdout.toString()) as Limits
+	limits.ConfidentialHTTP.ConnectionTimeout = CONFIDENTIAL_HTTP_TIMEOUT
+	const path = join(await mkdtemp(join(tmpdir(), 'opal-limits-')), 'limits.json')
+	await Bun.write(path, JSON.stringify(limits))
+	return path
+}
+
+// Every simulation uses the same limits, so they are exported once per process.
+let limitsFile: Promise<string> | undefined
+
+export type Simulation = {
+	// A target in workflow.yaml and project.yaml.
+	target: string
+	transactionSignature: string
+	// The event's position among every `Program data:` log line in the
+	// transaction, from any program.
+	eventIndex: number
+	// Overrides the target's config.
+	configPath?: string
+	environment?: Record<string, string>
+}
+
+/**
+ * Runs the workflow for one Attempt-request event and broadcasts its report.
+ * Returns the simulator's exit code and its output, which holds the run's logs.
+ */
+export const simulate = async (simulation: Simulation) => {
+	limitsFile ??= writeLimits()
+	const simulator = Bun.spawn(
+		[
+			'cre',
+			'workflow',
+			'simulate',
+			WORKFLOW_FOLDER,
+			'--target',
+			simulation.target,
+			...(simulation.configPath ? ['--config', simulation.configPath] : []),
+			'--non-interactive',
+			'--trigger-index',
+			TRIGGER_INDEX,
+			'--solana-tx-sig',
+			simulation.transactionSignature,
+			'--solana-event-index',
+			String(simulation.eventIndex),
+			'--broadcast',
+			'--limits',
+			await limitsFile,
+			// The CLI reads workflow/.env by default, and its values override the
+			// environment, so the tests' own API key would lose to a developer's
+			// real one. Every caller passes what the simulator needs in the
+			// environment: the package scripts load workflow/.env for the runner.
+			'--env',
+			'/dev/null',
+		],
+		{
+			cwd: PROJECT_ROOT,
+			env: { ...process.env, ...simulation.environment },
+			stdout: 'pipe',
+			stderr: 'pipe',
+		},
+	)
+	const [stdout, stderr, exitCode] = await Promise.all([
+		new Response(simulator.stdout).text(),
+		new Response(simulator.stderr).text(),
+		simulator.exited,
+	])
+	return { exitCode, output: stdout + stderr }
+}

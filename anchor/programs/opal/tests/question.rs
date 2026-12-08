@@ -127,7 +127,7 @@ fn creation_refuses_invalid_settings() {
             OpalError::InvalidSpecificationLength,
         ),
         (
-            |settings| settings.specification.length = 16_385,
+            |settings| settings.specification.length = 5_001,
             OpalError::InvalidSpecificationLength,
         ),
         (
@@ -195,7 +195,7 @@ fn creation_accepts_settings_at_every_limit() {
     let payer = create_payer(&mut env, 0);
     let limits: [ChangeSettings; 9] = [
         |settings| settings.outcome_count = 32,
-        |settings| settings.specification.length = 16_384,
+        |settings| settings.specification.length = 5_000,
         |settings| settings.deadline = Some(ASK_TIME + 1),
         |settings| settings.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME),
         |settings| settings.attempt_interval = Some(15 * 60),

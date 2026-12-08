@@ -11,18 +11,24 @@ const MIN_OUTCOMES = 2
 const MAX_OUTCOMES = 32
 const MAX_OUTCOME_NAME_LENGTH = 100
 
+// Parallel builds its web search from the start of the question, which opens
+// with the Title, so a short Title keeps the search on the Question's subject.
+const MAX_TITLE_LENGTH = 200
+
 // Outcome names are compared ignoring surrounding whitespace, so text of only
 // whitespace counts as empty.
 const nonEmptyText = z.string().refine((text) => text.trim() !== '', 'Must not be empty')
 
+// Counts Unicode code points, as most languages count characters. A string's
+// `length` counts UTF-16 code units.
+const isAtMost = (maxLength: number) => (text: string) => [...text].length <= maxLength
+
+const shortText = (maxLength: number) =>
+	nonEmptyText.refine(isAtMost(maxLength), `Must be at most ${maxLength} characters`)
+
 const outcomeSchema = z
 	.object({
-		name: nonEmptyText.refine(
-			// Counts Unicode code points, as most languages count characters. A
-			// string's `length` counts UTF-16 code units.
-			(name) => [...name].length <= MAX_OUTCOME_NAME_LENGTH,
-			`Must be at most ${MAX_OUTCOME_NAME_LENGTH} characters`,
-		),
+		name: shortText(MAX_OUTCOME_NAME_LENGTH),
 		description: z.string().optional(),
 	})
 	.strict()
@@ -35,7 +41,7 @@ const hasUniqueNames = (outcomes: Array<{ name: string }>) =>
 const specificationSchema = z
 	.object({
 		version: z.literal(1),
-		title: nonEmptyText,
+		title: shortText(MAX_TITLE_LENGTH),
 		outcomes: z
 			.array(outcomeSchema)
 			.min(MIN_OUTCOMES)

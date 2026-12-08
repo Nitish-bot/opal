@@ -19,13 +19,13 @@ import {
 	QuestionState,
 	REQUEST_LIFETIME,
 	type SpecificationArgs,
-} from './opal-client'
+} from '../opal-client'
 import {
 	createQuestion,
 	type QuestionInput,
-	requestAttempt,
+	requestAttempts,
 	type Solana,
-} from './opal'
+} from '../devnet/opal'
 import { simulate } from './simulate'
 import {
 	ERROR_RESPONSE,
@@ -86,7 +86,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 			minimumConfidence: MINIMUM_CONFIDENCE,
 			...settings,
 		})
-		return { question, signature: await requestAttempt(solana, integrator, question) }
+		return { question, signature: await requestAttempts(solana, integrator, [question]) }
 	}
 
 	/** Runs the workflow on the request in `signature`, with Parallel's stand-in replying as given. */
@@ -134,7 +134,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 
 	test('reports no Answer when Parallel says it is too early', async () => {
 		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, getChoiceResponse('too_early', 0.9))
+		await runWorkflow(signature, getChoiceResponse('unknown', 0.9))
 		await assertNoAnswer(question)
 		// The report closed the request, so a second delivery of its event stops.
 		await assertRunStops(question, signature)
@@ -212,7 +212,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		const { question, signature } = await createAndRequest()
 		const { unixTimestamp } = await fetchSysvarClock(solana.rpc)
 		await setClock(surfpool, unixTimestamp + REQUEST_LIFETIME)
-		await requestAttempt(solana, integrator, question)
+		await requestAttempts(solana, integrator, [question])
 		await assertRunStops(question, signature)
 	})
 })
