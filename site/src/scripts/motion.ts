@@ -24,6 +24,11 @@ if (!reduced.matches && matchMedia("(hover: hover) and (pointer: fine)").matches
   gsap.ticker.lagSmoothing(0);
 }
 
+// Listen before the fonts are awaited, so a change during the wait isn't missed.
+reduced.addEventListener("change", () => {
+  if (reduced.matches) stopMotion();
+});
+
 if (!reduced.matches) {
   // Split only once the fonts are in, so lines break where they will stay.
   await document.fonts.ready;
@@ -56,7 +61,3 @@ if (!reduced.matches) {
 }
 // Headings stay hidden until split, so they don't flash before revealing.
 document.documentElement.classList.remove("reveal");
-
-reduced.addEventListener("change", () => {
-  if (reduced.matches) stopMotion();
-});
