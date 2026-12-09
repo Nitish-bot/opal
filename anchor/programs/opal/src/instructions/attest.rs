@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Decider, Question, QuestionState, Route, VOID_ANSWER},
+    crate::{error::OpalError, Decider, Question, Route, VOID_ANSWER},
     anchor_lang::prelude::*,
 };
 
@@ -26,12 +26,7 @@ pub struct AttestAccountConstraints<'info> {
 pub fn handle_attest(context: Context<AttestAccountConstraints>, answer: u8) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let question = &mut context.accounts.question;
-    require!(now >= question.ask_time, OpalError::BeforeAskTime);
-    require!(now < question.deadline, OpalError::AtOrAfterDeadline);
-    require!(
-        question.state == QuestionState::Pending,
-        OpalError::QuestionNotPending
-    );
+    question.require_open_for_answer(now)?;
     require!(
         answer < question.outcome_count || answer == VOID_ANSWER,
         OpalError::InvalidOutcome

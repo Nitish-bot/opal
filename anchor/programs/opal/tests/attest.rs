@@ -7,12 +7,12 @@ use {
         prelude::Pubkey, solana_program::instruction::Instruction, InstructionData, ToAccountMetas,
     },
     common::{
-        attempt::{request_attempt, set_up_question, DEADLINE},
+        attempt::{request_attempt, DEADLINE},
         get_error_code, get_events,
         question::{
             build_create_question_instruction, create_payer, create_question,
-            create_yes_no_arguments, get_question_address, set_up_with_zero_fees, trusted_attester,
-            ASK_TIME, SPECIFICATION,
+            create_yes_no_arguments, get_question_address, reviewed_panel, set_up_with_zero_fees,
+            trusted_attester, RouteArguments, ASK_TIME, SPECIFICATION,
         },
         review::{overrule, veto},
         TestEnv,
@@ -159,15 +159,19 @@ fn attest_fails_once_the_question_is_not_pending() {
 }
 
 #[test]
-fn attest_fails_on_a_route_with_a_panel_step() {
-    let (mut env, question, anyone) = set_up_question();
+fn attest_fails_on_both_routes_with_a_panel_step() {
+    let mut env = set_up_with_zero_fees();
+    let anyone = env.create_funded_keypair();
+    for (id, route) in [(1, RouteArguments::Independent), (2, reviewed_panel(3600))] {
+        let question = create_question(&mut env, id, create_yes_no_arguments(route));
 
-    let result = attest(&mut env, &question, &anyone, YES, ASK_TIME);
+        let result = attest(&mut env, &question, &anyone, YES, ASK_TIME);
 
-    assert_eq!(
-        get_error_code(result),
-        u32::from(OpalError::NotTrustedAttester)
-    );
+        assert_eq!(
+            get_error_code(result),
+            u32::from(OpalError::NotTrustedAttester)
+        );
+    }
 }
 
 #[test]

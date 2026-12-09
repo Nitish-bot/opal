@@ -3,7 +3,7 @@ title: The Trusted attester
 description: Name an address you trust, such as your multisig, a DAO or your own program, to post an Opal Question's Answer itself, final at once.
 ---
 
-On the Trusted attester, an address you name, the Attester, posts the Question's Answer. No Panel runs and no Attempts are requested, so the Answer comes only from the Attester, or from the Deadline passing. Your markets read the Question exactly as on any other Route.
+On the Trusted attester, an address you name, the Attester, posts the Question's Answer. No Panel runs and no Attempts are requested, so the Answer comes only from the Attester, or from the Deadline passing. Your markets read the Question as on any other Route.
 
 Use it when you already have someone you trust to decide, such as your own multisig, a DAO or a program of yours, and want your markets to read their Answers from Opal.
 
@@ -32,7 +32,7 @@ The Attester can post from the Ask time until just before the Deadline, while th
 
 ## The Attester decides
 
-Opal checks nothing about the Attester's Answer against the Specification. It checks only that the Answer is one of the Question's Outcomes or Void. It's up to the Attester to check the Specification's rules and decide, and your traders trust the Attester as much as they trust Opal.
+Opal checks nothing about the Attester's Answer against the Specification. It checks only that the Answer is one of the Question's Outcomes or Void. It's up to the Attester to check the Specification's rules and decide.
 
 Nobody else can change the Answer: the Trusted attester has no Review, so `veto` and `overrule` fail with `NotReviewedPanel`, and `request_attempt` fails with `NoPanelStep`.
 

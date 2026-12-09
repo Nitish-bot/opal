@@ -97,6 +97,19 @@ impl Question {
         self.requested_at = None;
     }
 
+    /// Refuses unless the Question is Pending and `now` is from its Ask time
+    /// until just before its Deadline: when an Attempt can be requested, or
+    /// the Attester can post.
+    pub fn require_open_for_answer(&self, now: i64) -> Result<()> {
+        require!(now >= self.ask_time, OpalError::BeforeAskTime);
+        require!(now < self.deadline, OpalError::AtOrAfterDeadline);
+        require!(
+            self.state == QuestionState::Pending,
+            OpalError::QuestionNotPending
+        );
+        Ok(())
+    }
+
     /// Whether the Answer is final at `now`, whether or not anyone has
     /// recorded Resolved yet.
     pub fn is_final(&self, now: i64) -> bool {

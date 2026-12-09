@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, AttemptRequested, Question, QuestionState, REQUEST_LIFETIME},
+    crate::{error::OpalError, AttemptRequested, Question, REQUEST_LIFETIME},
     anchor_lang::prelude::*,
 };
 
@@ -15,14 +15,9 @@ pub fn handle_request_attempt(context: Context<RequestAttemptAccountConstraints>
     // Only a Route with a Panel Step has Attempts, so this refuses any other.
     let attempt_interval = i64::try_from(question.get_panel_config()?.attempt_interval)
         .map_err(|_| OpalError::Overflow)?;
-    require!(now >= question.ask_time, OpalError::BeforeAskTime);
-    require!(now < question.deadline, OpalError::AtOrAfterDeadline);
-    // The third counted Attempt always posts an Answer, so this also refuses
-    // requests after three counted Attempts.
-    require!(
-        question.state == QuestionState::Pending,
-        OpalError::QuestionNotPending
-    );
+    // The third counted Attempt always posts an Answer, so the Pending check
+    // also refuses requests after three counted Attempts.
+    question.require_open_for_answer(now)?;
     if let Some(last_counted_attempt_at) = question.last_counted_attempt_at {
         let next_attempt_at = last_counted_attempt_at
             .checked_add(attempt_interval)

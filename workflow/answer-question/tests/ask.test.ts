@@ -6,10 +6,9 @@ import { join } from 'node:path'
 
 const ASK_PATH = new URL('../devnet/ask.ts', import.meta.url).pathname
 
-// Any valid address: no refusal gets as far as using it.
+// Any valid addresses: no refusal gets as far as using them.
 const REVIEWER = '11111111111111111111111111111111'
-
-const ATTESTER = REVIEWER
+const ATTESTER = '11111111111111111111111111111111'
 
 const VALID_SPECIFICATION = { version: 1, title: 'Will it rain?', outcomes: [{ name: 'Yes' }, { name: 'No' }], rules: '' }
 

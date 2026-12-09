@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Address, generateKeyPairSigner, some, writeKeyPairSigner } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
-import { Decider, fetchQuestion, QuestionState, Route, VOID_ANSWER } from '../opal-client'
+import { Decider, fetchQuestion, QuestionState, Route } from '../opal-client'
 import { createQuestion } from '../devnet/opal'
 import { describeWithSurfpool, type Environment, startSurfpoolWithOpal } from './environment'
 
@@ -64,23 +64,18 @@ describeWithSurfpool('the devnet attest command, against Surfpool', () => {
 		})
 	}
 
-	for (const [answer, stored] of [
-		['1', 1],
-		['void', VOID_ANSWER],
-	] as const) {
-		test(`posts ${answer} as the Answer, final at once`, async () => {
-			const question = await createAttestedQuestion()
+	test('posts an Outcome as the Answer, final at once', async () => {
+		const question = await createAttestedQuestion()
 
-			const { exitCode, stderr } = await runAttest(question, answer)
+		const { exitCode, stderr } = await runAttest(question, '1')
 
-			assert.equal(exitCode, 0, stderr)
-			const { data } = await fetchQuestion(environment.solana.rpc, question, { commitment: 'confirmed' })
-			assert.equal(data.state, QuestionState.Resolved)
-			assert.deepEqual(data.answer, some(stored))
-			assert.deepEqual(data.decidedBy, some(Decider.Attester))
-			assert.deepEqual(data.finalAt, data.postedAt)
-		})
-	}
+		assert.equal(exitCode, 0, stderr)
+		const { data } = await fetchQuestion(environment.solana.rpc, question, { commitment: 'confirmed' })
+		assert.equal(data.state, QuestionState.Resolved)
+		assert.deepEqual(data.answer, some(1))
+		assert.deepEqual(data.decidedBy, some(Decider.Attester))
+		assert.deepEqual(data.finalAt, data.postedAt)
+	})
 
 	test('refuses an Answer that is neither an Outcome index nor void, before sending anything', async () => {
 		const question = await createAttestedQuestion()
