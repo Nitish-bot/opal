@@ -10,13 +10,13 @@ use {
         build_initialize_config_instruction, get_config_address, get_error_code, TestEnv,
         DEVNET_USDC,
     },
-    opal::{error::OpalError, Config, ConfigSettings},
+    opal::{error::OpalError, Config, ConfigParams},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
-fn create_usdc_settings(env: &mut TestEnv, admin: Pubkey) -> ConfigSettings {
-    ConfigSettings {
+fn create_usdc_config_params(env: &mut TestEnv, admin: Pubkey) -> ConfigParams {
+    ConfigParams {
         admin,
         fee_mint: DEVNET_USDC,
         fee_amount: 1_000_000,
@@ -28,13 +28,13 @@ fn create_usdc_settings(env: &mut TestEnv, admin: Pubkey) -> ConfigSettings {
     }
 }
 
-fn build_update_config_instruction(signer: &Keypair, settings: ConfigSettings) -> Instruction {
+fn build_update_config_instruction(signer: &Keypair, params: ConfigParams) -> Instruction {
     let accounts = opal::accounts::UpdateConfigAccountConstraints {
         admin: signer.pubkey(),
         config: get_config_address(),
-        treasury: settings.treasury,
+        treasury: params.treasury,
     };
-    let data = opal::instruction::UpdateConfig { settings }.data();
+    let data = opal::instruction::UpdateConfig { params }.data();
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 
@@ -42,15 +42,15 @@ fn build_update_config_instruction(signer: &Keypair, settings: ConfigSettings) -
 fn upgrade_authority_initializes_the_config() {
     let mut env = TestEnv::new();
     let upgrade_authority = env.upgrade_authority.insecure_clone();
-    let settings = create_usdc_settings(&mut env, Pubkey::new_unique());
+    let params = create_usdc_config_params(&mut env, Pubkey::new_unique());
 
-    let instruction = build_initialize_config_instruction(&upgrade_authority, settings.clone());
+    let instruction = build_initialize_config_instruction(&upgrade_authority, params.clone());
     env.send_transaction(&[instruction], &[&upgrade_authority])
         .unwrap();
 
     assert_eq!(
-        env.read_account::<Config>(&get_config_address()).settings,
-        settings
+        env.read_account::<Config>(&get_config_address()).params,
+        params
     );
 }
 
@@ -58,9 +58,9 @@ fn upgrade_authority_initializes_the_config() {
 fn only_the_upgrade_authority_can_initialize_the_config() {
     let mut env = TestEnv::new();
     let impostor = env.create_funded_keypair();
-    let settings = create_usdc_settings(&mut env, impostor.pubkey());
+    let params = create_usdc_config_params(&mut env, impostor.pubkey());
 
-    let instruction = build_initialize_config_instruction(&impostor, settings);
+    let instruction = build_initialize_config_instruction(&impostor, params);
     let result = env.send_transaction(&[instruction], &[&impostor]);
 
     assert_eq!(
@@ -75,26 +75,26 @@ fn only_the_admin_can_update_the_config() {
     let upgrade_authority = env.upgrade_authority.insecure_clone();
     let admin = env.create_funded_keypair();
     let impostor = env.create_funded_keypair();
-    let settings = create_usdc_settings(&mut env, admin.pubkey());
-    let instruction = build_initialize_config_instruction(&upgrade_authority, settings);
+    let params = create_usdc_config_params(&mut env, admin.pubkey());
+    let instruction = build_initialize_config_instruction(&upgrade_authority, params);
     env.send_transaction(&[instruction], &[&upgrade_authority])
         .unwrap();
-    let new_settings = ConfigSettings {
+    let new_params = ConfigParams {
         fee_amount: 2_000_000,
         workflow_owner: [0xbb; 20],
         workflow_name: *b"9876543210",
-        ..create_usdc_settings(&mut env, impostor.pubkey())
+        ..create_usdc_config_params(&mut env, impostor.pubkey())
     };
 
-    let instruction = build_update_config_instruction(&impostor, new_settings.clone());
+    let instruction = build_update_config_instruction(&impostor, new_params.clone());
     let result = env.send_transaction(&[instruction], &[&impostor]);
     assert_eq!(get_error_code(result), u32::from(OpalError::NotAdmin));
 
-    let instruction = build_update_config_instruction(&admin, new_settings.clone());
+    let instruction = build_update_config_instruction(&admin, new_params.clone());
     env.send_transaction(&[instruction], &[&admin]).unwrap();
     assert_eq!(
-        env.read_account::<Config>(&get_config_address()).settings,
-        new_settings
+        env.read_account::<Config>(&get_config_address()).params,
+        new_params
     );
 }
 
@@ -103,15 +103,15 @@ fn the_treasury_must_hold_the_fee_mint() {
     let mut env = TestEnv::new();
     let upgrade_authority = env.upgrade_authority.insecure_clone();
     let admin = env.create_funded_keypair();
-    let settings = create_usdc_settings(&mut env, admin.pubkey());
-    let settings_with_wrapped_sol_treasury = ConfigSettings {
+    let params = create_usdc_config_params(&mut env, admin.pubkey());
+    let params_with_wrapped_sol_treasury = ConfigParams {
         treasury: env.create_token_account(&native_mint::ID, &Pubkey::new_unique()),
-        ..settings.clone()
+        ..params.clone()
     };
 
     let instruction = build_initialize_config_instruction(
         &upgrade_authority,
-        settings_with_wrapped_sol_treasury.clone(),
+        params_with_wrapped_sol_treasury.clone(),
     );
     let result = env.send_transaction(&[instruction], &[&upgrade_authority]);
     assert_eq!(
@@ -119,10 +119,10 @@ fn the_treasury_must_hold_the_fee_mint() {
         u32::from(ErrorCode::ConstraintTokenMint)
     );
 
-    let instruction = build_initialize_config_instruction(&upgrade_authority, settings);
+    let instruction = build_initialize_config_instruction(&upgrade_authority, params);
     env.send_transaction(&[instruction], &[&upgrade_authority])
         .unwrap();
-    let instruction = build_update_config_instruction(&admin, settings_with_wrapped_sol_treasury);
+    let instruction = build_update_config_instruction(&admin, params_with_wrapped_sol_treasury);
     let result = env.send_transaction(&[instruction], &[&admin]);
     assert_eq!(
         get_error_code(result),

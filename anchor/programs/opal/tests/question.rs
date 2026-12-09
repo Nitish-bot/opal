@@ -6,23 +6,50 @@ use {
         get_error_code, get_events,
         question::{
             build_create_question_instruction, build_request_attempt_instruction,
-            build_self_paid_create_question_instruction, create_payer, create_yes_no_question,
-            create_yes_no_settings, get_question_address, set_up_with_fee, ASK_TIME, SPECIFICATION,
+            build_self_paid_create_question_instruction, create_payer, create_question,
+            create_yes_no_arguments, create_yes_no_question, get_question_address, set_up_with_fee,
+            CreationArguments, RouteWithPanel, ASK_TIME, SPECIFICATION,
         },
         TestEnv,
     },
-    opal::{error::OpalError, AttemptRequested, Question, QuestionSettings, QuestionState},
+    opal::{
+        error::OpalError, AttemptRequested, PanelConfig, Question, QuestionState, ReviewConfig,
+        Route, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
+    },
     solana_signer::Signer,
 };
 
 const SECONDS_PER_HOUR: u64 = 60 * 60;
 const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
+const MIN_ATTEMPT_INTERVAL: u64 = 15 * 60;
 const MAX_ATTEMPT_INTERVAL: u64 = 10 * 24 * SECONDS_PER_HOUR;
 const MAX_REVIEW_WINDOW: u64 = 10 * 24 * SECONDS_PER_HOUR;
 const MAX_DEADLINE_AFTER_ASK_TIME: i64 = 100 * 365 * SECONDS_PER_DAY;
 
+const DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
+    attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
+    minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
+};
+
+/// The Reviewed panel, with a Reviewer that can Overrule within
+/// `review_window` seconds.
+fn reviewed_panel(review_window: u64) -> RouteWithPanel {
+    RouteWithPanel::Reviewed(ReviewConfig {
+        reviewer: Pubkey::new_unique(),
+        reviewer_can_overrule: true,
+        review_window,
+    })
+}
+
+fn both_routes() -> [RouteWithPanel; 2] {
+    [
+        RouteWithPanel::Independent,
+        reviewed_panel(SECONDS_PER_HOUR),
+    ]
+}
+
 #[test]
-fn integrator_creates_a_yes_no_question_with_defaults() {
+fn integrator_creates_an_independent_panel_question_with_the_default_panel_config() {
     let mut env = set_up_with_fee(0);
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
@@ -33,7 +60,7 @@ fn integrator_creates_a_yes_no_question_with_defaults() {
         &creator.pubkey(),
         &payer,
         id,
-        create_yes_no_settings(),
+        create_yes_no_arguments(RouteWithPanel::Independent),
     );
     env.send_transaction(&[instruction], &[&payer.keypair, &creator])
         .unwrap();
@@ -45,16 +72,17 @@ fn integrator_creates_a_yes_no_question_with_defaults() {
         Question {
             creator: creator.pubkey(),
             state: QuestionState::Pending,
+            route: Route::IndependentPanel,
             id,
             specification: SPECIFICATION,
             outcome_count: 2,
-            reviewer: None,
-            reviewer_can_overrule: false,
-            review_window: 0,
-            minimum_confidence: 67,
             ask_time: ASK_TIME,
             deadline: ASK_TIME + 7 * SECONDS_PER_DAY,
-            attempt_interval: 12 * SECONDS_PER_HOUR,
+            panel_config: Some(PanelConfig {
+                attempt_interval: 12 * SECONDS_PER_HOUR,
+                minimum_confidence: 67,
+            }),
+            review_config: None,
             counted_attempts: 0,
             request_number: 0,
             requested_at: None,
@@ -62,9 +90,55 @@ fn integrator_creates_a_yes_no_question_with_defaults() {
             answer: None,
             decided_by: None,
             posted_at: None,
+            final_at: None,
             bump: question.bump,
         }
     );
+}
+
+#[test]
+fn creation_on_either_route_stores_its_step_configurations_with_or_without_a_panel_config() {
+    let mut env = set_up_with_fee(0);
+    let supplied_panel_config = PanelConfig {
+        attempt_interval: SECONDS_PER_HOUR,
+        minimum_confidence: 90,
+    };
+    let review_config = ReviewConfig {
+        reviewer: Pubkey::new_unique(),
+        reviewer_can_overrule: true,
+        review_window: 2 * SECONDS_PER_HOUR,
+    };
+    let routes = [
+        (RouteWithPanel::Independent, Route::IndependentPanel, None),
+        (
+            RouteWithPanel::Reviewed(review_config.clone()),
+            Route::ReviewedPanel,
+            Some(review_config),
+        ),
+    ];
+    for (route, stored_route, stored_review_config) in routes {
+        for (panel_config, stored_panel_config) in [
+            (None, DEFAULT_PANEL_CONFIG),
+            (
+                Some(supplied_panel_config.clone()),
+                supplied_panel_config.clone(),
+            ),
+        ] {
+            let arguments = CreationArguments {
+                panel_config,
+                ..create_yes_no_arguments(route.clone())
+            };
+
+            let question = create_question(&mut env, 1, arguments);
+
+            let stored = env.read_account::<Question>(&question);
+            assert_eq!(stored.state, QuestionState::Pending);
+            assert_eq!(stored.route, stored_route);
+            assert_eq!(stored.panel_config, Some(stored_panel_config));
+            assert_eq!(stored.review_config, stored_review_config);
+            assert_eq!(stored.final_at, None);
+        }
+    }
 }
 
 #[test]
@@ -100,122 +174,146 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
     assert_eq!(stored.requested_at, Some(ASK_TIME));
 }
 
-type ChangeSettings = fn(&mut QuestionSettings);
+type ChangeArguments = fn(&mut CreationArguments);
 
-/// Creates a Question with `settings` and returns the error code it was
+/// Creates a Question from `arguments` and returns the error code it was
 /// refused with.
-fn get_creation_error(env: &mut TestEnv, settings: QuestionSettings) -> u32 {
+fn get_creation_error(env: &mut TestEnv, arguments: CreationArguments) -> u32 {
     let payer = create_payer(env, 0);
-    let instruction = build_self_paid_create_question_instruction(env, &payer, 1, settings);
+    let instruction = build_self_paid_create_question_instruction(env, &payer, 1, arguments);
     get_error_code(env.send_transaction(&[instruction], &[&payer.keypair]))
 }
 
 #[test]
-fn creation_refuses_invalid_settings() {
+fn creation_on_either_route_refuses_invalid_config() {
     let mut env = set_up_with_fee(0);
-    let refusals: [(ChangeSettings, OpalError); 15] = [
+    let refusals: [(ChangeArguments, OpalError); 10] = [
         (
-            |settings| settings.outcome_count = 1,
+            |arguments| arguments.question_config.outcome_count = 1,
             OpalError::InvalidOutcomeCount,
         ),
         (
-            |settings| settings.outcome_count = 33,
+            |arguments| arguments.question_config.outcome_count = 33,
             OpalError::InvalidOutcomeCount,
         ),
         (
-            |settings| settings.specification.length = 0,
+            |arguments| arguments.question_config.specification.length = 0,
             OpalError::InvalidSpecificationLength,
         ),
         (
-            |settings| settings.specification.length = 5_001,
+            |arguments| arguments.question_config.specification.length = 5_001,
             OpalError::InvalidSpecificationLength,
         ),
         (
-            |settings| settings.deadline = Some(ASK_TIME),
+            |arguments| arguments.question_config.deadline = Some(ASK_TIME),
             OpalError::InvalidDeadline,
         ),
         (
-            |settings| settings.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME + 1),
+            |arguments| {
+                arguments.question_config.deadline =
+                    Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME + 1)
+            },
             OpalError::InvalidDeadline,
         ),
         (
-            |settings| settings.attempt_interval = Some(15 * 60 - 1),
+            |arguments| {
+                arguments.panel_config = Some(PanelConfig {
+                    attempt_interval: MIN_ATTEMPT_INTERVAL - 1,
+                    ..DEFAULT_PANEL_CONFIG
+                })
+            },
             OpalError::InvalidAttemptInterval,
         ),
         (
-            |settings| settings.attempt_interval = Some(MAX_ATTEMPT_INTERVAL + 1),
+            |arguments| {
+                arguments.panel_config = Some(PanelConfig {
+                    attempt_interval: MAX_ATTEMPT_INTERVAL + 1,
+                    ..DEFAULT_PANEL_CONFIG
+                })
+            },
             OpalError::InvalidAttemptInterval,
         ),
         (
-            |settings| settings.minimum_confidence = Some(50),
+            |arguments| {
+                arguments.panel_config = Some(PanelConfig {
+                    minimum_confidence: 50,
+                    ..DEFAULT_PANEL_CONFIG
+                })
+            },
             OpalError::InvalidMinimumConfidence,
         ),
         (
-            |settings| settings.minimum_confidence = Some(101),
+            |arguments| {
+                arguments.panel_config = Some(PanelConfig {
+                    minimum_confidence: 101,
+                    ..DEFAULT_PANEL_CONFIG
+                })
+            },
             OpalError::InvalidMinimumConfidence,
-        ),
-        (
-            |settings| settings.reviewer_can_overrule = true,
-            OpalError::ReviewWithoutReviewer,
-        ),
-        (
-            |settings| settings.review_window = SECONDS_PER_HOUR,
-            OpalError::ReviewWithoutReviewer,
-        ),
-        (
-            |settings| settings.reviewer = Some(Pubkey::new_unique()),
-            OpalError::InvalidReviewWindow,
-        ),
-        (
-            |settings| {
-                settings.reviewer = Some(Pubkey::new_unique());
-                settings.reviewer_can_overrule = true;
-            },
-            OpalError::InvalidReviewWindow,
-        ),
-        (
-            |settings| {
-                settings.reviewer = Some(Pubkey::new_unique());
-                settings.review_window = MAX_REVIEW_WINDOW + 1;
-            },
-            OpalError::InvalidReviewWindow,
         ),
     ];
-    for (change, error) in refusals {
-        let mut settings = create_yes_no_settings();
-        change(&mut settings);
-        let code = get_creation_error(&mut env, settings.clone());
-        assert_eq!(code, u32::from(error), "{settings:?}");
+    for route in both_routes() {
+        for (change, error) in refusals {
+            let mut arguments = create_yes_no_arguments(route.clone());
+            change(&mut arguments);
+            let code = get_creation_error(&mut env, arguments.clone());
+            assert_eq!(code, u32::from(error), "{arguments:?}");
+        }
     }
 }
 
 #[test]
-fn creation_accepts_settings_at_every_limit() {
+fn creation_on_the_reviewed_panel_refuses_a_review_window_out_of_range() {
+    let mut env = set_up_with_fee(0);
+    for review_window in [0, MAX_REVIEW_WINDOW + 1] {
+        let arguments = create_yes_no_arguments(reviewed_panel(review_window));
+        let code = get_creation_error(&mut env, arguments);
+        assert_eq!(
+            code,
+            u32::from(OpalError::InvalidReviewWindow),
+            "{review_window}"
+        );
+    }
+}
+
+#[test]
+fn creation_on_either_route_accepts_config_at_every_limit() {
     let mut env = set_up_with_fee(0);
     let payer = create_payer(&mut env, 0);
-    let limits: [ChangeSettings; 9] = [
-        |settings| settings.outcome_count = 32,
-        |settings| settings.specification.length = 5_000,
-        |settings| settings.deadline = Some(ASK_TIME + 1),
-        |settings| settings.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME),
-        |settings| settings.attempt_interval = Some(15 * 60),
-        |settings| settings.attempt_interval = Some(MAX_ATTEMPT_INTERVAL),
-        |settings| settings.minimum_confidence = Some(51),
-        |settings| {
-            settings.minimum_confidence = Some(100);
-            settings.reviewer = Some(Pubkey::new_unique());
-            settings.reviewer_can_overrule = true;
-            settings.review_window = 1;
+    let limits: [ChangeArguments; 6] = [
+        |arguments| arguments.question_config.outcome_count = 32,
+        |arguments| arguments.question_config.specification.length = 5_000,
+        |arguments| arguments.question_config.deadline = Some(ASK_TIME + 1),
+        |arguments| {
+            arguments.question_config.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME)
         },
-        |settings| {
-            settings.reviewer = Some(Pubkey::new_unique());
-            settings.review_window = MAX_REVIEW_WINDOW;
+        |arguments| {
+            arguments.panel_config = Some(PanelConfig {
+                attempt_interval: MIN_ATTEMPT_INTERVAL,
+                minimum_confidence: 51,
+            })
+        },
+        |arguments| {
+            arguments.panel_config = Some(PanelConfig {
+                attempt_interval: MAX_ATTEMPT_INTERVAL,
+                minimum_confidence: 100,
+            })
         },
     ];
-    for (id, change) in (0..).zip(limits) {
-        let mut settings = create_yes_no_settings();
-        change(&mut settings);
-        let instruction = build_self_paid_create_question_instruction(&env, &payer, id, settings);
+    let mut accepted = Vec::new();
+    for route in both_routes() {
+        for change in limits {
+            let mut arguments = create_yes_no_arguments(route.clone());
+            change(&mut arguments);
+            accepted.push(arguments);
+        }
+    }
+    for review_window in [1, MAX_REVIEW_WINDOW] {
+        accepted.push(create_yes_no_arguments(reviewed_panel(review_window)));
+    }
+
+    for (id, arguments) in (0..).zip(accepted) {
+        let instruction = build_self_paid_create_question_instruction(&env, &payer, id, arguments);
         env.send_transaction(&[instruction], &[&payer.keypair])
             .unwrap();
     }
@@ -226,22 +324,20 @@ fn creation_accepts_settings_at_every_limit() {
 const MAXIMUM_CREATION_TRANSACTION_SIZE: usize = 700;
 
 #[test]
-fn creation_fits_in_700_bytes_of_a_legacy_transaction() {
+fn creation_on_the_reviewed_panel_fits_in_700_bytes_of_a_legacy_transaction() {
     let mut env = set_up_with_fee(0);
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
-    // Every optional setting is set, so the instruction is at its largest.
-    let settings = QuestionSettings {
-        deadline: Some(ASK_TIME + SECONDS_PER_DAY),
-        attempt_interval: Some(SECONDS_PER_HOUR),
-        minimum_confidence: Some(90),
-        reviewer: Some(Pubkey::new_unique()),
-        reviewer_can_overrule: true,
-        review_window: SECONDS_PER_HOUR,
-        ..create_yes_no_settings()
-    };
+    // The Reviewed panel's instruction takes the most configuration fields, and every
+    // optional one is set, so it is the largest creation instruction.
+    let mut arguments = create_yes_no_arguments(reviewed_panel(SECONDS_PER_HOUR));
+    arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
+    arguments.panel_config = Some(PanelConfig {
+        attempt_interval: SECONDS_PER_HOUR,
+        minimum_confidence: 90,
+    });
     let instruction =
-        build_create_question_instruction(&env, &creator.pubkey(), &payer, 1, settings);
+        build_create_question_instruction(&env, &creator.pubkey(), &payer, 1, arguments);
 
     let transaction = env.build_transaction(&[instruction], &[&payer.keypair, &creator]);
 

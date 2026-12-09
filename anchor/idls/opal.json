@@ -8,16 +8,16 @@
   },
   "instructions": [
     {
-      "name": "create_question",
+      "name": "create_independent_panel_question",
       "discriminator": [
-        222,
-        74,
-        49,
-        30,
-        160,
-        220,
-        179,
-        27
+        226,
+        231,
+        178,
+        150,
+        82,
+        158,
+        110,
+        163
       ],
       "accounts": [
         {
@@ -104,10 +104,144 @@
           "type": "u64"
         },
         {
-          "name": "settings",
+          "name": "question_config",
           "type": {
             "defined": {
-              "name": "QuestionSettings"
+              "name": "QuestionConfig"
+            }
+          }
+        },
+        {
+          "name": "panel_config",
+          "type": {
+            "option": {
+              "defined": {
+                "name": "PanelConfig"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_reviewed_panel_question",
+      "discriminator": [
+        150,
+        147,
+        66,
+        80,
+        95,
+        195,
+        174,
+        152
+      ],
+      "accounts": [
+        {
+          "name": "creator",
+          "docs": [
+            "The Integrator's program, a PDA it controls, or any other signer."
+          ],
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "question",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  101,
+                  115,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "creator"
+              },
+              {
+                "kind": "arg",
+                "path": "id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "fee_mint"
+        },
+        {
+          "name": "payer_token_account",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "question_config",
+          "type": {
+            "defined": {
+              "name": "QuestionConfig"
+            }
+          }
+        },
+        {
+          "name": "panel_config",
+          "type": {
+            "option": {
+              "defined": {
+                "name": "PanelConfig"
+              }
+            }
+          }
+        },
+        {
+          "name": "review_config",
+          "type": {
+            "defined": {
+              "name": "ReviewConfig"
             }
           }
         }
@@ -187,10 +321,10 @@
       ],
       "args": [
         {
-          "name": "settings",
+          "name": "params",
           "type": {
             "defined": {
-              "name": "ConfigSettings"
+              "name": "ConfigParams"
             }
           }
         }
@@ -349,10 +483,10 @@
       ],
       "args": [
         {
-          "name": "settings",
+          "name": "params",
           "type": {
             "defined": {
-              "name": "ConfigSettings"
+              "name": "ConfigParams"
             }
           }
         }
@@ -601,41 +735,46 @@
     },
     {
       "code": 6020,
-      "name": "ReviewWithoutReviewer",
-      "msg": "Overrule permission and a Review window need a Reviewer"
-    },
-    {
-      "code": 6021,
       "name": "InvalidReviewWindow",
       "msg": "The Review window is out of range"
     },
     {
+      "code": 6021,
+      "name": "NotReviewedPanel",
+      "msg": "The Question isn't on the Reviewed panel"
+    },
+    {
       "code": 6022,
+      "name": "NoPanelStep",
+      "msg": "The Question's Route has no Panel Step"
+    },
+    {
+      "code": 6023,
       "name": "NotReviewer",
       "msg": "Only the Question's Reviewer can Veto or Overrule it"
     },
     {
-      "code": 6023,
+      "code": 6024,
       "name": "AnswerFinal",
       "msg": "The Question's Answer is final"
     },
     {
-      "code": 6024,
+      "code": 6025,
       "name": "QuestionNotAnswered",
       "msg": "The Question isn't Answered"
     },
     {
-      "code": 6025,
+      "code": 6026,
       "name": "OverruleNotAllowed",
       "msg": "The Question's Reviewer isn't allowed to Overrule"
     },
     {
-      "code": 6026,
+      "code": 6027,
       "name": "InvalidOutcome",
       "msg": "The Question has no Outcome at that index"
     },
     {
-      "code": 6027,
+      "code": 6028,
       "name": "ReviewWindowOpen",
       "msg": "The Question's Review window hasn't ended"
     }
@@ -694,10 +833,10 @@
         "kind": "struct",
         "fields": [
           {
-            "name": "settings",
+            "name": "params",
             "type": {
               "defined": {
-                "name": "ConfigSettings"
+                "name": "ConfigParams"
               }
             }
           },
@@ -709,7 +848,7 @@
       }
     },
     {
-      "name": "ConfigSettings",
+      "name": "ConfigParams",
       "type": {
         "kind": "struct",
         "fields": [
@@ -818,11 +957,37 @@
       }
     },
     {
+      "name": "PanelConfig",
+      "docs": [
+        "The Panel configuration on a Route with a Panel Step. An Integrator that",
+        "gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "attempt_interval",
+            "docs": [
+              "Seconds between counted Attempts, from 15 minutes to 10 days."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "minimum_confidence",
+            "docs": [
+              "Whole percent, from 51 to 100."
+            ],
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "Question",
       "docs": [
         "A Question, at the PDA with seeds `question`, its creator and the creator's",
-        "64-bit ID. The creator and the state come first, at fixed offsets, so",
-        "indexers can filter on them."
+        "64-bit ID. The creator, the state and the Route come first, at fixed",
+        "offsets, so indexers can filter on them."
       ],
       "type": {
         "kind": "struct",
@@ -836,6 +1001,14 @@
             "type": {
               "defined": {
                 "name": "QuestionState"
+              }
+            }
+          },
+          {
+            "name": "route",
+            "type": {
+              "defined": {
+                "name": "Route"
               }
             }
           },
@@ -856,30 +1029,6 @@
             "type": "u8"
           },
           {
-            "name": "reviewer",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "reviewer_can_overrule",
-            "type": "bool"
-          },
-          {
-            "name": "review_window",
-            "docs": [
-              "Seconds after the Answer is posted during which the Reviewer can act."
-            ],
-            "type": "u64"
-          },
-          {
-            "name": "minimum_confidence",
-            "docs": [
-              "Whole percent, from 51 to 100."
-            ],
-            "type": "u8"
-          },
-          {
             "name": "ask_time",
             "type": "i64"
           },
@@ -888,11 +1037,30 @@
             "type": "i64"
           },
           {
-            "name": "attempt_interval",
+            "name": "panel_config",
             "docs": [
-              "Seconds between counted Attempts."
+              "`Some` on every Route with a Panel Step."
             ],
-            "type": "u64"
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "PanelConfig"
+                }
+              }
+            }
+          },
+          {
+            "name": "review_config",
+            "docs": [
+              "`Some` only on the Reviewed panel."
+            ],
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "ReviewConfig"
+                }
+              }
+            }
           },
           {
             "name": "counted_attempts",
@@ -947,6 +1115,16 @@
             }
           },
           {
+            "name": "final_at",
+            "docs": [
+              "When the Answer becomes final, so the Integrator can settle once",
+              "`final_at <= now`. `None` while Pending."
+            ],
+            "type": {
+              "option": "i64"
+            }
+          },
+          {
             "name": "bump",
             "type": "u8"
           }
@@ -954,10 +1132,9 @@
       }
     },
     {
-      "name": "QuestionSettings",
+      "name": "QuestionConfig",
       "docs": [
-        "What an Integrator chooses when creating a Question. `None` takes the",
-        "default."
+        "What an Integrator chooses for a Question on every Route."
       ],
       "type": {
         "kind": "struct",
@@ -986,38 +1163,6 @@
             "type": {
               "option": "i64"
             }
-          },
-          {
-            "name": "attempt_interval",
-            "docs": [
-              "Defaults to 12 hours."
-            ],
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "minimum_confidence",
-            "docs": [
-              "Defaults to 67."
-            ],
-            "type": {
-              "option": "u8"
-            }
-          },
-          {
-            "name": "reviewer",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "reviewer_can_overrule",
-            "type": "bool"
-          },
-          {
-            "name": "review_window",
-            "type": "u64"
           }
         ]
       }
@@ -1035,6 +1180,51 @@
           },
           {
             "name": "Resolved"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReviewConfig",
+      "docs": [
+        "The Review configuration on the Reviewed panel."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "reviewer",
+            "type": "pubkey"
+          },
+          {
+            "name": "reviewer_can_overrule",
+            "type": "bool"
+          },
+          {
+            "name": "review_window",
+            "docs": [
+              "Seconds after the Answer is posted during which the Reviewer can act,",
+              "from 1 second to 10 days."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Route",
+      "docs": [
+        "How a Question gets its Answer. The Integrator picks it by calling that",
+        "Route's creation instruction, and it never changes."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "IndependentPanel"
+          },
+          {
+            "name": "ReviewedPanel"
           }
         ]
       }
@@ -1099,6 +1289,22 @@
       "name": "CONFIG_SEED",
       "type": "bytes",
       "value": "[99, 111, 110, 102, 105, 103]"
+    },
+    {
+      "name": "DEFAULT_ATTEMPT_INTERVAL",
+      "docs": [
+        "The Attempt interval of a Question created without Panel configuration."
+      ],
+      "type": "u64",
+      "value": "43200"
+    },
+    {
+      "name": "DEFAULT_MINIMUM_CONFIDENCE",
+      "docs": [
+        "The minimum confidence of a Question created without Panel configuration."
+      ],
+      "type": "u8",
+      "value": "67"
     },
     {
       "name": "MAX_COUNTED_ATTEMPTS",

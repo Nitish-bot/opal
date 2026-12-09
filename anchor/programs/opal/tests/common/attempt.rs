@@ -22,9 +22,10 @@ pub const ATTEMPT_INTERVAL: i64 = DEFAULT_ATTEMPT_INTERVAL as i64;
 
 pub const NO_ANSWER: u8 = 255;
 
-/// A Config trusting the mock forwarder with a Fee of zero, and a Yes/No Question with no requests
-/// yet. Returns the Question's address and a funded signer that requests
-/// Attempts and pays for reports, as CRE's simulator does.
+/// A Config trusting the mock forwarder with a Fee of zero, and a Yes/No
+/// Question on the Independent panel with no requests yet. Returns the
+/// Question's address and a funded signer that requests Attempts and pays for
+/// reports, as CRE's simulator does.
 pub fn set_up_question() -> (TestEnv, Pubkey, Keypair) {
     let mut env = set_up_with_fee(0);
     let question = create_yes_no_question(&mut env, 1);

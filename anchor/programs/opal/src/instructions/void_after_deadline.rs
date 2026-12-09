@@ -23,6 +23,6 @@ pub fn handle_void_after_deadline(
     // No request can be answered any more, so none is open.
     question.requested_at = None;
     let address = question.key();
-    question.post_answer(address, VOID_ANSWER, Decider::DeadlineExceeded, now);
+    question.post_answer(address, VOID_ANSWER, Decider::DeadlineExceeded, now)?;
     Ok(())
 }

@@ -6,7 +6,8 @@
  * @see https://github.com/codama-idl/codama
  */
 
-export * from "./createQuestion";
+export * from "./createIndependentPanelQuestion";
+export * from "./createReviewedPanelQuestion";
 export * from "./finalize";
 export * from "./initializeConfig";
 export * from "./onReport";

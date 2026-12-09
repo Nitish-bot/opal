@@ -55,22 +55,24 @@ export const OPAL_ERROR__INVALID_DEADLINE = 0x1781; // 6017
 export const OPAL_ERROR__INVALID_ATTEMPT_INTERVAL = 0x1782; // 6018
 /** InvalidMinimumConfidence: The minimum confidence is out of range */
 export const OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE = 0x1783; // 6019
-/** ReviewWithoutReviewer: Overrule permission and a Review window need a Reviewer */
-export const OPAL_ERROR__REVIEW_WITHOUT_REVIEWER = 0x1784; // 6020
 /** InvalidReviewWindow: The Review window is out of range */
-export const OPAL_ERROR__INVALID_REVIEW_WINDOW = 0x1785; // 6021
+export const OPAL_ERROR__INVALID_REVIEW_WINDOW = 0x1784; // 6020
+/** NotReviewedPanel: The Question isn't on the Reviewed panel */
+export const OPAL_ERROR__NOT_REVIEWED_PANEL = 0x1785; // 6021
+/** NoPanelStep: The Question's Route has no Panel Step */
+export const OPAL_ERROR__NO_PANEL_STEP = 0x1786; // 6022
 /** NotReviewer: Only the Question's Reviewer can Veto or Overrule it */
-export const OPAL_ERROR__NOT_REVIEWER = 0x1786; // 6022
+export const OPAL_ERROR__NOT_REVIEWER = 0x1787; // 6023
 /** AnswerFinal: The Question's Answer is final */
-export const OPAL_ERROR__ANSWER_FINAL = 0x1787; // 6023
+export const OPAL_ERROR__ANSWER_FINAL = 0x1788; // 6024
 /** QuestionNotAnswered: The Question isn't Answered */
-export const OPAL_ERROR__QUESTION_NOT_ANSWERED = 0x1788; // 6024
+export const OPAL_ERROR__QUESTION_NOT_ANSWERED = 0x1789; // 6025
 /** OverruleNotAllowed: The Question's Reviewer isn't allowed to Overrule */
-export const OPAL_ERROR__OVERRULE_NOT_ALLOWED = 0x1789; // 6025
+export const OPAL_ERROR__OVERRULE_NOT_ALLOWED = 0x178a; // 6026
 /** InvalidOutcome: The Question has no Outcome at that index */
-export const OPAL_ERROR__INVALID_OUTCOME = 0x178a; // 6026
+export const OPAL_ERROR__INVALID_OUTCOME = 0x178b; // 6027
 /** ReviewWindowOpen: The Question's Review window hasn't ended */
-export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x178b; // 6027
+export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x178c; // 6028
 
 export type OpalError =
   | typeof OPAL_ERROR__ANSWER_FINAL
@@ -87,7 +89,9 @@ export type OpalError =
   | typeof OPAL_ERROR__INVALID_REPORT_PAYLOAD
   | typeof OPAL_ERROR__INVALID_REVIEW_WINDOW
   | typeof OPAL_ERROR__INVALID_SPECIFICATION_LENGTH
+  | typeof OPAL_ERROR__NO_PANEL_STEP
   | typeof OPAL_ERROR__NOT_ADMIN
+  | typeof OPAL_ERROR__NOT_REVIEWED_PANEL
   | typeof OPAL_ERROR__NOT_REVIEWER
   | typeof OPAL_ERROR__NOT_UPGRADE_AUTHORITY
   | typeof OPAL_ERROR__OVERFLOW
@@ -96,7 +100,6 @@ export type OpalError =
   | typeof OPAL_ERROR__QUESTION_NOT_PENDING
   | typeof OPAL_ERROR__REQUEST_STILL_OPEN
   | typeof OPAL_ERROR__REVIEW_WINDOW_OPEN
-  | typeof OPAL_ERROR__REVIEW_WITHOUT_REVIEWER
   | typeof OPAL_ERROR__WRONG_FORWARDER_AUTHORITY
   | typeof OPAL_ERROR__WRONG_FORWARDER_STATE
   | typeof OPAL_ERROR__WRONG_WORKFLOW_NAME
@@ -119,7 +122,9 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__INVALID_REPORT_PAYLOAD]: `The report's payload isn't 5 bytes: a request number, then an Answer`,
     [OPAL_ERROR__INVALID_REVIEW_WINDOW]: `The Review window is out of range`,
     [OPAL_ERROR__INVALID_SPECIFICATION_LENGTH]: `The Specification's byte length is out of range`,
+    [OPAL_ERROR__NO_PANEL_STEP]: `The Question's Route has no Panel Step`,
     [OPAL_ERROR__NOT_ADMIN]: `Only the Admin can update the Config`,
+    [OPAL_ERROR__NOT_REVIEWED_PANEL]: `The Question isn't on the Reviewed panel`,
     [OPAL_ERROR__NOT_REVIEWER]: `Only the Question's Reviewer can Veto or Overrule it`,
     [OPAL_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority can initialize the Config`,
     [OPAL_ERROR__OVERFLOW]: `A time, duration or count is too large`,
@@ -128,7 +133,6 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__QUESTION_NOT_PENDING]: `The Question isn't Pending`,
     [OPAL_ERROR__REQUEST_STILL_OPEN]: `Another Attempt request is still open`,
     [OPAL_ERROR__REVIEW_WINDOW_OPEN]: `The Question's Review window hasn't ended`,
-    [OPAL_ERROR__REVIEW_WITHOUT_REVIEWER]: `Overrule permission and a Review window need a Reviewer`,
     [OPAL_ERROR__WRONG_FORWARDER_AUTHORITY]: `The report wasn't signed by the forwarder's authority for Opal`,
     [OPAL_ERROR__WRONG_FORWARDER_STATE]: `The report didn't come from the forwarder state in the Config`,
     [OPAL_ERROR__WRONG_WORKFLOW_NAME]: `The report came from a workflow name the Config doesn't trust`,

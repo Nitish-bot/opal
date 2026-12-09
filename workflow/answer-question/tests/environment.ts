@@ -4,8 +4,8 @@
 import { describe } from 'node:test'
 import { CryptoHasher } from 'bun'
 import { type Address, createKeyPairSignerFromBytes, getBase58Encoder, type KeyPairSigner } from '@solana/kit'
-import { OPAL_PROGRAM_ADDRESS, type SpecificationArgs } from '../opal-client'
-import { connectToSolana, initializeConfig, type Solana } from '../devnet/opal'
+import { OPAL_PROGRAM_ADDRESS, Route, type SpecificationArgs } from '../opal-client'
+import { connectToSolana, initializeConfig, type RouteInput, type Solana } from '../devnet/opal'
 import { getMissingPrerequisites, getWorkflowName } from '../devnet/simulator'
 import { TARGET } from './simulate'
 import { deployOpal, startSurfpool, type Surfpool } from './surfpool'
@@ -30,6 +30,14 @@ export const SPECIFICATION = {
 }
 
 const ARWEAVE_TRANSACTION_ID_LENGTH = 32
+
+export const REVIEW_WINDOW_SECONDS = 3600n
+
+/** The Reviewed panel, with `reviewer` as a Reviewer that can't Overrule and an hour's Review window. */
+export const getReviewedPanel = (reviewer: Address): RouteInput => ({
+	route: Route.ReviewedPanel,
+	reviewConfig: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
+})
 
 export type Environment = {
 	surfpool: Surfpool

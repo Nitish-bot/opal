@@ -6,12 +6,14 @@ const explorer =
   "https://explorer.solana.com/address/9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji?cluster=devnet";
 const github = "https://github.com/jewl-labs/opal";
 
-// Creating the Example Question on panel → review, with the client that
+// Creating the Example Question on the reviewed panel, with the client that
 // `anchor codama generate` builds from Opal's IDL.
-const code = `import { getCreateQuestionInstructionAsync } from "./opal-client";
+const code = `import { getCreateReviewedPanelQuestionInstructionAsync } from "./opal-client";
 
+// The route: the reviewed panel. A panel answers, then
+// your reviewer can veto or overrule it for a day.
 // In the same transaction as your market.
-const createQuestion = await getCreateQuestionInstructionAsync({
+const createQuestion = await getCreateReviewedPanelQuestionInstructionAsync({
   creator,
   payer,
   feeMint,
@@ -19,17 +21,18 @@ const createQuestion = await getCreateQuestionInstructionAsync({
   treasury,
   tokenProgram,
   id,
-  specification, // its Arweave address, length and hash
-  outcomeCount: 4, // Alice, Bob, Carol, Other
-  askTime,
-  deadline: null, // 7 days after the ask time
-  attemptInterval: null, // 12 hours
-  minimumConfidence: null, // 67%
-  // The route: panel → review. A panel answers, then
-  // your reviewer can veto or overrule it for a day.
-  reviewer,
-  reviewerCanOverrule: true,
-  reviewWindow: 86_400n,
+  questionConfig: {
+    specification, // its Arweave address, length and hash
+    outcomeCount: 4, // Alice, Bob, Carol, Other
+    askTime,
+    deadline: null, // 7 days after the ask time
+  },
+  panelConfig: null, // 12 hours between attempts, 67% confidence
+  reviewConfig: {
+    reviewer,
+    reviewerCanOverrule: true,
+    reviewWindow: 86_400n,
+  },
 });`;
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -90,9 +93,8 @@ const trust = [
 
 const live = [
   { route: "key", text: "One key you name, which may be a multisig, posts the answer." },
-  { route: "panel", text: "A panel of LLMs posts the answer." },
-  { route: "panel → review", text: "A panel posts the answer, and in its review window your reviewer can veto it, or overrule it if you allow." },
-  { route: "vote", text: "A list of voters you set picks the outcome." },
+  { route: "independent panel", text: "A panel of LLMs posts the answer." },
+  { route: "reviewed panel", text: "A panel posts the answer, and in its review window your reviewer can veto it, or overrule it if you allow." },
 ];
 
 const faq = [
@@ -101,8 +103,8 @@ const faq = [
     a: "Void is the answer when a question can't be answered: the panel finds no outcome in three attempts, the deadline passes first, or a reviewer vetoes the answer. What void means for your market's funds is up to you, so say so before anyone trades.",
   },
   {
-    q: "Which routes are there besides key, panel → review and vote?",
-    a: "A panel on its own, whose answer is final as soon as it is posted, is live too. Panel → vote, where voters can change the panel's answer, comes next.",
+    q: "Which routes are there besides key and the reviewed panel?",
+    a: "The independent panel, a panel on its own whose answer is final as soon as it is posted, is live too. Panel → vote, where voters can change the panel's answer, comes next.",
   },
   {
     q: "Who pays the fee, and in what?",

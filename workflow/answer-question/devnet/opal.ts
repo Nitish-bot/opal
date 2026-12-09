@@ -27,10 +27,14 @@ import {
 } from '@solana/kit'
 import {
 	findQuestionPda,
-	getCreateQuestionInstructionAsync,
+	getCreateIndependentPanelQuestionInstructionAsync,
+	getCreateReviewedPanelQuestionInstructionAsync,
 	getInitializeConfigInstructionAsync,
 	getRequestAttemptInstruction,
 	OPAL_PROGRAM_ADDRESS,
+	type PanelConfigArgs,
+	type ReviewConfigArgs,
+	Route,
 	type SpecificationArgs,
 } from '../opal-client'
 import devnetConfig from '../config.devnet.json'
@@ -121,7 +125,7 @@ export const initializeConfig = async (
 			upgradeAuthority,
 			programData,
 			treasury,
-			settings: {
+			params: {
 				admin: upgradeAuthority.address,
 				feeMint: DEVNET_USDC,
 				feeAmount: 0n,
@@ -140,19 +144,17 @@ export type QuestionInput = {
 	specification: SpecificationArgs
 	outcomeCount: number
 	askTime: bigint
-	// Opal's defaults apply to these three when they are left out.
-	minimumConfidence?: number
+	// Opal's defaults apply to these two when they are left out.
 	deadline?: bigint
-	attemptInterval?: bigint
-	reviewer?: Address
-	// Without them, a Reviewer can't Overrule and has a day to review.
-	reviewerCanOverrule?: boolean
-	reviewWindow?: bigint
-}
+	panelConfig?: PanelConfigArgs
+} & RouteInput
 
-const DEFAULT_REVIEW_WINDOW = 86_400n
+export type RouteInput = { route: Route.IndependentPanel } | { route: Route.ReviewedPanel; reviewConfig: ReviewConfigArgs }
 
-/** Creates a Question, as an Integrator paying its own Fee from its USDC account. */
+/**
+ * Creates a Question on the Route in `input`, as an Integrator paying its own
+ * Fee from its USDC account.
+ */
 export const createQuestion = async (
 	solana: Solana,
 	integrator: KeyPairSigner,
@@ -161,26 +163,27 @@ export const createQuestion = async (
 ) => {
 	const id = BigInt(Date.now())
 	const [question] = await findQuestionPda({ creator: integrator.address, id })
-	await solana.sendTransaction(integrator, [
-		await getCreateQuestionInstructionAsync({
-			creator: integrator,
-			payer: integrator,
-			feeMint: DEVNET_USDC,
-			payerTokenAccount: await createUsdcAccount(solana, integrator, integrator.address),
-			treasury,
-			tokenProgram: TOKEN_PROGRAM_ADDRESS,
-			id,
+	const creation = {
+		creator: integrator,
+		payer: integrator,
+		feeMint: DEVNET_USDC,
+		payerTokenAccount: await createUsdcAccount(solana, integrator, integrator.address),
+		treasury,
+		tokenProgram: TOKEN_PROGRAM_ADDRESS,
+		id,
+		questionConfig: {
 			specification: input.specification,
 			outcomeCount: input.outcomeCount,
 			askTime: input.askTime,
 			deadline: input.deadline ?? null,
-			attemptInterval: input.attemptInterval ?? null,
-			minimumConfidence: input.minimumConfidence ?? null,
-			reviewer: input.reviewer ?? null,
-			reviewerCanOverrule: input.reviewerCanOverrule ?? false,
-			reviewWindow: input.reviewer ? (input.reviewWindow ?? DEFAULT_REVIEW_WINDOW) : 0n,
-		}),
-	])
+		},
+		panelConfig: input.panelConfig ?? null,
+	}
+	const instruction =
+		input.route === Route.IndependentPanel
+			? await getCreateIndependentPanelQuestionInstructionAsync(creation)
+			: await getCreateReviewedPanelQuestionInstructionAsync({ ...creation, reviewConfig: input.reviewConfig })
+	await solana.sendTransaction(integrator, [instruction])
 	return question
 }
 

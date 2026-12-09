@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Overruled, Question, QuestionState},
+    crate::{error::OpalError, Overruled, Question, QuestionState, Route},
     anchor_lang::prelude::*,
 };
 
@@ -9,7 +9,9 @@ pub struct OverruleAccountConstraints<'info> {
 
     #[account(
         mut,
-        constraint = question.reviewer == Some(reviewer.key()) @ OpalError::NotReviewer
+        constraint = question.route == Route::ReviewedPanel @ OpalError::NotReviewedPanel,
+        constraint = question.get_review_config()?.reviewer == reviewer.key()
+            @ OpalError::NotReviewer
     )]
     pub question: Account<'info, Question>,
 }
@@ -19,13 +21,13 @@ pub struct OverruleAccountConstraints<'info> {
 pub fn handle_overrule(context: Context<OverruleAccountConstraints>, outcome: u8) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let question = &mut context.accounts.question;
-    require!(!question.is_final(now)?, OpalError::AnswerFinal);
+    require!(!question.is_final(now), OpalError::AnswerFinal);
     require!(
         question.state == QuestionState::Answered,
         OpalError::QuestionNotAnswered
     );
     require!(
-        question.reviewer_can_overrule,
+        question.get_review_config()?.reviewer_can_overrule,
         OpalError::OverruleNotAllowed
     );
     require!(outcome < question.outcome_count, OpalError::InvalidOutcome);

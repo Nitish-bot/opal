@@ -4,6 +4,10 @@
 What Opal answers, such as "Who wins the 2028 US presidential election?" or "Will it rain in London on 1 January 2027?". It has a **Title**, a **Specification** and 2 to 32 **Outcomes**, and its **Answer** is exactly one of them, or **Void**.
 _Avoid_: Group, event, market, assertion, condition
 
+**Question configuration**:
+What the **Integrator** supplies on every **Route** when creating a **Question**. It includes the **Specification**, the number of **Outcomes**, the **Ask time** and an optional **Deadline**.
+_Avoid_: Question settings
+
 **Outcome**:
 One listed result of a **Question**, such as "Bob" or "Yes". An **Integrator**'s market binds to a Question and one of its Outcomes, and reads Yes if that Outcome is the **Answer**, No if another one is, and **Void** if the Question is.
 _Avoid_: Option, choice, candidate, leg, selection, side
@@ -13,7 +17,7 @@ Any program that creates **Questions** and acts on their **Answers**. Usually it
 _Avoid_: Operator, customer
 
 **Admin**:
-Opal's own key. It sets each **Route**'s **Fee** and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
+Opal's own key. It sets the **Fee** and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
 _Avoid_: Owner, authority, operator
 
 **Threshold**:
@@ -21,7 +25,7 @@ How many **Panel** members must pick the same **Outcome** for it to become the *
 _Avoid_: Quorum, consensus
 
 **Minimum confidence**:
-How sure the **Panel** must be of its pick, as a whole percent from 51 to 100, for that **Outcome** to become the **Answer**. Below it, the **Attempt** ends with no Answer. The **Integrator** sets it per **Question**, with a default of 67.
+How sure the **Panel** must be of its pick, as a whole percent from 51 to 100, for that **Outcome** to become the **Answer**. Below it, the **Attempt** ends with no Answer. The **Integrator** sets it per **Question** on a **Route** with a **Panel**, with a default of 67.
 _Avoid_: Threshold, certainty, probability cutoff
 
 **Answer**:
@@ -45,22 +49,26 @@ The **Reviewer** setting a **Question**'s **Answer** to an **Outcome** it choose
 _Avoid_: Override, flip
 
 **Review window**:
-The period after an **Answer** is posted during which the **Reviewer** can still act. The **Integrator** sets it per **Question** with a Reviewer, and the Answer becomes final as soon as the window ends.
+The period after an **Answer** is posted during which the **Reviewer** can still act. The **Integrator** sets it per **Question** on the **Reviewed panel**, from 1 second to 10 days, and the Answer becomes final as soon as the window ends.
 _Avoid_: Veto window, liveness, challenge period, timelock
 
 **Fee**:
-What the **Integrator** pays Opal in USDC when it creates a **Question**. The **Admin** sets one for each **Route**. It covers getting an **Answer** however many **Attempts** that takes, and is kept if the Answer is **Void**.
+What the **Integrator** pays Opal in USDC when it creates a **Question**. The **Admin** sets it, the same on every **Route**. It covers getting an **Answer** however many **Attempts** that takes, and is kept if the Answer is **Void**.
 _Avoid_: Bond, reward
 
 ### Routes
 
 **Route**:
-How a **Question** gets its **Answer**, made of one or more **Steps**. Opal offers a fixed set of Routes; the **Integrator** picks one when creating a Question, with the settings that Route allows, and it never changes for that Question. Opal offers the **Independent panel** and the **Reviewed panel**.
+How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel** or the **Reviewed panel** when creating a Question. The Route and its **Step configuration** are fixed for that Question.
 _Avoid_: Path, strategy, pipeline, flow, mode
 
 **Step**:
 One part of a **Route**. The first Step posts an **Answer**, and a later Step can still change it during its own window.
 _Avoid_: Stage, block, module, node, hop
+
+**Step configuration**:
+The choices an **Integrator** makes for a **Step** when creating a **Question**. For the **Panel**, these are the Attempt interval and **Minimum confidence**, and for **Review**, they are the **Reviewer**, whether they can **Overrule**, and the **Review window**.
+_Avoid_: Step settings
 
 **Panel**:
 A **Step** in which LLMs answer a **Question**, each on its own; the models are its members. Until several models are supported, it is a single Parallel Decisions call.
@@ -111,9 +119,13 @@ The state of a **Question** whose **Answer** isn't posted yet.
 _Avoid_: Open, unresolved, failed
 
 **Answered**:
-The state of a **Question** whose **Answer** is posted while its **Review window** is still open. Only Questions on a **Route** with a **Review** **Step** pass through it.
+The stored state of a **Question** whose **Answer** is posted on a **Route** with a **Review** **Step**, until the **Reviewer** acts or anyone records it **Resolved** after its **Review window** ends. Only Questions on such a Route pass through it.
 _Avoid_: Proposed
 
 **Resolved**:
-The final state of a **Question**: its **Answer** never changes again. A Question is Resolved the moment its Review window ends, even before anyone records that onchain. The state says the Question is finished; the Answer is recorded alongside it, never in the state's name.
-_Avoid_: Resolved_Yes, settled, final
+The last stored state of a **Question**. On the **Independent panel**, posting the **Answer** records it at once. On the **Reviewed panel**, a **Veto** or an **Overrule** records it at once, and otherwise anyone records it once the **Review window** ends, which can be later than the moment the Answer becomes **Final**. The state says the Question is finished; the Answer is recorded alongside it, never in the state's name.
+_Avoid_: Resolved_Yes, settled
+
+**Final**:
+An **Answer** is final from the time the **Question** records as `final_at`, and never changes again, whatever its stored state says. The **Integrator** settles on it then. It is the posting time on the **Independent panel**, the end of the **Review window** on the **Reviewed panel**, or the time of a **Veto** or **Overrule**.
+_Avoid_: Settled, confirmed

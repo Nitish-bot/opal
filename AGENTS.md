@@ -25,6 +25,8 @@ Keep what you learn about this project in the repo, not in an agent's private me
 
 Write idiomatic code, following the Solana skill: for example, one file and one handler function per instruction. Remove dead code, but don't compress code at the cost of idiom or clarity. Comment only where the code can't say what it does or why on its own.
 
+Put no enum whose variants carry data into the IDL: `cre generate-bindings solana` refuses such an IDL (smartcontractkit/cre-cli#649). Keep the workarounds, scalar enums and `Option` fields, until jewl-labs/opal#97 is done.
+
 ## Testing
 
 Write only integration and end-to-end tests, never unit tests. Test through the public surface: the program's instructions and the accounts and events they produce, or the workflow running in CRE's simulator. Don't test internal functions on their own.

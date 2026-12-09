@@ -19,24 +19,51 @@ pub mod opal {
 
     pub fn initialize_config(
         context: Context<InitializeConfigAccountConstraints>,
-        settings: ConfigSettings,
+        params: ConfigParams,
     ) -> Result<()> {
-        instructions::admin::initialize_config::handle_initialize_config(context, settings)
+        instructions::admin::initialize_config::handle_initialize_config(context, params)
     }
 
     pub fn update_config(
         context: Context<UpdateConfigAccountConstraints>,
-        settings: ConfigSettings,
+        params: ConfigParams,
     ) -> Result<()> {
-        instructions::admin::update_config::handle_update_config(context, settings)
+        instructions::admin::update_config::handle_update_config(context, params)
     }
 
-    pub fn create_question(
+    // TODO(jewl-labs/opal#97): one creation instruction per Route, so that
+    // none takes configurations its Route doesn't use. One instruction taking
+    // a Route enum whose variants carry their configurations might replace
+    // them, once `cre generate-bindings solana` accepts such enums:
+    // smartcontractkit/cre-cli#649.
+    pub fn create_independent_panel_question(
         context: Context<CreateQuestionAccountConstraints>,
         id: u64,
-        settings: QuestionSettings,
+        question_config: QuestionConfig,
+        panel_config: Option<PanelConfig>,
     ) -> Result<()> {
-        instructions::create_question::handle_create_question(context, id, settings)
+        instructions::create_independent_panel_question::handle_create_independent_panel_question(
+            context,
+            id,
+            question_config,
+            panel_config,
+        )
+    }
+
+    pub fn create_reviewed_panel_question(
+        context: Context<CreateQuestionAccountConstraints>,
+        id: u64,
+        question_config: QuestionConfig,
+        panel_config: Option<PanelConfig>,
+        review_config: ReviewConfig,
+    ) -> Result<()> {
+        instructions::create_reviewed_panel_question::handle_create_reviewed_panel_question(
+            context,
+            id,
+            question_config,
+            panel_config,
+            review_config,
+        )
     }
 
     pub fn request_attempt(context: Context<RequestAttemptAccountConstraints>) -> Result<()> {

@@ -10,7 +10,7 @@ use {
         solana_program::{instruction::Instruction, system_program},
         AnchorSerialize,
     },
-    opal::{ConfigSettings, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH},
+    opal::{ConfigParams, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH},
     solana_keypair::Keypair,
     solana_sha256_hasher::hash,
     solana_signer::Signer,
@@ -48,10 +48,10 @@ struct ForwarderReport {
     payload: Vec<u8>,
 }
 
-/// Config settings that trust the mock forwarder and the configured workflow,
+/// Config params that trust the mock forwarder and the configured workflow,
 /// with devnet USDC as the Fee mint and a Fee of zero.
-pub fn create_mock_forwarder_settings(env: &mut TestEnv) -> ConfigSettings {
-    ConfigSettings {
+pub fn create_mock_forwarder_config_params(env: &mut TestEnv) -> ConfigParams {
+    ConfigParams {
         admin: Pubkey::new_unique(),
         fee_mint: DEVNET_USDC,
         fee_amount: 0,

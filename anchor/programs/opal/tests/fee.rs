@@ -6,8 +6,8 @@ use {
     common::{
         get_error_code,
         question::{
-            build_self_paid_create_question_instruction, create_payer, create_yes_no_settings,
-            get_question_address, set_up_with_fee, Payer,
+            build_self_paid_create_question_instruction, create_payer, create_yes_no_arguments,
+            get_question_address, set_up_with_fee, Payer, RouteWithPanel,
         },
         TestEnv, DEVNET_USDC,
     },
@@ -21,8 +21,12 @@ const FEE: u64 = 1_250_000;
 
 #[allow(clippy::result_large_err)]
 fn create_question(env: &mut TestEnv, payer: &Payer) -> TransactionResult {
-    let instruction =
-        build_self_paid_create_question_instruction(env, payer, 1, create_yes_no_settings());
+    let instruction = build_self_paid_create_question_instruction(
+        env,
+        payer,
+        1,
+        create_yes_no_arguments(RouteWithPanel::Independent),
+    );
     env.send_transaction(&[instruction], &[&payer.keypair])
 }
 
@@ -91,8 +95,12 @@ fn creation_refuses_fee_accounts_other_than_the_configs() {
     ];
 
     for (expected, substitute, error) in substitutions {
-        let mut instruction =
-            build_self_paid_create_question_instruction(&env, &payer, 1, create_yes_no_settings());
+        let mut instruction = build_self_paid_create_question_instruction(
+            &env,
+            &payer,
+            1,
+            create_yes_no_arguments(RouteWithPanel::Independent),
+        );
         instruction
             .accounts
             .iter_mut()

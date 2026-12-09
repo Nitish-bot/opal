@@ -1,11 +1,11 @@
 use {
-    crate::{error::OpalError, program::Opal, Config, ConfigSettings, CONFIG_SEED},
+    crate::{error::OpalError, program::Opal, Config, ConfigParams, CONFIG_SEED},
     anchor_lang::prelude::*,
     anchor_spl::token_interface::TokenAccount,
 };
 
 #[derive(Accounts)]
-#[instruction(settings: ConfigSettings)]
+#[instruction(params: ConfigParams)]
 pub struct InitializeConfigAccountConstraints<'info> {
     #[account(mut)]
     pub upgrade_authority: Signer<'info>,
@@ -28,7 +28,7 @@ pub struct InitializeConfigAccountConstraints<'info> {
     )]
     pub program_data: Account<'info, ProgramData>,
 
-    #[account(address = settings.treasury, token::mint = settings.fee_mint)]
+    #[account(address = params.treasury, token::mint = params.fee_mint)]
     pub treasury: InterfaceAccount<'info, TokenAccount>,
 
     pub system_program: Program<'info, System>,
@@ -36,10 +36,10 @@ pub struct InitializeConfigAccountConstraints<'info> {
 
 pub fn handle_initialize_config(
     context: Context<InitializeConfigAccountConstraints>,
-    settings: ConfigSettings,
+    params: ConfigParams,
 ) -> Result<()> {
     context.accounts.config.set_inner(Config {
-        settings,
+        params,
         bump: context.bumps.config,
     });
     Ok(())

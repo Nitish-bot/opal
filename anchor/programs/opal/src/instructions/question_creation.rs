@@ -1,10 +1,12 @@
+//! What every Route's creation instruction shares: its accounts, the checks
+//! on the Question configuration and the Fee.
+
 use {
     crate::{
-        error::OpalError, Config, Question, QuestionSettings, QuestionState,
-        ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE,
+        error::OpalError, Config, PanelConfig, Question, QuestionConfig, QuestionState,
+        ReviewConfig, Route, ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE,
         DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE,
-        MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED, REVIEW_WINDOW_RANGE,
-        SPECIFICATION_LENGTH_RANGE,
+        MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED, SPECIFICATION_LENGTH_RANGE,
     },
     anchor_lang::prelude::*,
     anchor_spl::token_interface::{
@@ -33,7 +35,7 @@ pub struct CreateQuestionAccountConstraints<'info> {
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, Config>,
 
-    #[account(address = config.settings.fee_mint)]
+    #[account(address = config.params.fee_mint)]
     pub fee_mint: InterfaceAccount<'info, Mint>,
 
     #[account(
@@ -46,7 +48,7 @@ pub struct CreateQuestionAccountConstraints<'info> {
 
     #[account(
         mut,
-        address = config.settings.treasury,
+        address = config.params.treasury,
         token::token_program = token_program
     )]
     pub treasury: InterfaceAccount<'info, TokenAccount>,
@@ -56,75 +58,86 @@ pub struct CreateQuestionAccountConstraints<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handle_create_question(
+/// A Route with its Steps' configurations, as its creation instruction checked
+/// them. It stays out of the IDL, so its variants can carry data: see
+/// smartcontractkit/cre-cli#649.
+pub enum RouteConfig {
+    IndependentPanel(PanelConfig),
+    ReviewedPanel(PanelConfig, ReviewConfig),
+}
+
+/// The Panel configuration a Question on a Route with a Panel Step stores: the
+/// defaults if the Integrator gives none, or the ones it gives if they are in
+/// range.
+pub fn get_checked_panel_config(panel_config: Option<PanelConfig>) -> Result<PanelConfig> {
+    let panel_config = panel_config.unwrap_or(PanelConfig {
+        attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
+        minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
+    });
+    require!(
+        ATTEMPT_INTERVAL_RANGE.contains(&panel_config.attempt_interval),
+        OpalError::InvalidAttemptInterval
+    );
+    require!(
+        MINIMUM_CONFIDENCE_RANGE.contains(&panel_config.minimum_confidence),
+        OpalError::InvalidMinimumConfidence
+    );
+    Ok(panel_config)
+}
+
+/// Checks the Question configuration, creates a Pending Question on the Route
+/// in `route_config` and charges the Fee.
+pub fn create_question(
     context: Context<CreateQuestionAccountConstraints>,
     id: u64,
-    settings: QuestionSettings,
+    question_config: QuestionConfig,
+    route_config: RouteConfig,
 ) -> Result<()> {
     require!(
-        OUTCOME_COUNT_RANGE.contains(&settings.outcome_count),
+        OUTCOME_COUNT_RANGE.contains(&question_config.outcome_count),
         OpalError::InvalidOutcomeCount
     );
     require!(
-        SPECIFICATION_LENGTH_RANGE.contains(&settings.specification.length),
+        SPECIFICATION_LENGTH_RANGE.contains(&question_config.specification.length),
         OpalError::InvalidSpecificationLength
     );
 
-    let deadline = match settings.deadline {
+    let deadline = match question_config.deadline {
         Some(deadline) => deadline,
-        None => settings
+        None => question_config
             .ask_time
             .checked_add(DEFAULT_DEADLINE_AFTER_ASK_TIME)
             .ok_or(OpalError::Overflow)?,
     };
     let deadline_after_ask_time = deadline
-        .checked_sub(settings.ask_time)
+        .checked_sub(question_config.ask_time)
         .ok_or(OpalError::Overflow)?;
     require!(
         DEADLINE_AFTER_ASK_TIME_RANGE.contains(&deadline_after_ask_time),
         OpalError::InvalidDeadline
     );
 
-    let attempt_interval = settings
-        .attempt_interval
-        .unwrap_or(DEFAULT_ATTEMPT_INTERVAL);
-    require!(
-        ATTEMPT_INTERVAL_RANGE.contains(&attempt_interval),
-        OpalError::InvalidAttemptInterval
-    );
-
-    let minimum_confidence = settings
-        .minimum_confidence
-        .unwrap_or(DEFAULT_MINIMUM_CONFIDENCE);
-    require!(
-        MINIMUM_CONFIDENCE_RANGE.contains(&minimum_confidence),
-        OpalError::InvalidMinimumConfidence
-    );
-
-    match settings.reviewer {
-        Some(_) => require!(
-            REVIEW_WINDOW_RANGE.contains(&settings.review_window),
-            OpalError::InvalidReviewWindow
+    let (route, panel_config, review_config) = match route_config {
+        RouteConfig::IndependentPanel(panel_config) => {
+            (Route::IndependentPanel, Some(panel_config), None)
+        }
+        RouteConfig::ReviewedPanel(panel_config, review_config) => (
+            Route::ReviewedPanel,
+            Some(panel_config),
+            Some(review_config),
         ),
-        None => require!(
-            !settings.reviewer_can_overrule && settings.review_window == 0,
-            OpalError::ReviewWithoutReviewer
-        ),
-    }
-
+    };
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),
         state: QuestionState::Pending,
+        route,
         id,
-        specification: settings.specification,
-        outcome_count: settings.outcome_count,
-        reviewer: settings.reviewer,
-        reviewer_can_overrule: settings.reviewer_can_overrule,
-        review_window: settings.review_window,
-        minimum_confidence,
-        ask_time: settings.ask_time,
+        specification: question_config.specification,
+        outcome_count: question_config.outcome_count,
+        ask_time: question_config.ask_time,
         deadline,
-        attempt_interval,
+        panel_config,
+        review_config,
         counted_attempts: 0,
         request_number: 0,
         requested_at: None,
@@ -132,10 +145,11 @@ pub fn handle_create_question(
         answer: None,
         decided_by: None,
         posted_at: None,
+        final_at: None,
         bump: context.bumps.question,
     });
 
-    let fee_amount = context.accounts.config.settings.fee_amount;
+    let fee_amount = context.accounts.config.params.fee_amount;
     if fee_amount > 0 {
         let accounts = TransferChecked {
             from: context.accounts.payer_token_account.to_account_info(),

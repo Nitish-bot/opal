@@ -1,9 +1,18 @@
-// Prints where each Question given stands on devnet: its state, Answer, who
-// decided it and its Attempts. Run it from workflow/answer-question with
+// Prints where each Question given stands on devnet: its Route and Step
+// configuration, its state, its Answer, who decided it, when it is final, and its
+// Attempts. Run it from workflow/answer-question with
 // `bun run show-question <question>...`.
 import { parseArgs } from 'node:util'
 import { address, createSolanaRpc, isSome, type Option, unwrapOption } from '@solana/kit'
-import { Decider, fetchQuestion, QuestionState, VOID_ANSWER } from '../opal-client'
+import {
+	Decider,
+	fetchQuestion,
+	type PanelConfig,
+	QuestionState,
+	type ReviewConfig,
+	Route,
+	VOID_ANSWER,
+} from '../opal-client'
 import { CONNECTION_OPTIONS, exitWithError } from './cli'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: CONNECTION_OPTIONS })
@@ -24,6 +33,22 @@ const formatAnswer = (answer: Option<number>) => {
 	return answer.value === VOID_ANSWER ? 'Void' : `Outcome ${answer.value}`
 }
 
+const formatPanelConfig = (panelConfig: Option<PanelConfig>) => {
+	const config = unwrapOption(panelConfig)
+	return config === null
+		? 'none'
+		: `attempt interval ${config.attemptInterval} s, minimum confidence ${config.minimumConfidence}%`
+}
+
+const formatReviewConfig = (reviewConfig: Option<ReviewConfig>) => {
+	const config = unwrapOption(reviewConfig)
+	if (config === null) {
+		return 'none'
+	}
+	const overrule = config.reviewerCanOverrule ? 'can' : "can't"
+	return `Reviewer ${config.reviewer}, who ${overrule} Overrule, Review window ${config.reviewWindow} s`
+}
+
 const rpc = createSolanaRpc(options.rpc)
 for (const question of positionals) {
 	const { data } = await fetchQuestion(rpc, address(question), { commitment: 'confirmed' })
@@ -31,8 +56,11 @@ for (const question of positionals) {
 	console.log(
 		[
 			`Question ${question}`,
+			`  route: ${Route[data.route]}`,
+			`  panel config: ${formatPanelConfig(data.panelConfig)}`,
+			`  review config: ${formatReviewConfig(data.reviewConfig)}`,
 			`  state: ${QuestionState[data.state]}`,
-			`  answer: ${formatAnswer(data.answer)}, decided by ${decider === null ? 'nobody' : Decider[decider]}, posted ${formatTime(data.postedAt)}`,
+			`  answer: ${formatAnswer(data.answer)}, decided by ${decider === null ? 'nobody' : Decider[decider]}, posted ${formatTime(data.postedAt)}, final at ${formatTime(data.finalAt)}`,
 			`  attempts: ${data.countedAttempts} counted, request ${data.requestNumber} open since ${formatTime(data.requestedAt)}`,
 			`  ask time ${formatTime(data.askTime)}, deadline ${formatTime(data.deadline)}`,
 		].join('\n'),

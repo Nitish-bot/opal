@@ -3,9 +3,15 @@
 // gateway serves it, and creates a Question that references it. Run it from
 // workflow/answer-question:
 //
-//   bun run ask <specification.json> [--ask-time <ISO 8601>] [--deadline <ISO 8601>]
+//   bun run ask <specification.json> --route independent-panel|reviewed-panel
+//     [--ask-time <ISO 8601>] [--deadline <ISO 8601>]
 //     [--attempt-interval <seconds>] [--minimum-confidence <percent>]
 //     [--reviewer <address>] [--reviewer-can-overrule] [--review-window <seconds>]
+//
+// The Review flags are for the Reviewed panel only, which needs --reviewer and
+// gives the Reviewer a day unless --review-window says otherwise. Opal's
+// defaults fill in the Attempt interval and the minimum confidence when they
+// are left out.
 //
 // Turbo stores the file for free: a Specification, at most 5,000 bytes, is within
 // the per-file free limit Turbo publishes as `freeUploadLimitBytes` at
@@ -17,16 +23,24 @@ import { CryptoHasher } from 'bun'
 import { address, createKeyPairSignerFromBytes } from '@solana/kit'
 import { getBase58Decoder } from '@solana/codecs'
 import devnetConfig from '../config.devnet.json'
-import { fetchConfig, findConfigPda } from '../opal-client'
+import {
+	DEFAULT_ATTEMPT_INTERVAL,
+	DEFAULT_MINIMUM_CONFIDENCE,
+	fetchConfig,
+	findConfigPda,
+	type PanelConfigArgs,
+	Route,
+} from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readKeypair, SIGNER_OPTIONS } from './cli'
-import { connectToSolana, createQuestion } from './opal'
+import { connectToSolana, createQuestion, type RouteInput } from './opal'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
 	options: {
 		...SIGNER_OPTIONS,
+		route: { type: 'string' },
 		'ask-time': { type: 'string' },
 		deadline: { type: 'string' },
 		'attempt-interval': { type: 'string' },
@@ -37,12 +51,15 @@ const { values: options, positionals } = parseArgs({
 	},
 })
 
-// Opal's `create_question` refuses a longer Specification.
+// Opal refuses a longer Specification on every Route.
 const MAX_SPECIFICATION_LENGTH = 5000
 
-// Opal's `create_question` refuses any other minimum confidence.
+// Opal refuses any other minimum confidence.
 const MIN_MINIMUM_CONFIDENCE = 51
 const MAX_MINIMUM_CONFIDENCE = 100
+
+// The Reviewer's time on the Reviewed panel when --review-window is left out.
+const DEFAULT_REVIEW_WINDOW = 86_400n
 
 const ARWEAVE_TRANSACTION_ID_LENGTH = 32
 
@@ -88,11 +105,33 @@ const parseMinimumConfidence = (value: string | undefined) => {
 	return percent
 }
 
-/** Exits if a Review option is set without a Reviewer, which Opal refuses or ignores. */
-const checkReviewOptions = () => {
-	if (options.reviewer === undefined && (options['reviewer-can-overrule'] || options['review-window'] !== undefined)) {
-		exitWithError('--reviewer-can-overrule and --review-window need --reviewer')
+/** Returns the Panel configuration, with Opal's defaults for any option left out. */
+const getPanelConfig = (): PanelConfigArgs => ({
+	attemptInterval: parseOptionalInteger(options['attempt-interval']) ?? DEFAULT_ATTEMPT_INTERVAL,
+	minimumConfidence: parseMinimumConfidence(options['minimum-confidence']) ?? DEFAULT_MINIMUM_CONFIDENCE,
+})
+
+/** Returns the Route with its Review configuration, or exits unless the options name a Route and fit it. */
+const getRouteInput = (): RouteInput => {
+	const { route, reviewer, 'reviewer-can-overrule': reviewerCanOverrule, 'review-window': reviewWindow } = options
+	if (route === 'independent-panel') {
+		if (reviewer !== undefined || reviewerCanOverrule || reviewWindow !== undefined) {
+			return exitWithError('--reviewer, --reviewer-can-overrule and --review-window need --route reviewed-panel')
+		}
+		return { route: Route.IndependentPanel }
 	}
+	if (route === 'reviewed-panel') {
+		if (reviewer === undefined) {
+			return exitWithError('--route reviewed-panel needs --reviewer')
+		}
+		const reviewConfig = {
+			reviewer: address(reviewer),
+			reviewerCanOverrule,
+			reviewWindow: parseOptionalInteger(reviewWindow) ?? DEFAULT_REVIEW_WINDOW,
+		}
+		return { route: Route.ReviewedPanel, reviewConfig }
+	}
+	return exitWithError('--route must be independent-panel or reviewed-panel')
 }
 
 /** Uploads the file through Turbo, signed with the private key in `keypair`, and returns its Arweave transaction ID. */
@@ -139,8 +178,8 @@ const waitUntilServed = async (transactionId: string, file: Uint8Array) => {
 const ask = async (path: string) => {
 	const file = new Uint8Array(await Bun.file(path).arrayBuffer())
 	const specification = checkFile(file)
-	const minimumConfidence = parseMinimumConfidence(options['minimum-confidence'])
-	checkReviewOptions()
+	const routeInput = getRouteInput()
+	const panelConfig = getPanelConfig()
 
 	const keypair = await readKeypair(options.keypair)
 	const integrator = await createKeyPairSignerFromBytes(keypair)
@@ -153,7 +192,7 @@ const ask = async (path: string) => {
 	}
 	const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
 	const { data: config } = await fetchConfig(solana.rpc, (await findConfigPda())[0])
-	const question = await createQuestion(solana, integrator, config.settings.treasury, {
+	const question = await createQuestion(solana, integrator, config.params.treasury, {
 		specification: {
 			arweaveTransactionId,
 			length: file.length,
@@ -162,11 +201,8 @@ const ask = async (path: string) => {
 		outcomeCount: specification.outcomes.length,
 		askTime: parseOptionalTime(options['ask-time']) ?? BigInt(Math.floor(Date.now() / 1000)),
 		deadline: parseOptionalTime(options.deadline),
-		attemptInterval: parseOptionalInteger(options['attempt-interval']),
-		minimumConfidence,
-		reviewer: options.reviewer === undefined ? undefined : address(options.reviewer),
-		reviewerCanOverrule: options['reviewer-can-overrule'],
-		reviewWindow: parseOptionalInteger(options['review-window']),
+		panelConfig,
+		...routeInput,
 	})
 	console.log(`Created Question ${question}`)
 }

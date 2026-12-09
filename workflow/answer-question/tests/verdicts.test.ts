@@ -12,20 +12,16 @@ import {
 } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import devnetConfig from '../config.devnet.json'
-import { describeWithSimulator, startEnvironment, storeSpecification } from './environment'
+import { describeWithSimulator, getReviewedPanel, startEnvironment, storeSpecification } from './environment'
 import {
+	DEFAULT_ATTEMPT_INTERVAL,
 	fetchQuestion,
 	getVetoInstruction,
 	QuestionState,
 	REQUEST_LIFETIME,
 	type SpecificationArgs,
 } from '../opal-client'
-import {
-	createQuestion,
-	type QuestionInput,
-	requestAttempts,
-	type Solana,
-} from '../devnet/opal'
+import { createQuestion, requestAttempts, type Solana } from '../devnet/opal'
 import { simulate } from './simulate'
 import {
 	ERROR_RESPONSE,
@@ -46,6 +42,7 @@ const SPECIFICATION_FILE = new TextEncoder().encode(
 	}),
 )
 
+// Not Opal's default, so the run must read it from the Question's Panel configuration.
 const MINIMUM_CONFIDENCE = 57
 
 // Either side of the workflow's timeout for the Decisions call.
@@ -77,15 +74,23 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		surfpool?.stop()
 	})
 
-	/** Creates a Yes/No Question asked now and requests its first Attempt. */
-	const createAndRequest = async (settings: Partial<QuestionInput> = {}) => {
+	/**
+	 * Creates a Yes/No Question asked now on the Reviewed panel, whose Panel
+	 * and Review Steps cover the most configuration, and requests its first
+	 * Attempt. The Integrator is the Reviewer unless `reviewer` is given.
+	 */
+	const createAndRequest = async ({
+		deadline,
+		reviewer = integrator.address,
+	}: { deadline?: bigint; reviewer?: Address } = {}) => {
 		const { unixTimestamp } = await fetchSysvarClock(solana.rpc)
 		const question = await createQuestion(solana, integrator, treasury, {
 			specification,
 			outcomeCount: 2,
 			askTime: unixTimestamp,
-			minimumConfidence: MINIMUM_CONFIDENCE,
-			...settings,
+			deadline,
+			panelConfig: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
+			...getReviewedPanel(reviewer),
 		})
 		return { question, signature: await requestAttempts(solana, integrator, [question]) }
 	}
@@ -190,7 +195,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		const { question, signature } = await createAndRequest()
 		await runWorkflow(signature, getChoiceResponse('1', 0.57))
 		const { data } = await fetchQuestion(solana.rpc, question)
-		assert.equal(data.state, QuestionState.Resolved)
+		assert.equal(data.state, QuestionState.Answered)
 		assert.deepEqual(data.answer, some(1))
 	})
 

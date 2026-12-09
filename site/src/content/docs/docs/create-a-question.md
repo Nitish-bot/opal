@@ -1,19 +1,37 @@
 ---
 title: Create a Question
-description: Create an Opal Question alongside your market, choose its settings and bind your market to one of its Outcomes.
+description: Create an Opal Question on a Route alongside your market, configure its Steps and bind your market to one of its Outcomes.
 ---
 
-Create the Question when you create the market. First upload its [Specification](/docs/specification/) to Arweave, tagged `Content-Type: application/json`, and check that a gateway serves the file at its transaction ID. Then call `create_question` in the same transaction as your market, or from your own program through a CPI.
+Create the Question when you create the market. First upload its [Specification](/docs/specification/) to Arweave, tagged `Content-Type: application/json`, and check that a gateway serves the file at its transaction ID. Then call the creation instruction of the Route you pick, in the same transaction as your market, or from your own program through a CPI.
 
-## The instruction
+## Pick a Route
+
+The Route is how the Question gets its Answer, and it never changes. Each Route has its own creation instruction:
+
+- **Independent panel**, `create_independent_panel_question`: the Panel answers, and its Answer is final as soon as it is posted.
+- **Reviewed panel**, `create_reviewed_panel_question`: the Reviewer you name can Veto while the Question is Pending or during the Review window. A Veto makes the Answer Void and final at once. During the Review window, the Reviewer can also Overrule the posted Answer if you allow it.
+
+## The instructions
 
 ```rust
-create_question(id: u64, settings: QuestionSettings)
+create_independent_panel_question(
+    id: u64,
+    question_config: QuestionConfig,
+    panel_config: Option<PanelConfig>,
+)
+
+create_reviewed_panel_question(
+    id: u64,
+    question_config: QuestionConfig,
+    panel_config: Option<PanelConfig>,
+    review_config: ReviewConfig,
+)
 ```
 
 The Question lives at the PDA with seeds `question`, the creator's address and `id` as little-endian bytes. The creator chooses `id`, so one creator can make as many Questions as it needs.
 
-The creator signs: a keypair, or a PDA your program signs for with `invoke_signed`, which is then recorded as the creator. A payer, which may be the same signer, pays the account's rent and the [Fee](/docs/admin-and-fee/). Besides the creator, the payer and the Question, `create_question` takes these accounts:
+The creator signs: a keypair, or a PDA your program signs for with `invoke_signed`, which is then recorded as the creator. A payer, which may be the same signer, pays the account's rent and the [Fee](/docs/admin-and-fee/). Both instructions take the same accounts. Besides the creator, the payer and the Question, they are:
 
 - the Config, at the PDA with seed `config`;
 - the Fee mint, as the Config names it;
@@ -21,23 +39,43 @@ The creator signs: a keypair, or a PDA your program signs for with `invoke_signe
 - the treasury, as the Config names it;
 - the token program and the System Program.
 
-`create_question` moves the Config's Fee amount from the payer's token account to the treasury with `transfer_checked`, so it fails if the payer holds less than the Fee. With a Fee of zero it makes no transfer, but the payer still passes a token account of the Fee mint.
+Creation moves the Config's Fee amount from the payer's token account to the treasury with `transfer_checked`, so it fails if the payer holds less than the Fee. The Fee is the same on both Routes. With a Fee of zero it makes no transfer, but the payer still passes a token account of the Fee mint.
 
-## Settings
+## Question configuration
 
-`QuestionSettings` holds what you choose for the Question. A setting left as `None` takes its default.
+`QuestionConfig` holds what you choose on every Route.
 
 | Field | What it sets | Allowed | Default |
 | --- | --- | --- | --- |
 | `specification` | The Specification's Arweave transaction ID (its 32 bytes), byte length and SHA-256 hash | 1 to 5,000 bytes | |
 | `outcome_count` | How many Outcomes the Specification lists | 2 to 32 | |
 | `ask_time` | The Ask time, in Unix seconds: when the first Attempt may run, usually when your market closes | | |
-| `deadline` | The Deadline, in Unix seconds | 1 second to 100 years after the Ask time | 7 days after the Ask time |
+| `deadline` | The Deadline, in Unix seconds, or `None` for the default | 1 second to 100 years after the Ask time | 7 days after the Ask time |
+
+## Panel configuration
+
+`PanelConfig` applies on both Routes, since each starts with the Panel. Pass `None` for the defaults, or `Some` with both fields set.
+
+| Field | What it sets | Allowed | Default |
+| --- | --- | --- | --- |
 | `attempt_interval` | Seconds between counted Attempts | 15 minutes to 10 days | 12 hours |
 | `minimum_confidence` | The Minimum confidence: how sure the Panel must be, as a whole percent | 51 to 100 | 67 |
-| `reviewer` | The Reviewer's address, if any | | None |
-| `reviewer_can_overrule` | Whether the Reviewer may Overrule, not only Veto | Needs a Reviewer | |
-| `review_window` | The Review window, in seconds | 1 second to 10 days, with a Reviewer; 0 without | |
+
+The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`. The Question stores the Panel configuration it was created with, the defaults included.
+
+The Minimum confidence is how sure the Panel must be of its pick before it becomes the Answer. A higher value means fewer wrong Answers but more "no Answer" reports, and so more Questions ending Void.
+
+## Review configuration
+
+`ReviewConfig` applies only on the Reviewed panel.
+
+| Field | What it sets | Allowed |
+| --- | --- | --- |
+| `reviewer` | The Reviewer's address | |
+| `reviewer_can_overrule` | Whether the Reviewer may Overrule, not only Veto | |
+| `review_window` | The Review window, in seconds | 1 second to 10 days |
+
+## Errors
 
 Creation fails with:
 
@@ -46,14 +84,11 @@ Creation fails with:
 - `InvalidDeadline` unless the Deadline is 1 second to 100 years after the Ask time;
 - `InvalidAttemptInterval` unless Attempts are 15 minutes to 10 days apart;
 - `InvalidMinimumConfidence` unless the Minimum confidence is 51 to 100;
-- `ReviewWithoutReviewer` for Overrule permission or a Review window without a Reviewer;
-- `InvalidReviewWindow` for a Review window outside 1 second to 10 days with a Reviewer.
-
-The Minimum confidence is how sure the Panel must be of its pick before it becomes the Answer. A higher value means fewer wrong Answers but more "no Answer" reports, and so more Questions ending Void.
+- `InvalidReviewWindow`, on the Reviewed panel, unless the Review window is 1 second to 10 days.
 
 ## Transaction size
 
-Onchain, the Question stores only the Specification's Arweave address, byte length and SHA-256 hash, plus how many Outcomes it lists. That keeps creation small: at its largest, with a separate creator and payer and every optional setting set, a test checks that the creation transaction stays within 700 bytes. It fits a 1,232-byte legacy transaction with room for your own market-creation instructions. If you need more room, use a v0 transaction with an address lookup table.
+Onchain, the Question stores only the Specification's Arweave address, byte length and SHA-256 hash, plus how many Outcomes it lists. That keeps creation small: at its largest, on the Reviewed panel with a separate creator and payer and every optional field filled, a test checks that the creation transaction stays within 700 bytes. It fits a 1,232-byte legacy transaction with room for your own market-creation instructions. If you need more room, use a v0 transaction with an address lookup table.
 
 ## Bind your market to an Outcome
 
