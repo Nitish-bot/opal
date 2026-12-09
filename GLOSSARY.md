@@ -13,12 +13,8 @@ Any program that creates **Questions** and acts on their **Answers**. Usually it
 _Avoid_: Operator, customer
 
 **Admin**:
-Opal's own key. It sets the **Fee** and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
+Opal's own key. It sets each **Route**'s **Fee** and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
 _Avoid_: Owner, authority, operator
-
-**Panel**:
-The LLMs that answer a **Question**, each on its own. Until several models are supported, it is a single Parallel Decisions call.
-_Avoid_: Engine, model, oracle
 
 **Threshold**:
 How many **Panel** members must pick the same **Outcome** for it to become the **Answer**. The **Integrator** sets it per **Question** once Panels support several models.
@@ -37,7 +33,7 @@ The **Answer** for a **Question** when no **Outcome** is picked: after a **Veto*
 _Avoid_: Unresolved, invalid, cancelled
 
 **Reviewer**:
-An optional key that the **Integrator** names when creating a **Question**. It can **Veto** the Question while it's **Pending** or **Answered** and, if the Integrator allows, **Overrule** it while it's Answered.
+The address the **Integrator** names when creating a **Question** on a **Route** with a **Review** **Step**, which needs one. It can **Veto** the Question while it's **Pending** or **Answered** and, if the Integrator allows, **Overrule** it while it's Answered.
 _Avoid_: Veto key, override key, operator, admin
 
 **Veto**:
@@ -53,8 +49,34 @@ The period after an **Answer** is posted during which the **Reviewer** can still
 _Avoid_: Veto window, liveness, challenge period, timelock
 
 **Fee**:
-What the **Integrator** pays Opal in USDC when it creates a **Question**. It covers getting an **Answer** however many **Attempts** that takes, and is kept if the Answer is **Void**.
+What the **Integrator** pays Opal in USDC when it creates a **Question**. The **Admin** sets one for each **Route**. It covers getting an **Answer** however many **Attempts** that takes, and is kept if the Answer is **Void**.
 _Avoid_: Bond, reward
+
+### Routes
+
+**Route**:
+How a **Question** gets its **Answer**, made of one or more **Steps**. Opal offers a fixed set of Routes; the **Integrator** picks one when creating a Question, with the settings that Route allows, and it never changes for that Question. Opal offers the **Independent panel** and the **Reviewed panel**.
+_Avoid_: Path, strategy, pipeline, flow, mode
+
+**Step**:
+One part of a **Route**. The first Step posts an **Answer**, and a later Step can still change it during its own window.
+_Avoid_: Stage, block, module, node, hop
+
+**Panel**:
+A **Step** in which LLMs answer a **Question**, each on its own; the models are its members. Until several models are supported, it is a single Parallel Decisions call.
+_Avoid_: Engine, model, oracle, AI
+
+**Independent panel**:
+The **Route** of the **Panel** alone. Its **Answer** is final as soon as it is posted, and nobody the **Integrator** names can change it.
+_Avoid_: Panel route, panel only
+
+**Reviewed panel**:
+The **Route** of the **Panel**, then **Review**.
+_Avoid_: Panel → Review, Panel with Reviewer
+
+**Review**:
+A **Step** after the **Panel** in which the **Reviewer** can **Veto** or **Overrule** the posted **Answer** until its **Review window** ends. The Reviewer can Veto from the start, even before the Panel posts an Answer.
+_Avoid_: Check, approval
 
 ### Asking
 
@@ -89,7 +111,7 @@ The state of a **Question** whose **Answer** isn't posted yet.
 _Avoid_: Open, unresolved, failed
 
 **Answered**:
-The state of a **Question** whose **Answer** is posted while its **Review window** is still open. Only Questions with a **Reviewer** pass through it.
+The state of a **Question** whose **Answer** is posted while its **Review window** is still open. Only Questions on a **Route** with a **Review** **Step** pass through it.
 _Avoid_: Proposed
 
 **Resolved**:
