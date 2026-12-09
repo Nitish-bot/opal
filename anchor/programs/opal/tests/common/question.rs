@@ -57,13 +57,16 @@ pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
     .0
 }
 
-/// A Config that trusts the mock forwarder and charges `fee_amount` of devnet
-/// USDC.
-pub fn set_up_with_fee(fee_amount: u64) -> TestEnv {
+pub fn set_up() -> TestEnv {
+    set_up_with_fees(0, 0)
+}
+
+pub fn set_up_with_fees(independent_panel_fee: u64, reviewed_panel_fee: u64) -> TestEnv {
     let mut env = TestEnv::new();
     let params = create_mock_forwarder_config_params(&mut env);
     env.initialize_config(ConfigParams {
-        fee_amount,
+        independent_panel_fee,
+        reviewed_panel_fee,
         ..params
     });
     env
@@ -169,9 +172,13 @@ pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
 }
 
 /// Creates a Question from `arguments`, signed and paid for by a fresh creator
-/// holding exactly the Config's Fee, and returns its address.
+/// holding exactly the Route's Fee, and returns its address.
 pub fn create_question(env: &mut TestEnv, id: u64, arguments: CreationArguments) -> Pubkey {
-    let fee_amount = env.read_config().fee_amount;
+    let params = env.read_config();
+    let fee_amount = match arguments.route {
+        RouteWithPanel::Independent => params.independent_panel_fee,
+        RouteWithPanel::Reviewed(_) => params.reviewed_panel_fee,
+    };
     let payer = create_payer(env, fee_amount);
     let instruction = build_self_paid_create_question_instruction(env, &payer, id, arguments);
     env.send_transaction(&[instruction], &[&payer.keypair])

@@ -19,7 +19,8 @@ fn create_usdc_config_params(env: &mut TestEnv, admin: Pubkey) -> ConfigParams {
     ConfigParams {
         admin,
         fee_mint: DEVNET_USDC,
-        fee_amount: 1_000_000,
+        independent_panel_fee: 1_000_000,
+        reviewed_panel_fee: 1_500_000,
         treasury: env.create_token_account(&DEVNET_USDC, &Pubkey::new_unique()),
         forwarder_program: Pubkey::new_unique(),
         forwarder_state: Pubkey::new_unique(),
@@ -80,7 +81,8 @@ fn only_the_admin_can_update_the_config() {
     env.send_transaction(&[instruction], &[&upgrade_authority])
         .unwrap();
     let new_params = ConfigParams {
-        fee_amount: 2_000_000,
+        independent_panel_fee: 2_000_000,
+        reviewed_panel_fee: 2_500_000,
         workflow_owner: [0xbb; 20],
         workflow_name: *b"9876543210",
         ..create_usdc_config_params(&mut env, impostor.pubkey())

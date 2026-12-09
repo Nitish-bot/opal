@@ -14,7 +14,7 @@ use {
         get_error_code, get_events,
         question::{
             build_void_after_deadline_instruction, create_question, create_yes_no_arguments,
-            set_up_with_fee, RouteWithPanel, ASK_TIME,
+            set_up, RouteWithPanel, ASK_TIME,
         },
         TestEnv,
     },
@@ -48,7 +48,7 @@ fn set_up_reviewed_question() -> (TestEnv, Pubkey, Keypair, Keypair) {
 fn set_up_question_with_reviewer(
     reviewer_can_overrule: bool,
 ) -> (TestEnv, Pubkey, Keypair, Keypair) {
-    let mut env = set_up_with_fee(0);
+    let mut env = set_up();
     let reviewer = env.create_funded_keypair();
     let route = RouteWithPanel::Reviewed(ReviewConfig {
         reviewer: reviewer.pubkey(),

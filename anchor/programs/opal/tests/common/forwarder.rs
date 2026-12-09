@@ -54,7 +54,8 @@ pub fn create_mock_forwarder_config_params(env: &mut TestEnv) -> ConfigParams {
     ConfigParams {
         admin: Pubkey::new_unique(),
         fee_mint: DEVNET_USDC,
-        fee_amount: 0,
+        independent_panel_fee: 0,
+        reviewed_panel_fee: 0,
         treasury: env.create_token_account(&DEVNET_USDC, &Pubkey::new_unique()),
         forwarder_program: MOCK_FORWARDER_PROGRAM,
         forwarder_state: MOCK_FORWARDER_STATE,

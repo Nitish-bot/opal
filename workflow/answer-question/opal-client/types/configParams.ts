@@ -29,7 +29,8 @@ import {
 export type ConfigParams = {
   admin: Address;
   feeMint: Address;
-  feeAmount: bigint;
+  independentPanelFee: bigint;
+  reviewedPanelFee: bigint;
   /** Token account of `fee_mint` that receives Fees. */
   treasury: Address;
   forwarderProgram: Address;
@@ -41,7 +42,8 @@ export type ConfigParams = {
 export type ConfigParamsArgs = {
   admin: Address | HasAddress;
   feeMint: Address | HasAddress;
-  feeAmount: number | bigint;
+  independentPanelFee: number | bigint;
+  reviewedPanelFee: number | bigint;
   /** Token account of `fee_mint` that receives Fees. */
   treasury: Address | HasAddress;
   forwarderProgram: Address | HasAddress;
@@ -54,7 +56,8 @@ export function getConfigParamsEncoder(): FixedSizeEncoder<ConfigParamsArgs> {
   return getStructEncoder([
     ["admin", getAddressEncoder()],
     ["feeMint", getAddressEncoder()],
-    ["feeAmount", getU64Encoder()],
+    ["independentPanelFee", getU64Encoder()],
+    ["reviewedPanelFee", getU64Encoder()],
     ["treasury", getAddressEncoder()],
     ["forwarderProgram", getAddressEncoder()],
     ["forwarderState", getAddressEncoder()],
@@ -67,7 +70,8 @@ export function getConfigParamsDecoder(): FixedSizeDecoder<ConfigParams> {
   return getStructDecoder([
     ["admin", getAddressDecoder()],
     ["feeMint", getAddressDecoder()],
-    ["feeAmount", getU64Decoder()],
+    ["independentPanelFee", getU64Decoder()],
+    ["reviewedPanelFee", getU64Decoder()],
     ["treasury", getAddressDecoder()],
     ["forwarderProgram", getAddressDecoder()],
     ["forwarderState", getAddressDecoder()],

@@ -39,7 +39,7 @@ The creator signs: a keypair, or a PDA your program signs for with `invoke_signe
 - the treasury, as the Config names it;
 - the token program and the System Program.
 
-Creation moves the Config's Fee amount from the payer's token account to the treasury with `transfer_checked`, so it fails if the payer holds less than the Fee. The Fee is the same on both Routes. With a Fee of zero it makes no transfer, but the payer still passes a token account of the Fee mint.
+Creation reads the chosen Route's current Fee from the Config and moves it from the payer's token account to the treasury with `transfer_checked`. It fails if the payer holds less than the Fee. When the Route's Fee is zero, the payer can pass an empty token account of the Fee mint.
 
 ## Question configuration
 

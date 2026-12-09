@@ -7,7 +7,7 @@ use {
         question::{
             build_create_question_instruction, build_request_attempt_instruction,
             build_self_paid_create_question_instruction, create_payer, create_question,
-            create_yes_no_arguments, create_yes_no_question, get_question_address, set_up_with_fee,
+            create_yes_no_arguments, create_yes_no_question, get_question_address, set_up,
             CreationArguments, RouteWithPanel, ASK_TIME, SPECIFICATION,
         },
         TestEnv,
@@ -50,7 +50,7 @@ fn both_routes() -> [RouteWithPanel; 2] {
 
 #[test]
 fn integrator_creates_an_independent_panel_question_with_the_default_panel_config() {
-    let mut env = set_up_with_fee(0);
+    let mut env = set_up();
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
     let id = 42;
@@ -98,7 +98,7 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_confi
 
 #[test]
 fn creation_on_either_route_stores_its_step_configurations_with_or_without_a_panel_config() {
-    let mut env = set_up_with_fee(0);
+    let mut env = set_up();
     let supplied_panel_config = PanelConfig {
         attempt_interval: SECONDS_PER_HOUR,
         minimum_confidence: 90,
@@ -143,7 +143,7 @@ fn creation_on_either_route_stores_its_step_configurations_with_or_without_a_pan
 
 #[test]
 fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
-    let mut env = set_up_with_fee(0);
+    let mut env = set_up();
     let question = create_yes_no_question(&mut env, 1);
     let requester = env.create_funded_keypair();
 
@@ -186,7 +186,7 @@ fn get_creation_error(env: &mut TestEnv, arguments: CreationArguments) -> u32 {
 
 #[test]
 fn creation_on_either_route_refuses_invalid_config() {
-    let mut env = set_up_with_fee(0);
+    let mut env = set_up();
     let refusals: [(ChangeArguments, OpalError); 10] = [
         (
             |arguments| arguments.question_config.outcome_count = 1,
@@ -264,7 +264,7 @@ fn creation_on_either_route_refuses_invalid_config() {
 
 #[test]
 fn creation_on_the_reviewed_panel_refuses_a_review_window_out_of_range() {
-    let mut env = set_up_with_fee(0);
+    let mut env = set_up();
     for review_window in [0, MAX_REVIEW_WINDOW + 1] {
         let arguments = create_yes_no_arguments(reviewed_panel(review_window));
         let code = get_creation_error(&mut env, arguments);
@@ -278,7 +278,7 @@ fn creation_on_the_reviewed_panel_refuses_a_review_window_out_of_range() {
 
 #[test]
 fn creation_on_either_route_accepts_config_at_every_limit() {
-    let mut env = set_up_with_fee(0);
+    let mut env = set_up();
     let payer = create_payer(&mut env, 0);
     let limits: [ChangeArguments; 6] = [
         |arguments| arguments.question_config.outcome_count = 32,
@@ -325,7 +325,7 @@ const MAXIMUM_CREATION_TRANSACTION_SIZE: usize = 700;
 
 #[test]
 fn creation_on_the_reviewed_panel_fits_in_700_bytes_of_a_legacy_transaction() {
-    let mut env = set_up_with_fee(0);
+    let mut env = set_up();
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
     // The Reviewed panel's instruction takes the most configuration fields, and every

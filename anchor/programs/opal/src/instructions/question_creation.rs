@@ -149,7 +149,11 @@ pub fn create_question(
         bump: context.bumps.question,
     });
 
-    let fee_amount = context.accounts.config.params.fee_amount;
+    let params = &context.accounts.config.params;
+    let fee_amount = match route {
+        Route::IndependentPanel => params.independent_panel_fee,
+        Route::ReviewedPanel => params.reviewed_panel_fee,
+    };
     if fee_amount > 0 {
         let accounts = TransferChecked {
             from: context.accounts.payer_token_account.to_account_info(),
