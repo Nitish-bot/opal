@@ -108,9 +108,9 @@ pub fn handle_on_report(
     // 255, or any index the Question has no Outcome at, means "no Answer".
     let address = question.key();
     if payload.answer < question.outcome_count {
-        question.post_answer(address, payload.answer, Decider::Panel, now);
+        question.post_answer(address, payload.answer, Decider::Panel, now)?;
     } else if question.counted_attempts == MAX_COUNTED_ATTEMPTS {
-        question.post_answer(address, VOID_ANSWER, Decider::AttemptsExceeded, now);
+        question.post_answer(address, VOID_ANSWER, Decider::AttemptsExceeded, now)?;
     } else {
         msg!("No Answer: the Attempt is counted and the Question stays Pending");
     }

@@ -13,7 +13,7 @@ Any program that creates **Questions** and acts on their **Answers**. Usually it
 _Avoid_: Operator, customer
 
 **Admin**:
-Opal's own key. It sets each **Route**'s **Fee** and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
+Opal's own key. It sets the **Fee** and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
 _Avoid_: Owner, authority, operator
 
 **Threshold**:
@@ -21,7 +21,7 @@ How many **Panel** members must pick the same **Outcome** for it to become the *
 _Avoid_: Quorum, consensus
 
 **Minimum confidence**:
-How sure the **Panel** must be of its pick, as a whole percent from 51 to 100, for that **Outcome** to become the **Answer**. Below it, the **Attempt** ends with no Answer. The **Integrator** sets it per **Question**, with a default of 67.
+How sure the **Panel** must be of its pick, as a whole percent from 51 to 100, for that **Outcome** to become the **Answer**. Below it, the **Attempt** ends with no Answer. The **Integrator** sets it per **Question** on a **Route** with a **Panel**, with a default of 67.
 _Avoid_: Threshold, certainty, probability cutoff
 
 **Answer**:
@@ -45,11 +45,11 @@ The **Reviewer** setting a **Question**'s **Answer** to an **Outcome** it choose
 _Avoid_: Override, flip
 
 **Review window**:
-The period after an **Answer** is posted during which the **Reviewer** can still act. The **Integrator** sets it per **Question** with a Reviewer, and the Answer becomes final as soon as the window ends.
+The period after an **Answer** is posted during which the **Reviewer** can still act. The **Integrator** sets it per **Question** on the **Reviewed panel**, from 1 second to 10 days, and the Answer becomes final as soon as the window ends.
 _Avoid_: Veto window, liveness, challenge period, timelock
 
 **Fee**:
-What the **Integrator** pays Opal in USDC when it creates a **Question**. The **Admin** sets one for each **Route**. It covers getting an **Answer** however many **Attempts** that takes, and is kept if the Answer is **Void**.
+What the **Integrator** pays Opal in USDC when it creates a **Question**. The **Admin** sets it, the same on every **Route**. It covers getting an **Answer** however many **Attempts** that takes, and is kept if the Answer is **Void**.
 _Avoid_: Bond, reward
 
 ### Routes

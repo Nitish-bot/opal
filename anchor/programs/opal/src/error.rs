@@ -42,10 +42,12 @@ pub enum OpalError {
     InvalidAttemptInterval,
     #[msg("The minimum confidence is out of range")]
     InvalidMinimumConfidence,
-    #[msg("Overrule permission and a Review window need a Reviewer")]
-    ReviewWithoutReviewer,
     #[msg("The Review window is out of range")]
     InvalidReviewWindow,
+    #[msg("The Question isn't on the Reviewed panel")]
+    NotReviewedPanel,
+    #[msg("The Question isn't on a Panel Route")]
+    NotPanelRoute,
     #[msg("Only the Question's Reviewer can Veto or Overrule it")]
     NotReviewer,
     #[msg("The Question's Answer is final")]

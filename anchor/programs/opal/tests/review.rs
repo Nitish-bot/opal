@@ -8,38 +8,39 @@ use {
     },
     common::{
         attempt::{
-            count_attempt, request_attempt, send_report, ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
+            count_attempt, request_attempt, send_report, set_up_question, ATTEMPT_INTERVAL,
+            DEADLINE, NO_ANSWER,
         },
         get_error_code, get_events,
         question::{
-            build_void_after_deadline_instruction, create_question, create_yes_no_settings,
-            set_up_with_fee, ASK_TIME,
+            build_void_after_deadline_instruction, create_question, create_yes_no_arguments,
+            set_up_with_fee, PanelRoute, ASK_TIME,
         },
         TestEnv,
     },
     litesvm::types::TransactionResult,
     opal::{
-        error::OpalError, Decider, Finalized, Overruled, Question, QuestionSettings, QuestionState,
+        error::OpalError, Decider, Finalized, Overruled, Question, QuestionState, ReviewSettings,
         Vetoed, VOID_ANSWER,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
-const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
+const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 
-const REVIEW_WINDOW: u64 = 2 * SECONDS_PER_DAY;
+const REVIEW_WINDOW: i64 = 2 * SECONDS_PER_DAY;
 
 /// When the Review window of a Panel Answer posted at the Ask time ends.
-const REVIEW_WINDOW_END: i64 = ASK_TIME + REVIEW_WINDOW as i64;
+const REVIEW_WINDOW_END: i64 = ASK_TIME + REVIEW_WINDOW;
 
 const YES: u8 = 0;
 
 const NO: u8 = 1;
 
-/// A Yes/No Question whose Reviewer can Overrule, with a two-day Review
-/// window. Returns its address, the Reviewer and a funded signer that requests
-/// Attempts and pays for reports.
+/// A Yes/No Question on the Reviewed panel whose Reviewer can Overrule, with
+/// a two-day Review window. Returns its address, the Reviewer and a funded
+/// signer that requests Attempts and pays for reports.
 fn set_up_reviewed_question() -> (TestEnv, Pubkey, Keypair, Keypair) {
     set_up_question_with_reviewer(true)
 }
@@ -49,13 +50,12 @@ fn set_up_question_with_reviewer(
 ) -> (TestEnv, Pubkey, Keypair, Keypair) {
     let mut env = set_up_with_fee(0);
     let reviewer = env.create_funded_keypair();
-    let settings = QuestionSettings {
-        reviewer: Some(reviewer.pubkey()),
+    let route = PanelRoute::Reviewed(ReviewSettings {
+        reviewer: reviewer.pubkey(),
         reviewer_can_overrule,
-        review_window: REVIEW_WINDOW,
-        ..create_yes_no_settings()
-    };
-    let question = create_question(&mut env, 1, settings);
+        review_window: REVIEW_WINDOW as u64,
+    });
+    let question = create_question(&mut env, 1, create_yes_no_arguments(route));
     let anyone = env.create_funded_keypair();
     (env, question, reviewer, anyone)
 }
@@ -101,32 +101,50 @@ fn void_after_deadline(env: &mut TestEnv, question: &Pubkey, anyone: &Keypair) {
     env.send_transaction(&[instruction], &[anyone]).unwrap();
 }
 
-fn assert_answer(
-    env: &TestEnv,
-    question: &Pubkey,
+/// The Answer a test expects a Question to hold.
+struct ExpectedAnswer {
     state: QuestionState,
     answer: u8,
     decided_by: Decider,
-    at: i64,
-) {
+    posted_at: i64,
+    final_at: i64,
+}
+
+fn assert_answer(env: &TestEnv, question: &Pubkey, expected: ExpectedAnswer) {
     let stored = env.read_account::<Question>(question);
-    assert_eq!(stored.state, state);
-    assert_eq!(stored.answer, Some(answer));
-    assert_eq!(stored.decided_by, Some(decided_by));
-    assert_eq!(stored.posted_at, Some(at));
+    assert_eq!(stored.state, expected.state);
+    assert_eq!(stored.answer, Some(expected.answer));
+    assert_eq!(stored.decided_by, Some(expected.decided_by));
+    assert_eq!(stored.posted_at, Some(expected.posted_at));
+    assert_eq!(stored.final_at, Some(expected.final_at));
+}
+
+/// What a Reviewer's Veto or Overrule at `at` leaves: the Question Resolved,
+/// final at once.
+fn reviewer_answer(answer: u8, at: i64) -> ExpectedAnswer {
+    ExpectedAnswer {
+        state: QuestionState::Resolved,
+        answer,
+        decided_by: Decider::Reviewer,
+        posted_at: at,
+        final_at: at,
+    }
 }
 
 #[test]
-fn every_posted_answer_moves_a_reviewed_question_to_answered() {
+fn every_posted_answer_moves_a_reviewed_panel_question_to_answered_until_its_window_ends() {
     let (mut env, question, _, anyone) = set_up_reviewed_question();
     count_attempt(&mut env, &question, &anyone, ASK_TIME, YES);
     assert_answer(
         &env,
         &question,
-        QuestionState::Answered,
-        YES,
-        Decider::Panel,
-        ASK_TIME,
+        ExpectedAnswer {
+            state: QuestionState::Answered,
+            answer: YES,
+            decided_by: Decider::Panel,
+            posted_at: ASK_TIME,
+            final_at: REVIEW_WINDOW_END,
+        },
     );
 
     let (mut env, question, _, anyone) = set_up_reviewed_question();
@@ -135,27 +153,31 @@ fn every_posted_answer_moves_a_reviewed_question_to_answered() {
         count_attempt(&mut env, &question, &anyone, now, NO_ANSWER);
     }
     let third_attempt_time = ASK_TIME + 2 * ATTEMPT_INTERVAL;
-    let decider = Decider::AttemptsExceeded;
     assert_answer(
         &env,
         &question,
-        QuestionState::Answered,
-        VOID_ANSWER,
-        decider,
-        third_attempt_time,
+        ExpectedAnswer {
+            state: QuestionState::Answered,
+            answer: VOID_ANSWER,
+            decided_by: Decider::AttemptsExceeded,
+            posted_at: third_attempt_time,
+            final_at: third_attempt_time + REVIEW_WINDOW,
+        },
     );
 
     let (mut env, question, _, anyone) = set_up_reviewed_question();
     request_attempt(&mut env, &question, &anyone, ASK_TIME).unwrap();
     void_after_deadline(&mut env, &question, &anyone);
-    let decider = Decider::DeadlineExceeded;
     assert_answer(
         &env,
         &question,
-        QuestionState::Answered,
-        VOID_ANSWER,
-        decider,
-        DEADLINE,
+        ExpectedAnswer {
+            state: QuestionState::Answered,
+            answer: VOID_ANSWER,
+            decided_by: Decider::DeadlineExceeded,
+            posted_at: DEADLINE,
+            final_at: DEADLINE + REVIEW_WINDOW,
+        },
     );
 }
 
@@ -170,14 +192,7 @@ fn a_veto_of_a_pending_question_is_final_and_a_later_report_changes_nothing() {
         get_events::<Vetoed>(&transaction),
         vec![Vetoed { question }]
     );
-    assert_answer(
-        &env,
-        &question,
-        QuestionState::Resolved,
-        VOID_ANSWER,
-        Decider::Reviewer,
-        ASK_TIME,
-    );
+    assert_answer(&env, &question, reviewer_answer(VOID_ANSWER, ASK_TIME));
     let before = env.read_account::<Question>(&question);
     send_report(&mut env, &question, &anyone, request_number, YES);
     let answer_final = u32::from(OpalError::AnswerFinal);
@@ -197,14 +212,7 @@ fn reviewer_vetoes_an_answered_question() {
 
     veto(&mut env, &question, &reviewer).unwrap();
 
-    assert_answer(
-        &env,
-        &question,
-        QuestionState::Resolved,
-        VOID_ANSWER,
-        Decider::Reviewer,
-        veto_time,
-    );
+    assert_answer(&env, &question, reviewer_answer(VOID_ANSWER, veto_time));
 }
 
 #[test]
@@ -223,15 +231,7 @@ fn reviewer_overrules_an_answered_question() {
             outcome: NO
         }]
     );
-    let answer = NO;
-    assert_answer(
-        &env,
-        &question,
-        QuestionState::Resolved,
-        answer,
-        Decider::Reviewer,
-        overrule_time,
-    );
+    assert_answer(&env, &question, reviewer_answer(NO, overrule_time));
 }
 
 #[test]
@@ -255,18 +255,14 @@ fn overrule_fails_without_permission_for_a_missing_outcome_and_while_pending() {
     // 2 is the first index past a Yes/No Question's Outcomes.
     let result = overrule(&mut env, &question, &reviewer, 2);
     assert_eq!(get_error_code(result), u32::from(OpalError::InvalidOutcome));
-    assert_answer(
-        &env,
-        &question,
-        QuestionState::Answered,
-        YES,
-        Decider::Panel,
-        ASK_TIME,
+    assert_eq!(
+        env.read_account::<Question>(&question).decided_by,
+        Some(Decider::Panel)
     );
 }
 
 #[test]
-fn veto_and_overrule_fail_for_anyone_but_the_reviewer_and_once_the_window_ends() {
+fn veto_and_overrule_fail_for_anyone_but_the_reviewer_and_once_final_at_has_passed() {
     let (mut env, question, reviewer, anyone) = set_up_reviewed_question();
     count_attempt(&mut env, &question, &anyone, ASK_TIME, YES);
     let impostor = env.create_funded_keypair();
@@ -278,7 +274,7 @@ fn veto_and_overrule_fail_for_anyone_but_the_reviewer_and_once_the_window_ends()
     let result = overrule(&mut env, &question, &impostor, NO);
     assert_eq!(get_error_code(result), not_reviewer);
 
-    // The stored state still says Answered, but the Answer is final.
+    // The stored state still says Answered, but `final_at` has passed.
     env.set_unix_timestamp(REVIEW_WINDOW_END);
     let answer_final = u32::from(OpalError::AnswerFinal);
     assert_eq!(
@@ -287,18 +283,28 @@ fn veto_and_overrule_fail_for_anyone_but_the_reviewer_and_once_the_window_ends()
     );
     let result = overrule(&mut env, &question, &reviewer, NO);
     assert_eq!(get_error_code(result), answer_final);
-    assert_answer(
-        &env,
-        &question,
-        QuestionState::Answered,
-        YES,
-        Decider::Panel,
-        ASK_TIME,
+    assert_eq!(
+        env.read_account::<Question>(&question).state,
+        QuestionState::Answered
     );
 }
 
 #[test]
-fn anyone_finalizes_an_answered_question_once_its_window_ends() {
+fn veto_and_overrule_fail_on_the_independent_panel() {
+    let (mut env, question, anyone) = set_up_question();
+    let not_reviewed_panel = u32::from(OpalError::NotReviewedPanel);
+    let result = veto(&mut env, &question, &anyone);
+    assert_eq!(get_error_code(result), not_reviewed_panel);
+
+    count_attempt(&mut env, &question, &anyone, ASK_TIME, YES);
+    let result = veto(&mut env, &question, &anyone);
+    assert_eq!(get_error_code(result), not_reviewed_panel);
+    let result = overrule(&mut env, &question, &anyone, NO);
+    assert_eq!(get_error_code(result), not_reviewed_panel);
+}
+
+#[test]
+fn anyone_finalizes_an_answered_question_once_final_at_has_passed() {
     let (mut env, question, _, anyone) = set_up_reviewed_question();
     count_attempt(&mut env, &question, &anyone, ASK_TIME, YES);
 
@@ -316,14 +322,16 @@ fn anyone_finalizes_an_answered_question_once_its_window_ends() {
         get_events::<Finalized>(&transaction),
         vec![Finalized { question }]
     );
-    let answer = YES;
     assert_answer(
         &env,
         &question,
-        QuestionState::Resolved,
-        answer,
-        Decider::Panel,
-        ASK_TIME,
+        ExpectedAnswer {
+            state: QuestionState::Resolved,
+            answer: YES,
+            decided_by: Decider::Panel,
+            posted_at: ASK_TIME,
+            final_at: REVIEW_WINDOW_END,
+        },
     );
     let result = finalize(&mut env, &question, &anyone);
     assert_eq!(
@@ -336,18 +344,10 @@ fn anyone_finalizes_an_answered_question_once_its_window_ends() {
 fn a_void_answer_after_the_deadline_can_be_overruled_in_its_window() {
     let (mut env, question, reviewer, anyone) = set_up_reviewed_question();
     void_after_deadline(&mut env, &question, &anyone);
-    let overrule_time = DEADLINE + REVIEW_WINDOW as i64 - 1;
+    let overrule_time = DEADLINE + REVIEW_WINDOW - 1;
     env.set_unix_timestamp(overrule_time);
 
     overrule(&mut env, &question, &reviewer, YES).unwrap();
 
-    let answer = YES;
-    assert_answer(
-        &env,
-        &question,
-        QuestionState::Resolved,
-        answer,
-        Decider::Reviewer,
-        overrule_time,
-    );
+    assert_answer(&env, &question, reviewer_answer(YES, overrule_time));
 }

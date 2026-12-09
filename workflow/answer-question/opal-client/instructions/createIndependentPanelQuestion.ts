@@ -10,22 +10,14 @@ import {
   combineCodec,
   fixDecoderSize,
   fixEncoderSize,
-  getAddressDecoder,
-  getAddressEncoder,
-  getBooleanDecoder,
-  getBooleanEncoder,
   getBytesDecoder,
   getBytesEncoder,
-  getI64Decoder,
-  getI64Encoder,
   getOptionDecoder,
   getOptionEncoder,
   getStructDecoder,
   getStructEncoder,
   getU64Decoder,
   getU64Encoder,
-  getU8Decoder,
-  getU8Encoder,
   SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
   SolanaError,
   transformEncoder,
@@ -35,7 +27,6 @@ import {
   type Codec,
   type Decoder,
   type Encoder,
-  type HasAddress,
   type Instruction,
   type InstructionWithAccounts,
   type InstructionWithData,
@@ -60,23 +51,26 @@ import {
 import { findConfigPda, findQuestionPda } from "../pdas";
 import { OPAL_PROGRAM_ADDRESS } from "../programs";
 import {
-  getSpecificationDecoder,
-  getSpecificationEncoder,
-  type Specification,
-  type SpecificationArgs,
+  getPanelSettingsDecoder,
+  getPanelSettingsEncoder,
+  getQuestionSettingsDecoder,
+  getQuestionSettingsEncoder,
+  type PanelSettings,
+  type PanelSettingsArgs,
+  type QuestionSettings,
+  type QuestionSettingsArgs,
 } from "../types";
 
-export const CREATE_QUESTION_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array(
-  [222, 74, 49, 30, 160, 220, 179, 27],
-);
+export const CREATE_INDEPENDENT_PANEL_QUESTION_DISCRIMINATOR: ReadonlyUint8Array =
+  new Uint8Array([226, 231, 178, 150, 82, 158, 110, 163]);
 
-export function getCreateQuestionDiscriminatorBytes(): ReadonlyUint8Array {
+export function getCreateIndependentPanelQuestionDiscriminatorBytes(): ReadonlyUint8Array {
   return fixEncoderSize(getBytesEncoder(), 8).encode(
-    CREATE_QUESTION_DISCRIMINATOR,
+    CREATE_INDEPENDENT_PANEL_QUESTION_DISCRIMINATOR,
   );
 }
 
-export type CreateQuestionInstruction<
+export type CreateIndependentPanelQuestionInstruction<
   TProgram extends string = typeof OPAL_PROGRAM_ADDRESS,
   TAccountCreator extends string | AccountMeta<string> = string,
   TAccountPayer extends string | AccountMeta<string> = string,
@@ -127,85 +121,54 @@ export type CreateQuestionInstruction<
     ]
   >;
 
-export type CreateQuestionInstructionData = {
+export type CreateIndependentPanelQuestionInstructionData = {
   discriminator: ReadonlyUint8Array;
   id: bigint;
-  specification: Specification;
-  outcomeCount: number;
-  askTime: bigint;
-  /** Defaults to 7 days after the Ask time. */
-  deadline: Option<bigint>;
-  /** Defaults to 12 hours. */
-  attemptInterval: Option<bigint>;
-  /** Defaults to 67. */
-  minimumConfidence: Option<number>;
-  reviewer: Option<Address>;
-  reviewerCanOverrule: boolean;
-  reviewWindow: bigint;
+  questionSettings: QuestionSettings;
+  panelSettings: Option<PanelSettings>;
 };
 
-export type CreateQuestionInstructionDataArgs = {
+export type CreateIndependentPanelQuestionInstructionDataArgs = {
   id: number | bigint;
-  specification: SpecificationArgs;
-  outcomeCount: number;
-  askTime: number | bigint;
-  /** Defaults to 7 days after the Ask time. */
-  deadline: OptionOrNullable<number | bigint>;
-  /** Defaults to 12 hours. */
-  attemptInterval: OptionOrNullable<number | bigint>;
-  /** Defaults to 67. */
-  minimumConfidence: OptionOrNullable<number>;
-  reviewer: OptionOrNullable<Address | HasAddress>;
-  reviewerCanOverrule: boolean;
-  reviewWindow: number | bigint;
+  questionSettings: QuestionSettingsArgs;
+  panelSettings: OptionOrNullable<PanelSettingsArgs>;
 };
 
-export function getCreateQuestionInstructionDataEncoder(): Encoder<CreateQuestionInstructionDataArgs> {
+export function getCreateIndependentPanelQuestionInstructionDataEncoder(): Encoder<CreateIndependentPanelQuestionInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["id", getU64Encoder()],
-      ["specification", getSpecificationEncoder()],
-      ["outcomeCount", getU8Encoder()],
-      ["askTime", getI64Encoder()],
-      ["deadline", getOptionEncoder(getI64Encoder())],
-      ["attemptInterval", getOptionEncoder(getU64Encoder())],
-      ["minimumConfidence", getOptionEncoder(getU8Encoder())],
-      ["reviewer", getOptionEncoder(getAddressEncoder())],
-      ["reviewerCanOverrule", getBooleanEncoder()],
-      ["reviewWindow", getU64Encoder()],
+      ["questionSettings", getQuestionSettingsEncoder()],
+      ["panelSettings", getOptionEncoder(getPanelSettingsEncoder())],
     ]),
-    (value) => ({ ...value, discriminator: CREATE_QUESTION_DISCRIMINATOR }),
+    (value) => ({
+      ...value,
+      discriminator: CREATE_INDEPENDENT_PANEL_QUESTION_DISCRIMINATOR,
+    }),
   );
 }
 
-export function getCreateQuestionInstructionDataDecoder(): Decoder<CreateQuestionInstructionData> {
+export function getCreateIndependentPanelQuestionInstructionDataDecoder(): Decoder<CreateIndependentPanelQuestionInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["id", getU64Decoder()],
-    ["specification", getSpecificationDecoder()],
-    ["outcomeCount", getU8Decoder()],
-    ["askTime", getI64Decoder()],
-    ["deadline", getOptionDecoder(getI64Decoder())],
-    ["attemptInterval", getOptionDecoder(getU64Decoder())],
-    ["minimumConfidence", getOptionDecoder(getU8Decoder())],
-    ["reviewer", getOptionDecoder(getAddressDecoder())],
-    ["reviewerCanOverrule", getBooleanDecoder()],
-    ["reviewWindow", getU64Decoder()],
+    ["questionSettings", getQuestionSettingsDecoder()],
+    ["panelSettings", getOptionDecoder(getPanelSettingsDecoder())],
   ]);
 }
 
-export function getCreateQuestionInstructionDataCodec(): Codec<
-  CreateQuestionInstructionDataArgs,
-  CreateQuestionInstructionData
+export function getCreateIndependentPanelQuestionInstructionDataCodec(): Codec<
+  CreateIndependentPanelQuestionInstructionDataArgs,
+  CreateIndependentPanelQuestionInstructionData
 > {
   return combineCodec(
-    getCreateQuestionInstructionDataEncoder(),
-    getCreateQuestionInstructionDataDecoder(),
+    getCreateIndependentPanelQuestionInstructionDataEncoder(),
+    getCreateIndependentPanelQuestionInstructionDataDecoder(),
   );
 }
 
-export type CreateQuestionAsyncInput<
+export type CreateIndependentPanelQuestionAsyncInput<
   TAccountCreator extends InstructionSignerInput = InstructionSignerInput,
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput = InstructionAccountInput,
@@ -229,19 +192,12 @@ export type CreateQuestionAsyncInput<
   treasury: TAccountTreasury;
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
-  id: CreateQuestionInstructionDataArgs["id"];
-  specification: CreateQuestionInstructionDataArgs["specification"];
-  outcomeCount: CreateQuestionInstructionDataArgs["outcomeCount"];
-  askTime: CreateQuestionInstructionDataArgs["askTime"];
-  deadline: CreateQuestionInstructionDataArgs["deadline"];
-  attemptInterval: CreateQuestionInstructionDataArgs["attemptInterval"];
-  minimumConfidence: CreateQuestionInstructionDataArgs["minimumConfidence"];
-  reviewer: CreateQuestionInstructionDataArgs["reviewer"];
-  reviewerCanOverrule: CreateQuestionInstructionDataArgs["reviewerCanOverrule"];
-  reviewWindow: CreateQuestionInstructionDataArgs["reviewWindow"];
+  id: CreateIndependentPanelQuestionInstructionDataArgs["id"];
+  questionSettings: CreateIndependentPanelQuestionInstructionDataArgs["questionSettings"];
+  panelSettings: CreateIndependentPanelQuestionInstructionDataArgs["panelSettings"];
 };
 
-export async function getCreateQuestionInstructionAsync<
+export async function getCreateIndependentPanelQuestionInstructionAsync<
   TAccountCreator extends InstructionSignerInput,
   TAccountPayer extends InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput,
@@ -253,7 +209,7 @@ export async function getCreateQuestionInstructionAsync<
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof OPAL_PROGRAM_ADDRESS,
 >(
-  input: CreateQuestionAsyncInput<
+  input: CreateIndependentPanelQuestionAsyncInput<
     TAccountCreator,
     TAccountPayer,
     TAccountQuestion,
@@ -268,7 +224,7 @@ export async function getCreateQuestionInstructionAsync<
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
   },
 ): Promise<
-  CreateQuestionInstruction<
+  CreateIndependentPanelQuestionInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
       TAccountCreator,
@@ -403,11 +359,11 @@ export async function getCreateQuestionInstructionAsync<
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
-    data: getCreateQuestionInstructionDataEncoder().encode(
-      args as CreateQuestionInstructionDataArgs,
+    data: getCreateIndependentPanelQuestionInstructionDataEncoder().encode(
+      args as CreateIndependentPanelQuestionInstructionDataArgs,
     ),
     programAddress,
-  } as CreateQuestionInstruction<
+  } as CreateIndependentPanelQuestionInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
       TAccountCreator,
@@ -448,7 +404,7 @@ export async function getCreateQuestionInstructionAsync<
   >);
 }
 
-export type CreateQuestionInput<
+export type CreateIndependentPanelQuestionInput<
   TAccountCreator extends InstructionSignerInput = InstructionSignerInput,
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput = InstructionAccountInput,
@@ -472,19 +428,12 @@ export type CreateQuestionInput<
   treasury: TAccountTreasury;
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
-  id: CreateQuestionInstructionDataArgs["id"];
-  specification: CreateQuestionInstructionDataArgs["specification"];
-  outcomeCount: CreateQuestionInstructionDataArgs["outcomeCount"];
-  askTime: CreateQuestionInstructionDataArgs["askTime"];
-  deadline: CreateQuestionInstructionDataArgs["deadline"];
-  attemptInterval: CreateQuestionInstructionDataArgs["attemptInterval"];
-  minimumConfidence: CreateQuestionInstructionDataArgs["minimumConfidence"];
-  reviewer: CreateQuestionInstructionDataArgs["reviewer"];
-  reviewerCanOverrule: CreateQuestionInstructionDataArgs["reviewerCanOverrule"];
-  reviewWindow: CreateQuestionInstructionDataArgs["reviewWindow"];
+  id: CreateIndependentPanelQuestionInstructionDataArgs["id"];
+  questionSettings: CreateIndependentPanelQuestionInstructionDataArgs["questionSettings"];
+  panelSettings: CreateIndependentPanelQuestionInstructionDataArgs["panelSettings"];
 };
 
-export function getCreateQuestionInstruction<
+export function getCreateIndependentPanelQuestionInstruction<
   TAccountCreator extends InstructionSignerInput,
   TAccountPayer extends InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput,
@@ -496,7 +445,7 @@ export function getCreateQuestionInstruction<
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof OPAL_PROGRAM_ADDRESS,
 >(
-  input: CreateQuestionInput<
+  input: CreateIndependentPanelQuestionInput<
     TAccountCreator,
     TAccountPayer,
     TAccountQuestion,
@@ -510,7 +459,7 @@ export function getCreateQuestionInstruction<
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
   },
-): CreateQuestionInstruction<
+): CreateIndependentPanelQuestionInstruction<
   TProgramAddress,
   ResolvedInstructionAccountMeta<
     TAccountCreator,
@@ -629,11 +578,11 @@ export function getCreateQuestionInstruction<
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
-    data: getCreateQuestionInstructionDataEncoder().encode(
-      args as CreateQuestionInstructionDataArgs,
+    data: getCreateIndependentPanelQuestionInstructionDataEncoder().encode(
+      args as CreateIndependentPanelQuestionInstructionDataArgs,
     ),
     programAddress,
-  } as CreateQuestionInstruction<
+  } as CreateIndependentPanelQuestionInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
       TAccountCreator,
@@ -674,7 +623,7 @@ export function getCreateQuestionInstruction<
   >);
 }
 
-export type ParsedCreateQuestionInstruction<
+export type ParsedCreateIndependentPanelQuestionInstruction<
   TProgram extends string = typeof OPAL_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
@@ -691,17 +640,17 @@ export type ParsedCreateQuestionInstruction<
     tokenProgram: TAccountMetas[7];
     systemProgram: TAccountMetas[8];
   };
-  data: CreateQuestionInstructionData;
+  data: CreateIndependentPanelQuestionInstructionData;
 };
 
-export function parseCreateQuestionInstruction<
+export function parseCreateIndependentPanelQuestionInstruction<
   TProgram extends string,
   TAccountMetas extends readonly AccountMeta[],
 >(
   instruction: Instruction<TProgram> &
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
-): ParsedCreateQuestionInstruction<TProgram, TAccountMetas> {
+): ParsedCreateIndependentPanelQuestionInstruction<TProgram, TAccountMetas> {
   if (instruction.accounts.length < 9) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
@@ -730,6 +679,8 @@ export function parseCreateQuestionInstruction<
       tokenProgram: getNextAccount(),
       systemProgram: getNextAccount(),
     },
-    data: getCreateQuestionInstructionDataDecoder().decode(instruction.data),
+    data: getCreateIndependentPanelQuestionInstructionDataDecoder().decode(
+      instruction.data,
+    ),
   };
 }

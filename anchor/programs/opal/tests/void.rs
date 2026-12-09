@@ -10,7 +10,7 @@ use {
 };
 
 #[test]
-fn anyone_voids_a_pending_question_at_its_deadline() {
+fn anyone_voids_a_pending_independent_panel_question_at_its_deadline_final_at_once() {
     let (mut env, question, anyone) = set_up_question();
     request_attempt(&mut env, &question, &anyone, ASK_TIME).unwrap();
 
@@ -42,6 +42,7 @@ fn anyone_voids_a_pending_question_at_its_deadline() {
     assert_eq!(stored.answer, Some(VOID_ANSWER));
     assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
     assert_eq!(stored.posted_at, Some(DEADLINE));
+    assert_eq!(stored.final_at, Some(DEADLINE));
     assert_eq!(stored.requested_at, None);
 
     let result = env.send_transaction(

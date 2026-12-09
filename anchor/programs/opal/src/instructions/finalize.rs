@@ -9,8 +9,8 @@ pub struct FinalizeAccountConstraints<'info> {
     pub question: Account<'info, Question>,
 }
 
-/// Records an Answered Question as Resolved once its Review window has ended.
-/// The Answer is already final then, so this only updates the stored state.
+/// Records an Answered Question as Resolved once `final_at` has passed. The
+/// Answer is already final then, so this only updates the stored state.
 pub fn handle_finalize(context: Context<FinalizeAccountConstraints>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let question = &mut context.accounts.question;
@@ -18,7 +18,7 @@ pub fn handle_finalize(context: Context<FinalizeAccountConstraints>) -> Result<(
         question.state == QuestionState::Answered,
         OpalError::QuestionNotAnswered
     );
-    require!(question.is_final(now)?, OpalError::ReviewWindowOpen);
+    require!(question.is_final(now), OpalError::ReviewWindowOpen);
 
     question.state = QuestionState::Resolved;
     emit!(Finalized {

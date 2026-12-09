@@ -31,12 +31,39 @@ pub mod opal {
         instructions::admin::update_config::handle_update_config(context, settings)
     }
 
-    pub fn create_question(
+    // One creation instruction per Route, so that none takes settings its
+    // Route doesn't use. One instruction taking a Route enum whose variants
+    // carry their settings might replace them, once `cre generate-bindings
+    // solana` accepts such enums: smartcontractkit/cre-cli#649,
+    // jewl-labs/opal#97.
+    pub fn create_independent_panel_question(
         context: Context<CreateQuestionAccountConstraints>,
         id: u64,
-        settings: QuestionSettings,
+        question_settings: QuestionSettings,
+        panel_settings: Option<PanelSettings>,
     ) -> Result<()> {
-        instructions::create_question::handle_create_question(context, id, settings)
+        instructions::create_independent_panel_question::handle_create_independent_panel_question(
+            context,
+            id,
+            question_settings,
+            panel_settings,
+        )
+    }
+
+    pub fn create_reviewed_panel_question(
+        context: Context<CreateQuestionAccountConstraints>,
+        id: u64,
+        question_settings: QuestionSettings,
+        panel_settings: Option<PanelSettings>,
+        review_settings: ReviewSettings,
+    ) -> Result<()> {
+        instructions::create_reviewed_panel_question::handle_create_reviewed_panel_question(
+            context,
+            id,
+            question_settings,
+            panel_settings,
+            review_settings,
+        )
     }
 
     pub fn request_attempt(context: Context<RequestAttemptAccountConstraints>) -> Result<()> {

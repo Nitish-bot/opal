@@ -1,10 +1,12 @@
+//! What every Route's creation instruction shares: its accounts, the checks
+//! on the Question settings and the Fee.
+
 use {
     crate::{
-        error::OpalError, Config, Question, QuestionSettings, QuestionState,
-        ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE,
+        error::OpalError, Config, PanelSettings, Question, QuestionSettings, QuestionState,
+        ReviewSettings, Route, ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE,
         DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE,
-        MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED, REVIEW_WINDOW_RANGE,
-        SPECIFICATION_LENGTH_RANGE,
+        MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED, SPECIFICATION_LENGTH_RANGE,
     },
     anchor_lang::prelude::*,
     anchor_spl::token_interface::{
@@ -56,75 +58,70 @@ pub struct CreateQuestionAccountConstraints<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handle_create_question(
+/// The Panel settings a Question on a Panel Route stores: the defaults if the
+/// Integrator gives none, or the ones it gives if they are in range.
+pub fn get_checked_panel_settings(panel_settings: Option<PanelSettings>) -> Result<PanelSettings> {
+    let panel_settings = panel_settings.unwrap_or(PanelSettings {
+        attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
+        minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
+    });
+    require!(
+        ATTEMPT_INTERVAL_RANGE.contains(&panel_settings.attempt_interval),
+        OpalError::InvalidAttemptInterval
+    );
+    require!(
+        MINIMUM_CONFIDENCE_RANGE.contains(&panel_settings.minimum_confidence),
+        OpalError::InvalidMinimumConfidence
+    );
+    Ok(panel_settings)
+}
+
+/// Checks the Question settings, creates a Pending Question on `route` with
+/// its Steps' settings, already checked by the Route's own instruction, and
+/// charges the Fee.
+pub fn create_question_on_route(
     context: Context<CreateQuestionAccountConstraints>,
     id: u64,
-    settings: QuestionSettings,
+    route: Route,
+    question_settings: QuestionSettings,
+    panel_settings: Option<PanelSettings>,
+    review_settings: Option<ReviewSettings>,
 ) -> Result<()> {
     require!(
-        OUTCOME_COUNT_RANGE.contains(&settings.outcome_count),
+        OUTCOME_COUNT_RANGE.contains(&question_settings.outcome_count),
         OpalError::InvalidOutcomeCount
     );
     require!(
-        SPECIFICATION_LENGTH_RANGE.contains(&settings.specification.length),
+        SPECIFICATION_LENGTH_RANGE.contains(&question_settings.specification.length),
         OpalError::InvalidSpecificationLength
     );
 
-    let deadline = match settings.deadline {
+    let deadline = match question_settings.deadline {
         Some(deadline) => deadline,
-        None => settings
+        None => question_settings
             .ask_time
             .checked_add(DEFAULT_DEADLINE_AFTER_ASK_TIME)
             .ok_or(OpalError::Overflow)?,
     };
     let deadline_after_ask_time = deadline
-        .checked_sub(settings.ask_time)
+        .checked_sub(question_settings.ask_time)
         .ok_or(OpalError::Overflow)?;
     require!(
         DEADLINE_AFTER_ASK_TIME_RANGE.contains(&deadline_after_ask_time),
         OpalError::InvalidDeadline
     );
 
-    let attempt_interval = settings
-        .attempt_interval
-        .unwrap_or(DEFAULT_ATTEMPT_INTERVAL);
-    require!(
-        ATTEMPT_INTERVAL_RANGE.contains(&attempt_interval),
-        OpalError::InvalidAttemptInterval
-    );
-
-    let minimum_confidence = settings
-        .minimum_confidence
-        .unwrap_or(DEFAULT_MINIMUM_CONFIDENCE);
-    require!(
-        MINIMUM_CONFIDENCE_RANGE.contains(&minimum_confidence),
-        OpalError::InvalidMinimumConfidence
-    );
-
-    match settings.reviewer {
-        Some(_) => require!(
-            REVIEW_WINDOW_RANGE.contains(&settings.review_window),
-            OpalError::InvalidReviewWindow
-        ),
-        None => require!(
-            !settings.reviewer_can_overrule && settings.review_window == 0,
-            OpalError::ReviewWithoutReviewer
-        ),
-    }
-
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),
         state: QuestionState::Pending,
+        route,
         id,
-        specification: settings.specification,
-        outcome_count: settings.outcome_count,
-        reviewer: settings.reviewer,
-        reviewer_can_overrule: settings.reviewer_can_overrule,
-        review_window: settings.review_window,
-        minimum_confidence,
-        ask_time: settings.ask_time,
+        specification: question_settings.specification,
+        outcome_count: question_settings.outcome_count,
+        ask_time: question_settings.ask_time,
         deadline,
-        attempt_interval,
+        panel_settings,
+        review_settings,
         counted_attempts: 0,
         request_number: 0,
         requested_at: None,
@@ -132,6 +129,7 @@ pub fn handle_create_question(
         answer: None,
         decided_by: None,
         posted_at: None,
+        final_at: None,
         bump: context.bumps.question,
     });
 

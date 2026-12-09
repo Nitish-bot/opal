@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Question, Vetoed, VOID_ANSWER},
+    crate::{error::OpalError, Question, Route, Vetoed, VOID_ANSWER},
     anchor_lang::prelude::*,
 };
 
@@ -9,7 +9,9 @@ pub struct VetoAccountConstraints<'info> {
 
     #[account(
         mut,
-        constraint = question.reviewer == Some(reviewer.key()) @ OpalError::NotReviewer
+        constraint = question.route == Route::ReviewedPanel @ OpalError::NotReviewedPanel,
+        constraint = question.get_review_settings()?.reviewer == reviewer.key()
+            @ OpalError::NotReviewer
     )]
     pub question: Account<'info, Question>,
 }
@@ -18,7 +20,7 @@ pub struct VetoAccountConstraints<'info> {
 pub fn handle_veto(context: Context<VetoAccountConstraints>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let question = &mut context.accounts.question;
-    require!(!question.is_final(now)?, OpalError::AnswerFinal);
+    require!(!question.is_final(now), OpalError::AnswerFinal);
 
     question.post_reviewer_answer(VOID_ANSWER, now);
     emit!(Vetoed {

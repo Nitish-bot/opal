@@ -32,8 +32,8 @@ const YES: u8 = 0;
 
 const NO: u8 = 1;
 
-/// A Config trusting the mock forwarder, and a Yes/No Question with an open
-/// Attempt request, number 1. Returns the Question's address and a funded
+/// A Config trusting the mock forwarder, and a Yes/No Question on the
+/// Independent panel with an open Attempt request, number 1. Returns the Question's address and a funded
 /// transmitter, which pays for reports as CRE's simulator does.
 fn set_up_open_request() -> (TestEnv, Pubkey, Keypair) {
     let (mut env, question, transmitter) = set_up_question();
@@ -86,7 +86,7 @@ fn assert_still_pending(env: &TestEnv, question: &Pubkey) {
 }
 
 #[test]
-fn panel_answer_resolves_a_question_without_a_reviewer() {
+fn a_panel_answer_resolves_an_independent_panel_question_at_once() {
     let (mut env, question, transmitter) = set_up_open_request();
 
     let instruction = build_forwarder_report_instruction(
@@ -113,6 +113,7 @@ fn panel_answer_resolves_a_question_without_a_reviewer() {
     assert_eq!(stored.answer, Some(NO));
     assert_eq!(stored.decided_by, Some(Decider::Panel));
     assert_eq!(stored.posted_at, Some(REPORT_TIME));
+    assert_eq!(stored.final_at, Some(REPORT_TIME));
     assert_eq!(stored.counted_attempts, 1);
     assert_eq!(stored.last_counted_attempt_at, Some(REPORT_TIME));
     assert_eq!(stored.requested_at, None);
@@ -235,7 +236,7 @@ fn no_answer_and_invalid_index_reports_count_an_attempt_and_leave_the_question_p
 }
 
 #[test]
-fn third_attempt_without_an_answer_voids_the_question() {
+fn a_third_attempt_without_an_answer_voids_an_independent_panel_question_at_once() {
     let (mut env, question, transmitter) = set_up_open_request();
     send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
     let second_report_time = REPORT_TIME + ATTEMPT_INTERVAL;
@@ -260,6 +261,7 @@ fn third_attempt_without_an_answer_voids_the_question() {
     assert_eq!(stored.answer, Some(VOID_ANSWER));
     assert_eq!(stored.decided_by, Some(Decider::AttemptsExceeded));
     assert_eq!(stored.posted_at, Some(third_report_time));
+    assert_eq!(stored.final_at, Some(third_report_time));
     assert_eq!(stored.counted_attempts, 3);
 }
 

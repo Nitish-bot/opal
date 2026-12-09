@@ -10,7 +10,7 @@ import {
 	startEnvironment,
 	storeSpecification,
 } from './environment'
-import { fetchQuestion, QuestionState, type SpecificationArgs } from '../opal-client'
+import { fetchQuestion, QuestionState, Route, type SpecificationArgs } from '../opal-client'
 import { createQuestion, requestAttempts } from '../devnet/opal'
 import { simulate } from './simulate'
 import { getChoiceResponse, startArweaveStub, startParallelStub } from './stubs'
@@ -62,7 +62,7 @@ describeWithSimulator("the workflow's Specification checks", () => {
 			specification,
 			outcomeCount,
 			askTime: clock.unixTimestamp,
-			minimumConfidence: 67,
+			route: Route.IndependentPanel,
 		})
 		const signature = await requestAttempts(solana, integrator, [question])
 		const earlierRequestCount = parallel.requests.length

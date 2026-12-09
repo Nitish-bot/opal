@@ -14,18 +14,15 @@ import { fetchSysvarClock } from '@solana/sysvars'
 import devnetConfig from '../config.devnet.json'
 import { describeWithSimulator, startEnvironment, storeSpecification } from './environment'
 import {
+	DEFAULT_ATTEMPT_INTERVAL,
 	fetchQuestion,
 	getVetoInstruction,
 	QuestionState,
 	REQUEST_LIFETIME,
+	Route,
 	type SpecificationArgs,
 } from '../opal-client'
-import {
-	createQuestion,
-	type QuestionInput,
-	requestAttempts,
-	type Solana,
-} from '../devnet/opal'
+import { createQuestion, requestAttempts, type RouteInput, type Solana } from '../devnet/opal'
 import { simulate } from './simulate'
 import {
 	ERROR_RESPONSE,
@@ -46,7 +43,10 @@ const SPECIFICATION_FILE = new TextEncoder().encode(
 	}),
 )
 
+// Not Opal's default, so the run must read it from the Question's Panel settings.
 const MINIMUM_CONFIDENCE = 57
+
+const REVIEW_WINDOW_SECONDS = 3600n
 
 // Either side of the workflow's timeout for the Decisions call.
 const SLOW_REPLY_MILLISECONDS = 20_000
@@ -77,15 +77,22 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		surfpool?.stop()
 	})
 
-	/** Creates a Yes/No Question asked now and requests its first Attempt. */
-	const createAndRequest = async (settings: Partial<QuestionInput> = {}) => {
+	/**
+	 * Creates a Yes/No Question asked now, on the Independent panel unless
+	 * `routeInput` names the Reviewed panel, and requests its first Attempt.
+	 */
+	const createAndRequest = async ({
+		deadline,
+		routeInput = { route: Route.IndependentPanel },
+	}: { deadline?: bigint; routeInput?: RouteInput } = {}) => {
 		const { unixTimestamp } = await fetchSysvarClock(solana.rpc)
 		const question = await createQuestion(solana, integrator, treasury, {
 			specification,
 			outcomeCount: 2,
 			askTime: unixTimestamp,
-			minimumConfidence: MINIMUM_CONFIDENCE,
-			...settings,
+			deadline,
+			panelSettings: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
+			...routeInput,
 		})
 		return { question, signature: await requestAttempts(solana, integrator, [question]) }
 	}
@@ -209,7 +216,12 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 
 	test("stops without calling Parallel or reporting once the Question isn't Pending", async () => {
 		const reviewer = await generateKeyPairSigner()
-		const { question, signature } = await createAndRequest({ reviewer: reviewer.address })
+		const { question, signature } = await createAndRequest({
+			routeInput: {
+				route: Route.ReviewedPanel,
+				reviewSettings: { reviewer: reviewer.address, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
+			},
+		})
 		// A Veto also closes the open request, as every way out of Pending does,
 		// so the request check would stop this run too.
 		await solana.sendTransaction(integrator, [getVetoInstruction({ reviewer, question })])

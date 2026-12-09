@@ -6,7 +6,7 @@ use {
         InstructionData, ToAccountMetas,
     },
     anchor_spl::token::spl_token,
-    opal::{ConfigSettings, QuestionSettings, Specification},
+    opal::{ConfigSettings, PanelSettings, QuestionSettings, ReviewSettings, Specification},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -19,26 +19,42 @@ pub const SPECIFICATION: Specification = Specification {
     sha256: [9; 32],
 };
 
+/// The Panel Route a test creates a Question on, with the Review settings the
+/// Reviewed panel takes.
+#[derive(Clone, Debug)]
+pub enum PanelRoute {
+    Independent,
+    Reviewed(ReviewSettings),
+}
+
+/// The arguments of the creation instruction for `route`.
+#[derive(Clone, Debug)]
+pub struct CreationArguments {
+    pub question_settings: QuestionSettings,
+    pub panel_settings: Option<PanelSettings>,
+    pub route: PanelRoute,
+}
+
+/// A Yes/No Question on `route`, with the default Deadline and Panel settings.
+pub fn create_yes_no_arguments(route: PanelRoute) -> CreationArguments {
+    CreationArguments {
+        question_settings: QuestionSettings {
+            specification: SPECIFICATION,
+            outcome_count: 2,
+            ask_time: ASK_TIME,
+            deadline: None,
+        },
+        panel_settings: None,
+        route,
+    }
+}
+
 pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
     Pubkey::find_program_address(
         &[opal::QUESTION_SEED, creator.as_ref(), &id.to_le_bytes()],
         &opal::ID,
     )
     .0
-}
-
-pub fn create_yes_no_settings() -> QuestionSettings {
-    QuestionSettings {
-        specification: SPECIFICATION,
-        outcome_count: 2,
-        ask_time: ASK_TIME,
-        deadline: None,
-        attempt_interval: None,
-        minimum_confidence: None,
-        reviewer: None,
-        reviewer_can_overrule: false,
-        review_window: 0,
-    }
 }
 
 /// A Config that trusts the mock forwarder and charges `fee_amount` of devnet
@@ -72,13 +88,14 @@ pub fn create_payer(env: &mut TestEnv, balance: u64) -> Payer {
     }
 }
 
-/// Builds `create_question` for the initialized Config's Fee mint and treasury.
+/// Builds the creation instruction for the arguments' Route, for the
+/// initialized Config's Fee mint and treasury.
 pub fn build_create_question_instruction(
     env: &TestEnv,
     creator: &Pubkey,
     payer: &Payer,
     id: u64,
-    settings: QuestionSettings,
+    arguments: CreationArguments,
 ) -> Instruction {
     let config = env.read_config();
     let accounts = opal::accounts::CreateQuestionAccountConstraints {
@@ -92,18 +109,37 @@ pub fn build_create_question_instruction(
         token_program: spl_token::ID,
         system_program: system_program::ID,
     };
-    let data = opal::instruction::CreateQuestion { id, settings }.data();
+    let CreationArguments {
+        question_settings,
+        panel_settings,
+        route,
+    } = arguments;
+    let data = match route {
+        PanelRoute::Independent => opal::instruction::CreateIndependentPanelQuestion {
+            id,
+            question_settings,
+            panel_settings,
+        }
+        .data(),
+        PanelRoute::Reviewed(review_settings) => opal::instruction::CreateReviewedPanelQuestion {
+            id,
+            question_settings,
+            panel_settings,
+            review_settings,
+        }
+        .data(),
+    };
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 
-/// Builds `create_question` with `payer` as the creator too.
+/// Builds the creation instruction with `payer` as the creator too.
 pub fn build_self_paid_create_question_instruction(
     env: &TestEnv,
     payer: &Payer,
     id: u64,
-    settings: QuestionSettings,
+    arguments: CreationArguments,
 ) -> Instruction {
-    build_create_question_instruction(env, &payer.keypair.pubkey(), payer, id, settings)
+    build_create_question_instruction(env, &payer.keypair.pubkey(), payer, id, arguments)
 }
 
 pub fn build_request_attempt_instruction(question: &Pubkey) -> Instruction {
@@ -122,18 +158,18 @@ pub fn build_void_after_deadline_instruction(question: &Pubkey) -> Instruction {
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 
-/// Creates a Yes/No Question with no Reviewer, signed and paid for by a fresh
-/// creator holding exactly the Config's Fee, and returns its address.
+/// Creates a Yes/No Question on the Independent panel, signed and paid for by
+/// a fresh creator holding exactly the Config's Fee, and returns its address.
 pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
-    create_question(env, id, create_yes_no_settings())
+    create_question(env, id, create_yes_no_arguments(PanelRoute::Independent))
 }
 
-/// Creates a Question with `settings`, signed and paid for by a fresh creator
+/// Creates a Question from `arguments`, signed and paid for by a fresh creator
 /// holding exactly the Config's Fee, and returns its address.
-pub fn create_question(env: &mut TestEnv, id: u64, settings: QuestionSettings) -> Pubkey {
+pub fn create_question(env: &mut TestEnv, id: u64, arguments: CreationArguments) -> Pubkey {
     let fee_amount = env.read_config().fee_amount;
     let payer = create_payer(env, fee_amount);
-    let instruction = build_self_paid_create_question_instruction(env, &payer, id, settings);
+    let instruction = build_self_paid_create_question_instruction(env, &payer, id, arguments);
     env.send_transaction(&[instruction], &[&payer.keypair])
         .unwrap();
     get_question_address(&payer.keypair.pubkey(), id)

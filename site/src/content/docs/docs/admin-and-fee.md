@@ -19,6 +19,6 @@ Because the Admin sets which workflow Opal accepts reports from, the Admin decid
 
 ## The Fee
 
-When fees apply, the Integrator pays one USDC Fee per Question, at creation. `create_question` moves the Config's Fee amount from the payer's token account to the treasury, so creation fails if the payer holds less than the Fee. The Fee covers getting an Answer however many Attempts that takes, and is kept if the Answer is Void.
+When fees apply, the Integrator pays one USDC Fee per Question, at creation, the same on every Route. Creation moves the Config's Fee amount from the payer's token account to the treasury, so creation fails if the payer holds less than the Fee. The Fee covers getting an Answer however many Attempts that takes, and is kept if the Answer is Void.
 
-With a Fee of zero, `create_question` makes no transfer, but the payer still passes a token account of the Fee mint.
+With a Fee of zero, creation makes no transfer, but the payer still passes a token account of the Fee mint.

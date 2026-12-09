@@ -17,8 +17,6 @@ import {
   fixEncoderSize,
   getAddressDecoder,
   getAddressEncoder,
-  getBooleanDecoder,
-  getBooleanEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getI64Decoder,
@@ -55,14 +53,26 @@ import {
 import {
   getDeciderDecoder,
   getDeciderEncoder,
+  getPanelSettingsDecoder,
+  getPanelSettingsEncoder,
   getQuestionStateDecoder,
   getQuestionStateEncoder,
+  getReviewSettingsDecoder,
+  getReviewSettingsEncoder,
+  getRouteDecoder,
+  getRouteEncoder,
   getSpecificationDecoder,
   getSpecificationEncoder,
   type Decider,
   type DeciderArgs,
+  type PanelSettings,
+  type PanelSettingsArgs,
   type QuestionState,
   type QuestionStateArgs,
+  type ReviewSettings,
+  type ReviewSettingsArgs,
+  type Route,
+  type RouteArgs,
   type Specification,
   type SpecificationArgs,
 } from "../types";
@@ -79,19 +89,16 @@ export type Question = {
   discriminator: ReadonlyUint8Array;
   creator: Address;
   state: QuestionState;
+  route: Route;
   id: bigint;
   specification: Specification;
   outcomeCount: number;
-  reviewer: Option<Address>;
-  reviewerCanOverrule: boolean;
-  /** Seconds after the Answer is posted during which the Reviewer can act. */
-  reviewWindow: bigint;
-  /** Whole percent, from 51 to 100. */
-  minimumConfidence: number;
   askTime: bigint;
   deadline: bigint;
-  /** Seconds between counted Attempts. */
-  attemptInterval: bigint;
+  /** `Some` on both Panel Routes. */
+  panelSettings: Option<PanelSettings>;
+  /** `Some` only on the Reviewed panel. */
+  reviewSettings: Option<ReviewSettings>;
   countedAttempts: number;
   /** The number of the latest Attempt request, or 0 before the first. */
   requestNumber: number;
@@ -105,25 +112,27 @@ export type Question = {
   answer: Option<number>;
   decidedBy: Option<Decider>;
   postedAt: Option<bigint>;
+  /**
+   * When the Answer becomes final, so the Integrator can settle once
+   * `final_at <= now`. `None` while Pending.
+   */
+  finalAt: Option<bigint>;
   bump: number;
 };
 
 export type QuestionArgs = {
   creator: Address | HasAddress;
   state: QuestionStateArgs;
+  route: RouteArgs;
   id: number | bigint;
   specification: SpecificationArgs;
   outcomeCount: number;
-  reviewer: OptionOrNullable<Address | HasAddress>;
-  reviewerCanOverrule: boolean;
-  /** Seconds after the Answer is posted during which the Reviewer can act. */
-  reviewWindow: number | bigint;
-  /** Whole percent, from 51 to 100. */
-  minimumConfidence: number;
   askTime: number | bigint;
   deadline: number | bigint;
-  /** Seconds between counted Attempts. */
-  attemptInterval: number | bigint;
+  /** `Some` on both Panel Routes. */
+  panelSettings: OptionOrNullable<PanelSettingsArgs>;
+  /** `Some` only on the Reviewed panel. */
+  reviewSettings: OptionOrNullable<ReviewSettingsArgs>;
   countedAttempts: number;
   /** The number of the latest Attempt request, or 0 before the first. */
   requestNumber: number;
@@ -137,6 +146,11 @@ export type QuestionArgs = {
   answer: OptionOrNullable<number>;
   decidedBy: OptionOrNullable<DeciderArgs>;
   postedAt: OptionOrNullable<number | bigint>;
+  /**
+   * When the Answer becomes final, so the Integrator can settle once
+   * `final_at <= now`. `None` while Pending.
+   */
+  finalAt: OptionOrNullable<number | bigint>;
   bump: number;
 };
 
@@ -147,16 +161,14 @@ export function getQuestionEncoder(): Encoder<QuestionArgs> {
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["creator", getAddressEncoder()],
       ["state", getQuestionStateEncoder()],
+      ["route", getRouteEncoder()],
       ["id", getU64Encoder()],
       ["specification", getSpecificationEncoder()],
       ["outcomeCount", getU8Encoder()],
-      ["reviewer", getOptionEncoder(getAddressEncoder())],
-      ["reviewerCanOverrule", getBooleanEncoder()],
-      ["reviewWindow", getU64Encoder()],
-      ["minimumConfidence", getU8Encoder()],
       ["askTime", getI64Encoder()],
       ["deadline", getI64Encoder()],
-      ["attemptInterval", getU64Encoder()],
+      ["panelSettings", getOptionEncoder(getPanelSettingsEncoder())],
+      ["reviewSettings", getOptionEncoder(getReviewSettingsEncoder())],
       ["countedAttempts", getU8Encoder()],
       ["requestNumber", getU32Encoder()],
       ["requestedAt", getOptionEncoder(getI64Encoder())],
@@ -164,6 +176,7 @@ export function getQuestionEncoder(): Encoder<QuestionArgs> {
       ["answer", getOptionEncoder(getU8Encoder())],
       ["decidedBy", getOptionEncoder(getDeciderEncoder())],
       ["postedAt", getOptionEncoder(getI64Encoder())],
+      ["finalAt", getOptionEncoder(getI64Encoder())],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: QUESTION_DISCRIMINATOR }),
@@ -176,16 +189,14 @@ export function getQuestionDecoder(): Decoder<Question> {
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["creator", getAddressDecoder()],
     ["state", getQuestionStateDecoder()],
+    ["route", getRouteDecoder()],
     ["id", getU64Decoder()],
     ["specification", getSpecificationDecoder()],
     ["outcomeCount", getU8Decoder()],
-    ["reviewer", getOptionDecoder(getAddressDecoder())],
-    ["reviewerCanOverrule", getBooleanDecoder()],
-    ["reviewWindow", getU64Decoder()],
-    ["minimumConfidence", getU8Decoder()],
     ["askTime", getI64Decoder()],
     ["deadline", getI64Decoder()],
-    ["attemptInterval", getU64Decoder()],
+    ["panelSettings", getOptionDecoder(getPanelSettingsDecoder())],
+    ["reviewSettings", getOptionDecoder(getReviewSettingsDecoder())],
     ["countedAttempts", getU8Decoder()],
     ["requestNumber", getU32Decoder()],
     ["requestedAt", getOptionDecoder(getI64Decoder())],
@@ -193,6 +204,7 @@ export function getQuestionDecoder(): Decoder<Question> {
     ["answer", getOptionDecoder(getU8Decoder())],
     ["decidedBy", getOptionDecoder(getDeciderDecoder())],
     ["postedAt", getOptionDecoder(getI64Decoder())],
+    ["finalAt", getOptionDecoder(getI64Decoder())],
     ["bump", getU8Decoder()],
   ]);
 }
