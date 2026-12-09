@@ -14,6 +14,8 @@ Start from the ticket you were given: read it, and if it is a sub-issue, read it
 - **The Dark theme.** Only the docs have one: paper text on an Ink ground, picked with a light and dark switch that follows the system theme until the visitor chooses a theme. Light stays light there too, never a fill or a text colour.
 - **Type.** Fonts load from the site itself, never from a third party. Figtree stands in for Basic Sans through `--font-display` in `src/styles/tokens.css`, so changing that one variable swaps the face, in the docs too. Geist Mono is for small labels, code and handles, such as a Channel's @name or address.
 - **Defined terms.** Write them in lowercase on the landing page and the blog. Capitalise them in the docs and on the Question card.
+- **Positioning.** Opal is "a programmable resolution engine for markets on Solana". Don't make the site sound markets-only: an Integrator can also be a DAO or an awards site.
+- **Brand assets.** Ask the design team for them instead of making them up. Their earlier mockup, opal-mockup.vercel.app, has a logo in `assets/logo.svg`, a mark of joined drops beside an italic "Opal", and a 3D glass render of the wordmark in `assets/footer-opal.webp`. The site uses neither yet: the nav and footer set "Opal" in Figtree, and `public/favicon.svg` is a placeholder ring.
 - **Claims.** Never call Opal an oracle. Never say "audited" until an audit report exists. Never mention a bonded, dispute-and-token-vote route, and never suggest Integrators can compose their own Routes.
 - **Docs follow the program.** The docs describe only what the program does. A program PR that changes how Integrators use Opal updates the docs and landing page in the same PR.
 - **Motion.** The page scrolls normally. The only pinned section is Routes. Under reduced motion nothing moves: the Prism becomes the Still, with no smooth scrolling or scrubbing.
@@ -39,6 +41,12 @@ The founder judged four prototypes for the Hero's visual and chose light through
 Cloudflare Workers serves the built site, as `wrangler.jsonc` sets out. `.github/workflows/site-ci.yml` builds the site and checks its links on every PR commit. `.github/workflows/site-cd.yml` ships it: a push to `main` deploys to opalhq.xyz, and a PR gets a preview link in a comment. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 Push site branches to `jewl-labs/opal`, not to a fork: GitHub gives a fork's PR no secrets, so it gets no preview.
+
+A page wanted "at opalhq.xyz/x" means an Astro page at `/x` that shows up in the build and passes the link check: this workflow deploys it. Don't deploy by hand or ask for Cloudflare access unless someone asks for a live link.
+
+## Dependencies
+
+The site uses npm with `package-lock.json`, not pnpm or Bun. Pin every dependency exactly (`npm install --save-exact`), at the newest patch of the minor before the latest. Two take the latest minor, still pinned exactly: `wrangler`, because older minors bring in a `ws` that `npm audit` flags, and `@astrojs/rss`, because older minors don't escape feed fields ([GHSA-8j5q-mfj2-5q9q](https://github.com/advisories/GHSA-8j5q-mfj2-5q9q)).
 
 ## Checks
 
