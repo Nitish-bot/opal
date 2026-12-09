@@ -88,7 +88,7 @@ The tools in `workflow/answer-question/devnet/` run from `workflow/answer-questi
 
 ### Deploying Opal and Its Config
 
-The per-Route Fee layout requires a freshly initialized Config. Start with a fresh devnet deployment if your current deployment has a single-Fee Config.
+The devnet program at `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji` runs an older build, whose Config holds a single Fee that this code can't read. Upgrading that program in place keeps the Config at the same PDA, so `initialize-config` fails. Deploy under a new program ID instead: generate a new `anchor/target/deploy/opal-keypair.json` and run `anchor keys sync`, regenerate the client and bindings as above, and put the new Config's address, which `initialize-config` names, in `config.devnet.json`. #107 deploys Opal there once more, after which releases are in-place upgrades.
 
 From `anchor/`, with the program's private key in `anchor/target/deploy/opal-keypair.json`:
 
