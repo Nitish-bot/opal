@@ -2,11 +2,11 @@
 
 The website for opalhq.xyz: an Astro site with a landing page, docs at `/docs`, a blog at `/blog` and a Contact page at `/contact`.
 
-## Spec and words
+## Tickets and words
 
-[jewl-labs/opal#60](https://github.com/jewl-labs/opal/issues/60) specifies the site, and its sub-issues are the tickets. Read #60 and the ticket before starting work. The program's specs don't apply here.
+Start from the ticket you were given: read it, and if it is a sub-issue, read its parent spec too. A task may have no spec. The program's specs don't apply here.
 
-[`GLOSSARY.md`](GLOSSARY.md) in this folder holds the site's words. Use them as written, and avoid the words it lists under _Avoid_. Product words the program already has, such as Question and Answer, are defined in the root [`GLOSSARY.md`](../GLOSSARY.md). When a change alters a decision, update #60 or this folder's glossary in the same PR.
+[`GLOSSARY.md`](GLOSSARY.md) in this folder holds the site's words. Use them as written, and avoid the words it lists under _Avoid_. Product words the program already has, such as Question and Answer, are defined in the root [`GLOSSARY.md`](../GLOSSARY.md). When a change alters a decision, update the ticket's spec if it has one, or this folder's glossary, in the same PR.
 
 ## Rules
 
@@ -14,6 +14,8 @@ The website for opalhq.xyz: an Astro site with a landing page, docs at `/docs`, 
 - **The Dark theme.** Only the docs have one: paper text on an Ink ground, picked with a light and dark switch that follows the system theme until the visitor chooses a theme. Light stays light there too, never a fill or a text colour.
 - **Type.** Fonts load from the site itself, never from a third party. Figtree stands in for Basic Sans through `--font-display` in `src/styles/tokens.css`, so changing that one variable swaps the face, in the docs too. Geist Mono is for small labels, code and handles, such as a Channel's @name or address.
 - **Defined terms.** Write them in lowercase on the landing page and the blog. Capitalise them in the docs and on the Question card.
+- **Positioning.** Opal is "a programmable resolution engine for markets on Solana". Don't make the site sound markets-only: an Integrator can also be a DAO or an awards site.
+- **Brand assets.** Ask the design team for them instead of making them up. Their earlier mockup, opal-mockup.vercel.app, has a logo in `assets/logo.svg`, a mark of joined drops beside an italic "Opal", and a 3D glass render of the wordmark in `assets/footer-opal.webp`. The site uses neither yet: the nav and footer set "Opal" in Figtree, and `public/favicon.svg` is a placeholder ring.
 - **Claims.** Never call Opal an oracle. Never say "audited" until an audit report exists. Never mention a bonded, dispute-and-token-vote route, and never suggest Integrators can compose their own Routes.
 - **Docs follow the program.** The docs describe only what the program does. A program PR that changes how Integrators use Opal updates the docs and landing page in the same PR.
 - **Motion.** The page scrolls normally. The only pinned section is Routes. Under reduced motion nothing moves: the Prism becomes the Still, with no smooth scrolling or scrubbing.
@@ -40,6 +42,12 @@ Cloudflare Workers serves the built site, as `wrangler.jsonc` sets out. `.github
 
 Push site branches to `jewl-labs/opal`, not to a fork: GitHub gives a fork's PR no secrets, so it gets no preview.
 
+A page wanted "at opalhq.xyz/x" means an Astro page at `/x` that shows up in the build and passes the link check: this workflow deploys it. Don't deploy by hand or ask for Cloudflare access unless someone asks for a live link.
+
+## Dependencies
+
+The site uses npm with `package-lock.json`, not pnpm or Bun. Pin every dependency exactly (`npm install --save-exact`), at the newest patch of the minor before the latest. Two take the latest minor, still pinned exactly: `wrangler`, because older minors bring in a `ws` that `npm audit` flags, and `@astrojs/rss`, because older minors don't escape feed fields ([GHSA-8j5q-mfj2-5q9q](https://github.com/advisories/GHSA-8j5q-mfj2-5q9q)).
+
 ## Checks
 
 Every PR runs the same workflow, which builds the whole site and checks every link in it. Run the same thing locally before pushing:
@@ -59,4 +67,4 @@ Before opening a PR that changes what a page looks like or says, run the design 
 - **Accessibility:** focus, the skip link, names and contrast, as `consistency.mjs` reports them.
 - **Speed:** `perf.mjs`.
 
-Read the screenshots too, and fix what they show. Where the skill and #60 disagree, #60 wins. The skill's dealt palettes, heroes, photographs and its ban on violet don't apply: the look is Ink and Light, and Light includes lilac.
+Read the screenshots too, and fix what they show. Where the skill disagrees with this file or the ticket's spec, they win. The skill's dealt palettes, heroes, photographs and its ban on violet don't apply: the look is Ink and Light, and Light includes lilac.

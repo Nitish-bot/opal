@@ -1,17 +1,18 @@
 # Opal: agent guide
 
-## Spec
+## Tickets and specs
 
-Each piece of program work has a spec issue: its user stories, then the implementation and testing decisions. Its sub-issues are the tickets, each blocked by the tickets it builds on. Read the spec and the ticket before starting work.
+Work is tracked in GitHub issues on `jewl-labs/opal`, and this repo names none of them as the current spec. A larger change has a spec issue: its user stories, then the implementation and testing decisions. Its sub-issues are the tickets, each blocked by the tickets it builds on. Several specs can be open at once, and a task may have no spec at all. Start from the ticket you were given: read it, and if it is a sub-issue, read its parent spec too.
 
-- [jewl-labs/opal#33](https://github.com/jewl-labs/opal/issues/33) specified the devnet prototype. It is done and is no longer updated.
-- [jewl-labs/opal#95](https://github.com/jewl-labs/opal/issues/95) specifies the explicit Routes: the Independent panel, the Reviewed panel and the Trusted attester.
-
-When a change alters a decision, update its spec, `README.md` or `GLOSSARY.md` in the same PR, so they stay true. If it changes how Integrators use Opal, also update the website's docs and landing page in `site/` in the same PR, so opalhq.xyz never describes a program that no longer exists.
+When a change alters a decision, update the ticket's spec if it has one, and `README.md` or `GLOSSARY.md`, in the same PR, so they stay true. If it changes how Integrators use Opal, also update the website's docs and landing page in `site/` in the same PR, so opalhq.xyz never describes a program that no longer exists.
 
 ## Website
 
-The website for opalhq.xyz lives in `site/` and has its own spec, [jewl-labs/opal#60](https://github.com/jewl-labs/opal/issues/60), independent of the program's specs. Its words are in `site/GLOSSARY.md`, and its rules are in `site/AGENTS.md`. For website work, read those rather than the rest of this file. Program work doesn't touch `site/`, except under the rule above.
+The website for opalhq.xyz lives in `site/`. Its words are in `site/GLOSSARY.md`, and its rules are in `site/AGENTS.md`. For website work, read those rather than the rest of this file. Program work doesn't touch `site/`, except under the rule above.
+
+## Project knowledge
+
+Keep what you learn about this project in the repo, not in an agent's private memory, so every agent works from the same facts and their changes are reviewed: a rule or decision in this file, `site/AGENTS.md`, `README.md` or a glossary, and open work or a bug in a GitHub issue. Agent memory is only for how a person likes to work across projects.
 
 ## Agent skills
 
