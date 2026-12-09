@@ -54,7 +54,7 @@ Creation moves the Config's Fee amount from the payer's token account to the tre
 
 ## Panel configuration
 
-`PanelConfig` applies on both Panel Routes. Pass `None` for the defaults, or `Some` with both fields set.
+`PanelConfig` applies on both Routes, since each starts with the Panel. Pass `None` for the defaults, or `Some` with both fields set.
 
 | Field | What it sets | Allowed | Default |
 | --- | --- | --- | --- |

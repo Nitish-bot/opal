@@ -59,8 +59,8 @@ export const OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE = 0x1783; // 6019
 export const OPAL_ERROR__INVALID_REVIEW_WINDOW = 0x1784; // 6020
 /** NotReviewedPanel: The Question isn't on the Reviewed panel */
 export const OPAL_ERROR__NOT_REVIEWED_PANEL = 0x1785; // 6021
-/** NotPanelRoute: The Question isn't on a Panel Route */
-export const OPAL_ERROR__NOT_PANEL_ROUTE = 0x1786; // 6022
+/** NoPanelStep: The Question's Route has no Panel Step */
+export const OPAL_ERROR__NO_PANEL_STEP = 0x1786; // 6022
 /** NotReviewer: Only the Question's Reviewer can Veto or Overrule it */
 export const OPAL_ERROR__NOT_REVIEWER = 0x1787; // 6023
 /** AnswerFinal: The Question's Answer is final */
@@ -89,8 +89,8 @@ export type OpalError =
   | typeof OPAL_ERROR__INVALID_REPORT_PAYLOAD
   | typeof OPAL_ERROR__INVALID_REVIEW_WINDOW
   | typeof OPAL_ERROR__INVALID_SPECIFICATION_LENGTH
+  | typeof OPAL_ERROR__NO_PANEL_STEP
   | typeof OPAL_ERROR__NOT_ADMIN
-  | typeof OPAL_ERROR__NOT_PANEL_ROUTE
   | typeof OPAL_ERROR__NOT_REVIEWED_PANEL
   | typeof OPAL_ERROR__NOT_REVIEWER
   | typeof OPAL_ERROR__NOT_UPGRADE_AUTHORITY
@@ -122,8 +122,8 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__INVALID_REPORT_PAYLOAD]: `The report's payload isn't 5 bytes: a request number, then an Answer`,
     [OPAL_ERROR__INVALID_REVIEW_WINDOW]: `The Review window is out of range`,
     [OPAL_ERROR__INVALID_SPECIFICATION_LENGTH]: `The Specification's byte length is out of range`,
+    [OPAL_ERROR__NO_PANEL_STEP]: `The Question's Route has no Panel Step`,
     [OPAL_ERROR__NOT_ADMIN]: `Only the Admin can update the Config`,
-    [OPAL_ERROR__NOT_PANEL_ROUTE]: `The Question isn't on a Panel Route`,
     [OPAL_ERROR__NOT_REVIEWED_PANEL]: `The Question isn't on the Reviewed panel`,
     [OPAL_ERROR__NOT_REVIEWER]: `Only the Question's Reviewer can Veto or Overrule it`,
     [OPAL_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority can initialize the Config`,

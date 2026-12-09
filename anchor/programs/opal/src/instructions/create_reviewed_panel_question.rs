@@ -1,7 +1,7 @@
 use {
     crate::{
-        create_question_on_route, error::OpalError, get_checked_panel_config,
-        CreateQuestionAccountConstraints, PanelConfig, QuestionConfig, ReviewConfig, Route,
+        create_question, error::OpalError, get_checked_panel_config,
+        CreateQuestionAccountConstraints, PanelConfig, QuestionConfig, ReviewConfig, RouteConfig,
         REVIEW_WINDOW_RANGE,
     },
     anchor_lang::prelude::*,
@@ -22,12 +22,10 @@ pub fn handle_create_reviewed_panel_question(
         REVIEW_WINDOW_RANGE.contains(&review_config.review_window),
         OpalError::InvalidReviewWindow
     );
-    create_question_on_route(
+    create_question(
         context,
         id,
-        Route::ReviewedPanel,
         question_config,
-        Some(panel_config),
-        Some(review_config),
+        RouteConfig::ReviewedPanel(panel_config, review_config),
     )
 }

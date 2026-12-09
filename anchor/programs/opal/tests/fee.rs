@@ -7,7 +7,7 @@ use {
         get_error_code,
         question::{
             build_self_paid_create_question_instruction, create_payer, create_yes_no_arguments,
-            get_question_address, set_up_with_fee, PanelRoute, Payer,
+            get_question_address, set_up_with_fee, Payer, RouteWithPanel,
         },
         TestEnv, DEVNET_USDC,
     },
@@ -25,7 +25,7 @@ fn create_question(env: &mut TestEnv, payer: &Payer) -> TransactionResult {
         env,
         payer,
         1,
-        create_yes_no_arguments(PanelRoute::Independent),
+        create_yes_no_arguments(RouteWithPanel::Independent),
     );
     env.send_transaction(&[instruction], &[&payer.keypair])
 }
@@ -99,7 +99,7 @@ fn creation_refuses_fee_accounts_other_than_the_configs() {
             &env,
             &payer,
             1,
-            create_yes_no_arguments(PanelRoute::Independent),
+            create_yes_no_arguments(RouteWithPanel::Independent),
         );
         instruction
             .accounts

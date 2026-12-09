@@ -19,10 +19,10 @@ pub const SPECIFICATION: Specification = Specification {
     sha256: [9; 32],
 };
 
-/// The Panel Route a test creates a Question on, with the Review configuration the
-/// Reviewed panel takes.
+/// The Route with a Panel Step a test creates a Question on, with the Review
+/// configuration the Reviewed panel takes.
 #[derive(Clone, Debug)]
-pub enum PanelRoute {
+pub enum RouteWithPanel {
     Independent,
     Reviewed(ReviewConfig),
 }
@@ -32,11 +32,11 @@ pub enum PanelRoute {
 pub struct CreationArguments {
     pub question_config: QuestionConfig,
     pub panel_config: Option<PanelConfig>,
-    pub route: PanelRoute,
+    pub route: RouteWithPanel,
 }
 
 /// A Yes/No Question on `route`, with the default Deadline and Panel configuration.
-pub fn create_yes_no_arguments(route: PanelRoute) -> CreationArguments {
+pub fn create_yes_no_arguments(route: RouteWithPanel) -> CreationArguments {
     CreationArguments {
         question_config: QuestionConfig {
             specification: SPECIFICATION,
@@ -115,13 +115,13 @@ pub fn build_create_question_instruction(
         route,
     } = arguments;
     let data = match route {
-        PanelRoute::Independent => opal::instruction::CreateIndependentPanelQuestion {
+        RouteWithPanel::Independent => opal::instruction::CreateIndependentPanelQuestion {
             id,
             question_config,
             panel_config,
         }
         .data(),
-        PanelRoute::Reviewed(review_config) => opal::instruction::CreateReviewedPanelQuestion {
+        RouteWithPanel::Reviewed(review_config) => opal::instruction::CreateReviewedPanelQuestion {
             id,
             question_config,
             panel_config,
@@ -161,7 +161,11 @@ pub fn build_void_after_deadline_instruction(question: &Pubkey) -> Instruction {
 /// Creates a Yes/No Question on the Independent panel, signed and paid for by
 /// a fresh creator holding exactly the Config's Fee, and returns its address.
 pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
-    create_question(env, id, create_yes_no_arguments(PanelRoute::Independent))
+    create_question(
+        env,
+        id,
+        create_yes_no_arguments(RouteWithPanel::Independent),
+    )
 }
 
 /// Creates a Question from `arguments`, signed and paid for by a fresh creator

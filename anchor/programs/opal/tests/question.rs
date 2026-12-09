@@ -8,7 +8,7 @@ use {
             build_create_question_instruction, build_request_attempt_instruction,
             build_self_paid_create_question_instruction, create_payer, create_question,
             create_yes_no_arguments, create_yes_no_question, get_question_address, set_up_with_fee,
-            CreationArguments, PanelRoute, ASK_TIME, SPECIFICATION,
+            CreationArguments, RouteWithPanel, ASK_TIME, SPECIFICATION,
         },
         TestEnv,
     },
@@ -33,16 +33,19 @@ const DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
 
 /// The Reviewed panel, with a Reviewer that can Overrule within
 /// `review_window` seconds.
-fn reviewed_panel(review_window: u64) -> PanelRoute {
-    PanelRoute::Reviewed(ReviewConfig {
+fn reviewed_panel(review_window: u64) -> RouteWithPanel {
+    RouteWithPanel::Reviewed(ReviewConfig {
         reviewer: Pubkey::new_unique(),
         reviewer_can_overrule: true,
         review_window,
     })
 }
 
-fn both_panel_routes() -> [PanelRoute; 2] {
-    [PanelRoute::Independent, reviewed_panel(SECONDS_PER_HOUR)]
+fn both_routes() -> [RouteWithPanel; 2] {
+    [
+        RouteWithPanel::Independent,
+        reviewed_panel(SECONDS_PER_HOUR),
+    ]
 }
 
 #[test]
@@ -57,7 +60,7 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_confi
         &creator.pubkey(),
         &payer,
         id,
-        create_yes_no_arguments(PanelRoute::Independent),
+        create_yes_no_arguments(RouteWithPanel::Independent),
     );
     env.send_transaction(&[instruction], &[&payer.keypair, &creator])
         .unwrap();
@@ -94,9 +97,9 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_confi
 }
 
 #[test]
-fn integrator_creates_a_reviewed_panel_question_with_the_supplied_config() {
+fn creation_on_either_route_stores_its_step_configurations_with_or_without_a_panel_config() {
     let mut env = set_up_with_fee(0);
-    let panel_config = PanelConfig {
+    let supplied_panel_config = PanelConfig {
         attempt_interval: SECONDS_PER_HOUR,
         minimum_confidence: 90,
     };
@@ -105,19 +108,37 @@ fn integrator_creates_a_reviewed_panel_question_with_the_supplied_config() {
         reviewer_can_overrule: true,
         review_window: 2 * SECONDS_PER_HOUR,
     };
-    let arguments = CreationArguments {
-        panel_config: Some(panel_config.clone()),
-        ..create_yes_no_arguments(PanelRoute::Reviewed(review_config.clone()))
-    };
+    let routes = [
+        (RouteWithPanel::Independent, Route::IndependentPanel, None),
+        (
+            RouteWithPanel::Reviewed(review_config.clone()),
+            Route::ReviewedPanel,
+            Some(review_config),
+        ),
+    ];
+    for (route, stored_route, stored_review_config) in routes {
+        for (panel_config, stored_panel_config) in [
+            (None, DEFAULT_PANEL_CONFIG),
+            (
+                Some(supplied_panel_config.clone()),
+                supplied_panel_config.clone(),
+            ),
+        ] {
+            let arguments = CreationArguments {
+                panel_config,
+                ..create_yes_no_arguments(route.clone())
+            };
 
-    let question = create_question(&mut env, 1, arguments);
+            let question = create_question(&mut env, 1, arguments);
 
-    let stored = env.read_account::<Question>(&question);
-    assert_eq!(stored.state, QuestionState::Pending);
-    assert_eq!(stored.route, Route::ReviewedPanel);
-    assert_eq!(stored.panel_config, Some(panel_config));
-    assert_eq!(stored.review_config, Some(review_config));
-    assert_eq!(stored.final_at, None);
+            let stored = env.read_account::<Question>(&question);
+            assert_eq!(stored.state, QuestionState::Pending);
+            assert_eq!(stored.route, stored_route);
+            assert_eq!(stored.panel_config, Some(stored_panel_config));
+            assert_eq!(stored.review_config, stored_review_config);
+            assert_eq!(stored.final_at, None);
+        }
+    }
 }
 
 #[test]
@@ -155,10 +176,6 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
 
 type ChangeArguments = fn(&mut CreationArguments);
 
-fn set_panel_config(arguments: &mut CreationArguments, panel_config: PanelConfig) {
-    arguments.panel_config = Some(panel_config);
-}
-
 /// Creates a Question from `arguments` and returns the error code it was
 /// refused with.
 fn get_creation_error(env: &mut TestEnv, arguments: CreationArguments) -> u32 {
@@ -168,7 +185,7 @@ fn get_creation_error(env: &mut TestEnv, arguments: CreationArguments) -> u32 {
 }
 
 #[test]
-fn creation_on_either_panel_route_refuses_invalid_config() {
+fn creation_on_either_route_refuses_invalid_config() {
     let mut env = set_up_with_fee(0);
     let refusals: [(ChangeArguments, OpalError); 10] = [
         (
@@ -200,58 +217,42 @@ fn creation_on_either_panel_route_refuses_invalid_config() {
         ),
         (
             |arguments| {
-                let attempt_interval = MIN_ATTEMPT_INTERVAL - 1;
-                set_panel_config(
-                    arguments,
-                    PanelConfig {
-                        attempt_interval,
-                        ..DEFAULT_PANEL_CONFIG
-                    },
-                )
+                arguments.panel_config = Some(PanelConfig {
+                    attempt_interval: MIN_ATTEMPT_INTERVAL - 1,
+                    ..DEFAULT_PANEL_CONFIG
+                })
             },
             OpalError::InvalidAttemptInterval,
         ),
         (
             |arguments| {
-                let attempt_interval = MAX_ATTEMPT_INTERVAL + 1;
-                set_panel_config(
-                    arguments,
-                    PanelConfig {
-                        attempt_interval,
-                        ..DEFAULT_PANEL_CONFIG
-                    },
-                )
+                arguments.panel_config = Some(PanelConfig {
+                    attempt_interval: MAX_ATTEMPT_INTERVAL + 1,
+                    ..DEFAULT_PANEL_CONFIG
+                })
             },
             OpalError::InvalidAttemptInterval,
         ),
         (
             |arguments| {
-                let minimum_confidence = 50;
-                set_panel_config(
-                    arguments,
-                    PanelConfig {
-                        minimum_confidence,
-                        ..DEFAULT_PANEL_CONFIG
-                    },
-                )
+                arguments.panel_config = Some(PanelConfig {
+                    minimum_confidence: 50,
+                    ..DEFAULT_PANEL_CONFIG
+                })
             },
             OpalError::InvalidMinimumConfidence,
         ),
         (
             |arguments| {
-                let minimum_confidence = 101;
-                set_panel_config(
-                    arguments,
-                    PanelConfig {
-                        minimum_confidence,
-                        ..DEFAULT_PANEL_CONFIG
-                    },
-                )
+                arguments.panel_config = Some(PanelConfig {
+                    minimum_confidence: 101,
+                    ..DEFAULT_PANEL_CONFIG
+                })
             },
             OpalError::InvalidMinimumConfidence,
         ),
     ];
-    for route in both_panel_routes() {
+    for route in both_routes() {
         for (change, error) in refusals {
             let mut arguments = create_yes_no_arguments(route.clone());
             change(&mut arguments);
@@ -276,7 +277,7 @@ fn creation_on_the_reviewed_panel_refuses_a_review_window_out_of_range() {
 }
 
 #[test]
-fn creation_on_either_panel_route_accepts_config_at_every_limit() {
+fn creation_on_either_route_accepts_config_at_every_limit() {
     let mut env = set_up_with_fee(0);
     let payer = create_payer(&mut env, 0);
     let limits: [ChangeArguments; 6] = [
@@ -287,26 +288,20 @@ fn creation_on_either_panel_route_accepts_config_at_every_limit() {
             arguments.question_config.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME)
         },
         |arguments| {
-            set_panel_config(
-                arguments,
-                PanelConfig {
-                    attempt_interval: MIN_ATTEMPT_INTERVAL,
-                    minimum_confidence: 51,
-                },
-            )
+            arguments.panel_config = Some(PanelConfig {
+                attempt_interval: MIN_ATTEMPT_INTERVAL,
+                minimum_confidence: 51,
+            })
         },
         |arguments| {
-            set_panel_config(
-                arguments,
-                PanelConfig {
-                    attempt_interval: MAX_ATTEMPT_INTERVAL,
-                    minimum_confidence: 100,
-                },
-            )
+            arguments.panel_config = Some(PanelConfig {
+                attempt_interval: MAX_ATTEMPT_INTERVAL,
+                minimum_confidence: 100,
+            })
         },
     ];
     let mut accepted = Vec::new();
-    for route in both_panel_routes() {
+    for route in both_routes() {
         for change in limits {
             let mut arguments = create_yes_no_arguments(route.clone());
             change(&mut arguments);

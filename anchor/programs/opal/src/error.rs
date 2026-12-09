@@ -46,8 +46,8 @@ pub enum OpalError {
     InvalidReviewWindow,
     #[msg("The Question isn't on the Reviewed panel")]
     NotReviewedPanel,
-    #[msg("The Question isn't on a Panel Route")]
-    NotPanelRoute,
+    #[msg("The Question's Route has no Panel Step")]
+    NoPanelStep,
     #[msg("Only the Question's Reviewer can Veto or Overrule it")]
     NotReviewer,
     #[msg("The Question's Answer is final")]

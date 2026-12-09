@@ -58,8 +58,17 @@ pub struct CreateQuestionAccountConstraints<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// The Panel configuration a Question on a Panel Route stores: the defaults if the
-/// Integrator gives none, or the ones it gives if they are in range.
+/// A Route with its Steps' configurations, as its creation instruction checked
+/// them. It stays out of the IDL, so its variants can carry data: see
+/// smartcontractkit/cre-cli#649.
+pub enum RouteConfig {
+    IndependentPanel(PanelConfig),
+    ReviewedPanel(PanelConfig, ReviewConfig),
+}
+
+/// The Panel configuration a Question on a Route with a Panel Step stores: the
+/// defaults if the Integrator gives none, or the ones it gives if they are in
+/// range.
 pub fn get_checked_panel_config(panel_config: Option<PanelConfig>) -> Result<PanelConfig> {
     let panel_config = panel_config.unwrap_or(PanelConfig {
         attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
@@ -76,16 +85,13 @@ pub fn get_checked_panel_config(panel_config: Option<PanelConfig>) -> Result<Pan
     Ok(panel_config)
 }
 
-/// Checks the Question configuration, creates a Pending Question on `route` with
-/// its Steps' configurations, already checked by the Route's own instruction, and
-/// charges the Fee.
-pub fn create_question_on_route(
+/// Checks the Question configuration, creates a Pending Question on the Route
+/// in `route_config` and charges the Fee.
+pub fn create_question(
     context: Context<CreateQuestionAccountConstraints>,
     id: u64,
-    route: Route,
     question_config: QuestionConfig,
-    panel_config: Option<PanelConfig>,
-    review_config: Option<ReviewConfig>,
+    route_config: RouteConfig,
 ) -> Result<()> {
     require!(
         OUTCOME_COUNT_RANGE.contains(&question_config.outcome_count),
@@ -111,6 +117,16 @@ pub fn create_question_on_route(
         OpalError::InvalidDeadline
     );
 
+    let (route, panel_config, review_config) = match route_config {
+        RouteConfig::IndependentPanel(panel_config) => {
+            (Route::IndependentPanel, Some(panel_config), None)
+        }
+        RouteConfig::ReviewedPanel(panel_config, review_config) => (
+            Route::ReviewedPanel,
+            Some(panel_config),
+            Some(review_config),
+        ),
+    };
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),
         state: QuestionState::Pending,

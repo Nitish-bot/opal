@@ -3,7 +3,7 @@ title: The Question lifecycle
 description: How an Opal Question moves from creation to its final Answer, with every instruction, state, event and error.
 ---
 
-A Question starts Pending. Once its Answer is posted, it becomes Resolved on the Independent panel, or Answered on the Reviewed panel until its Review window ends. The Question records when its Answer becomes final as `final_at`, and from then on the Answer never changes again.
+A Question starts Pending. Once its Answer is posted, it becomes Resolved on the Independent panel, or Answered on the Reviewed panel. The Question records when its Answer becomes final as `final_at`, and from then on the Answer never changes again, whatever the stored state says: an Answered Question stays Answered after its Review window ends, until anyone calls `finalize` to record Resolved.
 
 ## 1. Creation
 
@@ -13,6 +13,7 @@ The Integrator calls the creation instruction of the Route it picks, `create_ind
 
 Anyone calls `request_attempt` once the Ask time has passed. It numbers the request, records when it was made and emits `AttemptRequested` with the Question's address and the request number. It fails with:
 
+- `NoPanelStep` if the Question's Route has no Panel Step, which both Routes have;
 - `BeforeAskTime` before the Ask time;
 - `AtOrAfterDeadline` at or after the Deadline;
 - `QuestionNotPending` once the Question isn't Pending, which includes after three counted Attempts;
@@ -63,4 +64,4 @@ Once `final_at` has passed, anyone can call `finalize` on an Answered Question. 
 
 ## Overflow
 
-Both creation instructions, `request_attempt`, `on_report` and `void_after_deadline` fail with `Overflow` if a time or count they compute doesn't fit its 64-bit type, as with an Ask time or Deadline near the largest timestamp.
+Both creation instructions, `request_attempt`, `on_report` and `void_after_deadline` fail with `Overflow` if a time or count they compute doesn't fit its type: a 64-bit time, as with an Ask time or Deadline near the largest timestamp, or the 32-bit request number.

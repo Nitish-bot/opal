@@ -119,9 +119,13 @@ The state of a **Question** whose **Answer** isn't posted yet.
 _Avoid_: Open, unresolved, failed
 
 **Answered**:
-The state of a **Question** whose **Answer** is posted while its **Review window** is still open. Only Questions on a **Route** with a **Review** **Step** pass through it.
+The stored state of a **Question** whose **Answer** is posted on a **Route** with a **Review** **Step**, until the **Reviewer** acts or anyone records it **Resolved** after its **Review window** ends. Only Questions on such a Route pass through it.
 _Avoid_: Proposed
 
 **Resolved**:
-The final state of a **Question**: its **Answer** never changes again. A Question is Resolved the moment its Review window ends, even before anyone records that onchain. The state says the Question is finished; the Answer is recorded alongside it, never in the state's name.
-_Avoid_: Resolved_Yes, settled, final
+The last stored state of a **Question**. On the **Independent panel**, posting the **Answer** records it at once. On the **Reviewed panel**, a **Veto** or an **Overrule** records it at once, and otherwise anyone records it once the **Review window** ends, which can be later than the moment the Answer becomes **Final**. The state says the Question is finished; the Answer is recorded alongside it, never in the state's name.
+_Avoid_: Resolved_Yes, settled
+
+**Final**:
+An **Answer** is final from the time the **Question** records as `final_at`, and never changes again, whatever its stored state says. The **Integrator** settles on it then. It is the posting time on the **Independent panel**, the end of the **Review window** on the **Reviewed panel**, or the time of a **Veto** or **Overrule**.
+_Avoid_: Settled, confirmed

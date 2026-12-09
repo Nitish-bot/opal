@@ -195,10 +195,11 @@ export const callDecisions = (
  * Question's Panel configuration, or "no Answer".
  */
 export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Question): number => {
-	// Opal opens Attempt requests only on Panel Routes, whose Questions always
-	// have Panel configuration, so `getReasonToStop` has stopped any other run.
+	// Opal's `request_attempt` refuses a Question whose Route has no Panel
+	// Step, so no Attempt request is ever open on one, and `getReasonToStop`
+	// has stopped any run for it.
 	if (question.panelConfig === null) {
-		throw new Error("The Question isn't on a Panel Route")
+		throw new Error("The Question's Route has no Panel Step")
 	}
 	if (answer?.type !== 'choice' || answer.choice === UNKNOWN) {
 		return NO_ANSWER

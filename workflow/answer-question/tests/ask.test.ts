@@ -47,7 +47,7 @@ const refusals: Array<[string, unknown, Array<string>, RegExp]> = [
 		/--route must be independent-panel or reviewed-panel/,
 	],
 	[
-		'a Route that is not a Panel Route',
+		'a Route without a Panel Step',
 		VALID_SPECIFICATION,
 		['--route', 'trusted-attester'],
 		/--route must be independent-panel or reviewed-panel/,

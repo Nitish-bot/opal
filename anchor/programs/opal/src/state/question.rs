@@ -17,12 +17,12 @@ pub struct Question {
     pub outcome_count: u8,
     pub ask_time: i64,
     pub deadline: i64,
-    // The Route would read better as an enum whose variants carry their Steps'
-    // configurations, but `cre generate-bindings solana` refuses an IDL with an enum
-    // whose variants carry data: smartcontractkit/cre-cli#649. Until it
-    // doesn't (jewl-labs/opal#97), each Step's configuration is an `Option` that
-    // only Opal writes, to match the Route.
-    /// `Some` on both Panel Routes.
+    // TODO(jewl-labs/opal#97): the Route would read better as an enum whose
+    // variants carry their Steps' configurations, but `cre generate-bindings
+    // solana` refuses an IDL with an enum whose variants carry data:
+    // smartcontractkit/cre-cli#649. Until it doesn't, each Step's
+    // configuration is an `Option` that only Opal writes, to match the Route.
+    /// `Some` on every Route with a Panel Step.
     pub panel_config: Option<PanelConfig>,
     /// `Some` only on the Reviewed panel.
     pub review_config: Option<ReviewConfig>,
@@ -34,11 +34,11 @@ pub struct Question {
     pub last_counted_attempt_at: Option<i64>,
     /// The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
     /// `None` while Pending.
-    // This would read better as an enum with an `Outcome(u8)` variant, but
-    // `cre generate-bindings solana` can't generate TypeScript for enums whose
-    // variants carry data yet: smartcontractkit/cre-cli#649. Switch back once
-    // it can (jewl-labs/opal#97), unless this index-or-`VOID_ANSWER` shape
-    // keeps serving well.
+    // TODO(jewl-labs/opal#97): this would read better as an enum with an
+    // `Outcome(u8)` variant, but `cre generate-bindings solana` can't generate
+    // TypeScript for enums whose variants carry data yet:
+    // smartcontractkit/cre-cli#649. Switch back once it can, unless this
+    // index-or-`VOID_ANSWER` shape keeps serving well.
     pub answer: Option<u8>,
     pub decided_by: Option<Decider>,
     pub posted_at: Option<i64>,
@@ -101,11 +101,12 @@ impl Question {
         self.final_at.is_some_and(|final_at| now >= final_at)
     }
 
-    /// The Panel configuration, which only a Question on a Panel Route has.
+    /// The Panel configuration, which only a Question on a Route with a Panel
+    /// Step has.
     pub fn get_panel_config(&self) -> Result<&PanelConfig> {
         self.panel_config
             .as_ref()
-            .ok_or_else(|| OpalError::NotPanelRoute.into())
+            .ok_or_else(|| OpalError::NoPanelStep.into())
     }
 
     /// The Review configuration, which only a Question on the Reviewed panel has.
@@ -163,8 +164,8 @@ pub struct QuestionConfig {
     pub deadline: Option<i64>,
 }
 
-/// The Panel configuration on a Panel Route. An Integrator that gives none gets
-/// `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
+/// The Panel configuration on a Route with a Panel Step. An Integrator that
+/// gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
 pub struct PanelConfig {
     /// Seconds between counted Attempts, from 15 minutes to 10 days.

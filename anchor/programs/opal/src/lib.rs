@@ -31,11 +31,11 @@ pub mod opal {
         instructions::admin::update_config::handle_update_config(context, params)
     }
 
-    // One creation instruction per Route, so that none takes params its
-    // Route doesn't use. One instruction taking a Route enum whose variants
-    // carry their params might replace them, once `cre generate-bindings
-    // solana` accepts such enums: smartcontractkit/cre-cli#649,
-    // jewl-labs/opal#97.
+    // TODO(jewl-labs/opal#97): one creation instruction per Route, so that
+    // none takes configurations its Route doesn't use. One instruction taking
+    // a Route enum whose variants carry their configurations might replace
+    // them, once `cre generate-bindings solana` accepts such enums:
+    // smartcontractkit/cre-cli#649.
     pub fn create_independent_panel_question(
         context: Context<CreateQuestionAccountConstraints>,
         id: u64,

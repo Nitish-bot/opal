@@ -22,7 +22,7 @@ The Question's creator, state and Route come first in the account, so an indexer
 | `decided_by` | Who posted the Answer: `Panel`, `Reviewer`, `AttemptsExceeded` or `DeadlineExceeded` |
 | `posted_at` | When the Answer was posted, in Unix seconds |
 | `final_at` | Empty while Pending. After that, when the Answer becomes final, in Unix seconds |
-| `panel_config` | The Attempt interval and Minimum confidence; set on both Panel Routes |
+| `panel_config` | The Attempt interval and Minimum confidence; set on both Routes |
 | `review_config` | The Reviewer, whether it can Overrule and the Review window; set only on the Reviewed panel |
 
 A Question has at most 32 Outcomes, so no index reaches 255. The `AnswerPosted` event carries the same `answer` value, with the Question's address and `decided_by`.

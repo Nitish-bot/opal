@@ -9,6 +9,8 @@ import {
 	SPECIFICATION,
 	startEnvironment,
 	storeSpecification,
+	getReviewedPanel,
+	REVIEW_WINDOW_SECONDS,
 } from './environment'
 import {
 	Decider,
@@ -36,13 +38,11 @@ import { setClock } from './surfpool'
 const METADATA_NAME = { start: 32, end: 42 }
 const METADATA_OWNER = { start: 42, end: 62 }
 
-const REVIEW_WINDOW_SECONDS = 3600n
-
 /**
- * What a Panel Answer leaves on each Panel Route: the Question's state, and
- * how long after posting the Answer becomes final.
+ * What a Panel Answer leaves on each Route with a Panel Step: the Question's
+ * state, and how long after posting the Answer becomes final.
  */
-const PANEL_ROUTES = [
+const ROUTES = [
 	{
 		name: 'the Independent panel',
 		getRouteInput: (): RouteInput => ({ route: Route.IndependentPanel }),
@@ -51,10 +51,7 @@ const PANEL_ROUTES = [
 	},
 	{
 		name: 'the Reviewed panel',
-		getRouteInput: (reviewer: Address): RouteInput => ({
-			route: Route.ReviewedPanel,
-			reviewConfig: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
-		}),
+		getRouteInput: getReviewedPanel,
 		state: QuestionState.Answered,
 		secondsUntilFinal: REVIEW_WINDOW_SECONDS,
 	},
@@ -88,7 +85,7 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 
 	after(() => environment?.surfpool.stop())
 
-	for (const { name, getRouteInput, state, secondsUntilFinal } of PANEL_ROUTES) {
+	for (const { name, getRouteInput, state, secondsUntilFinal } of ROUTES) {
 		test(`answers a Question on ${name} with the Outcome Parallel picked, for the request that started the run`, async () => {
 			const { surfpool, solana, integrator, treasury } = environment
 			const files = new Map<string, Uint8Array>()

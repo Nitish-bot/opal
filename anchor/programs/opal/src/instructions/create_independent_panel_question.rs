@@ -1,7 +1,7 @@
 use {
     crate::{
-        create_question_on_route, get_checked_panel_config, CreateQuestionAccountConstraints,
-        PanelConfig, QuestionConfig, Route,
+        create_question, get_checked_panel_config, CreateQuestionAccountConstraints, PanelConfig,
+        QuestionConfig, RouteConfig,
     },
     anchor_lang::prelude::*,
 };
@@ -15,12 +15,10 @@ pub fn handle_create_independent_panel_question(
     panel_config: Option<PanelConfig>,
 ) -> Result<()> {
     let panel_config = get_checked_panel_config(panel_config)?;
-    create_question_on_route(
+    create_question(
         context,
         id,
-        Route::IndependentPanel,
         question_config,
-        Some(panel_config),
-        None,
+        RouteConfig::IndependentPanel(panel_config),
     )
 }

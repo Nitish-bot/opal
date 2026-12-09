@@ -1,5 +1,6 @@
 //! Test-only: stands in for an Integrator's program, creating Opal Questions
-//! on each Panel Route through a CPI that its PDA signs as the creator.
+//! on each Route with a Panel Step through a CPI that its PDA signs as the
+//! creator.
 
 use {
     anchor_lang::prelude::*,

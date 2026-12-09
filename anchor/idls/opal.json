@@ -745,8 +745,8 @@
     },
     {
       "code": 6022,
-      "name": "NotPanelRoute",
-      "msg": "The Question isn't on a Panel Route"
+      "name": "NoPanelStep",
+      "msg": "The Question's Route has no Panel Step"
     },
     {
       "code": 6023,
@@ -959,8 +959,8 @@
     {
       "name": "PanelConfig",
       "docs": [
-        "The Panel configuration on a Panel Route. An Integrator that gives none gets",
-        "`DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`."
+        "The Panel configuration on a Route with a Panel Step. An Integrator that",
+        "gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`."
       ],
       "type": {
         "kind": "struct",
@@ -1039,7 +1039,7 @@
           {
             "name": "panel_config",
             "docs": [
-              "`Some` on both Panel Routes."
+              "`Some` on every Route with a Panel Step."
             ],
             "type": {
               "option": {

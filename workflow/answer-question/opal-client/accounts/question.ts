@@ -95,7 +95,7 @@ export type Question = {
   outcomeCount: number;
   askTime: bigint;
   deadline: bigint;
-  /** `Some` on both Panel Routes. */
+  /** `Some` on every Route with a Panel Step. */
   panelConfig: Option<PanelConfig>;
   /** `Some` only on the Reviewed panel. */
   reviewConfig: Option<ReviewConfig>;
@@ -129,7 +129,7 @@ export type QuestionArgs = {
   outcomeCount: number;
   askTime: number | bigint;
   deadline: number | bigint;
-  /** `Some` on both Panel Routes. */
+  /** `Some` on every Route with a Panel Step. */
   panelConfig: OptionOrNullable<PanelConfigArgs>;
   /** `Some` only on the Reviewed panel. */
   reviewConfig: OptionOrNullable<ReviewConfigArgs>;

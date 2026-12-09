@@ -58,8 +58,6 @@ const MAX_SPECIFICATION_LENGTH = 5000
 const MIN_MINIMUM_CONFIDENCE = 51
 const MAX_MINIMUM_CONFIDENCE = 100
 
-const ROUTES = { 'independent-panel': Route.IndependentPanel, 'reviewed-panel': Route.ReviewedPanel } as const
-
 // The Reviewer's time on the Reviewed panel when --review-window is left out.
 const DEFAULT_REVIEW_WINDOW = 86_400n
 
@@ -120,7 +118,7 @@ const getRouteInput = (): RouteInput => {
 		if (reviewer !== undefined || reviewerCanOverrule || reviewWindow !== undefined) {
 			return exitWithError('--reviewer, --reviewer-can-overrule and --review-window need --route reviewed-panel')
 		}
-		return { route: ROUTES[route] }
+		return { route: Route.IndependentPanel }
 	}
 	if (route === 'reviewed-panel') {
 		if (reviewer === undefined) {
@@ -131,9 +129,9 @@ const getRouteInput = (): RouteInput => {
 			reviewerCanOverrule,
 			reviewWindow: parseOptionalInteger(reviewWindow) ?? DEFAULT_REVIEW_WINDOW,
 		}
-		return { route: ROUTES[route], reviewConfig }
+		return { route: Route.ReviewedPanel, reviewConfig }
 	}
-	return exitWithError(`--route must be ${Object.keys(ROUTES).join(' or ')}`)
+	return exitWithError('--route must be independent-panel or reviewed-panel')
 }
 
 /** Uploads the file through Turbo, signed with the private key in `keypair`, and returns its Arweave transaction ID. */

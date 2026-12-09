@@ -10,7 +10,7 @@ use {
 };
 
 #[test]
-fn anyone_voids_a_pending_independent_panel_question_at_its_deadline_final_at_once() {
+fn anyone_voids_a_pending_independent_panel_question_at_its_deadline() {
     let (mut env, question, anyone) = set_up_question();
     request_attempt(&mut env, &question, &anyone, ASK_TIME).unwrap();
 

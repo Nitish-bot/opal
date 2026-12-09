@@ -11,7 +11,7 @@ use {
         get_config_address,
         question::{
             create_payer, create_yes_no_arguments, get_question_address, set_up_with_fee,
-            CreationArguments, PanelRoute,
+            CreationArguments, RouteWithPanel,
         },
     },
     opal::{Question, ReviewConfig, Route},
@@ -34,14 +34,14 @@ fn integrator_program_creates_questions_on_both_panel_routes_through_a_cpi_signe
     let payer = create_payer(&mut env, 0);
     let (caller_pda, _) = Pubkey::find_program_address(&[CREATOR_SEED], &opal_test_caller::ID);
     let config = env.read_config();
-    let reviewed_panel = PanelRoute::Reviewed(ReviewConfig {
+    let reviewed_panel = RouteWithPanel::Reviewed(ReviewConfig {
         reviewer: Pubkey::new_unique(),
         reviewer_can_overrule: false,
         review_window: 60,
     });
 
     for (id, route, stored_route) in [
-        (7, PanelRoute::Independent, Route::IndependentPanel),
+        (7, RouteWithPanel::Independent, Route::IndependentPanel),
         (8, reviewed_panel, Route::ReviewedPanel),
     ] {
         let accounts = opal_test_caller::accounts::CreateQuestionAccountConstraints {
@@ -62,7 +62,7 @@ fn integrator_program_creates_questions_on_both_panel_routes_through_a_cpi_signe
             route,
         } = create_yes_no_arguments(route);
         let data = match route {
-            PanelRoute::Independent => {
+            RouteWithPanel::Independent => {
                 opal_test_caller::instruction::CreateIndependentPanelQuestion {
                     id,
                     question_config,
@@ -70,7 +70,7 @@ fn integrator_program_creates_questions_on_both_panel_routes_through_a_cpi_signe
                 }
                 .data()
             }
-            PanelRoute::Reviewed(review_config) => {
+            RouteWithPanel::Reviewed(review_config) => {
                 opal_test_caller::instruction::CreateReviewedPanelQuestion {
                     id,
                     question_config,

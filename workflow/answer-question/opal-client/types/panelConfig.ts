@@ -20,8 +20,8 @@ import {
 } from "@solana/kit";
 
 /**
- * The Panel configuration on a Panel Route. An Integrator that gives none gets
- * `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
+ * The Panel configuration on a Route with a Panel Step. An Integrator that
+ * gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
  */
 export type PanelConfig = {
   /** Seconds between counted Attempts, from 15 minutes to 10 days. */

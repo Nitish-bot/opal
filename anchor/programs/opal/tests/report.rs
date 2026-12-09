@@ -33,8 +33,9 @@ const YES: u8 = 0;
 const NO: u8 = 1;
 
 /// A Config trusting the mock forwarder, and a Yes/No Question on the
-/// Independent panel with an open Attempt request, number 1. Returns the Question's address and a funded
-/// transmitter, which pays for reports as CRE's simulator does.
+/// Independent panel with an open Attempt request, number 1. Returns the
+/// Question's address and a funded transmitter, which pays for reports as
+/// CRE's simulator does.
 fn set_up_open_request() -> (TestEnv, Pubkey, Keypair) {
     let (mut env, question, transmitter) = set_up_question();
     request_attempt(&mut env, &question, &transmitter, ASK_TIME).unwrap();

@@ -10,6 +10,7 @@ import {
 	SPECIFICATION,
 	startEnvironment,
 	storeSpecification,
+	getReviewedPanel,
 } from './environment'
 import { fetchQuestion, getRequestAttemptInstruction, getVetoInstruction, Route } from '../opal-client'
 import { createQuestion, requestAttempts, type RouteInput } from '../devnet/opal'
@@ -17,8 +18,6 @@ import { TARGET, writeConfig } from './simulate'
 import { getChoiceResponse, startArweaveStub, startParallelStub } from './stubs'
 
 const RUNNER_PATH = new URL('../devnet/runner.ts', import.meta.url).pathname
-
-const REVIEW_WINDOW_SECONDS = 3600n
 
 // The runner prints this once it is watching Opal's logs.
 const READY_LINE = 'Watching Opal'
@@ -104,12 +103,7 @@ describeWithSimulator('the devnet runner', () => {
 		const { solana, integrator, treasury } = environment
 		const clock = await fetchSysvarClock(solana.rpc)
 		const routeInput: RouteInput =
-			reviewer === undefined
-				? { route: Route.IndependentPanel }
-				: {
-						route: Route.ReviewedPanel,
-						reviewConfig: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
-					}
+			reviewer === undefined ? { route: Route.IndependentPanel } : getReviewedPanel(reviewer)
 		return createQuestion(solana, integrator, treasury, {
 			specification: storeSpecification(files, new TextEncoder().encode(JSON.stringify(SPECIFICATION))),
 			outcomeCount: SPECIFICATION.outcomes.length,
