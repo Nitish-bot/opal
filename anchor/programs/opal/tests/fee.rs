@@ -6,47 +6,63 @@ use {
     common::{
         get_error_code,
         question::{
-            build_self_paid_create_question_instruction, create_payer, create_yes_no_arguments,
-            get_question_address, set_up_with_fee, Payer, RouteWithPanel,
+            build_self_paid_create_question_instruction, build_void_after_deadline_instruction,
+            create_payer, create_yes_no_arguments, get_question_address, reviewed_panel,
+            set_up_with_fees, Payer, RouteWithPanel,
         },
         TestEnv, DEVNET_USDC,
     },
     litesvm::types::TransactionResult,
-    opal::Question,
+    opal::{Question, VOID_ANSWER},
     solana_signer::Signer,
 };
 
 /// 1.25 USDC, in minor units.
-const FEE: u64 = 1_250_000;
+const INDEPENDENT_PANEL_FEE: u64 = 1_250_000;
+const REVIEWED_PANEL_FEE: u64 = 2_000_000;
+const REVIEW_WINDOW: u64 = 60;
 
 #[allow(clippy::result_large_err)]
-fn create_question(env: &mut TestEnv, payer: &Payer) -> TransactionResult {
-    let instruction = build_self_paid_create_question_instruction(
-        env,
-        payer,
-        1,
-        create_yes_no_arguments(RouteWithPanel::Independent),
-    );
+fn create_question(
+    env: &mut TestEnv,
+    payer: &Payer,
+    id: u64,
+    route: RouteWithPanel,
+) -> TransactionResult {
+    let instruction =
+        build_self_paid_create_question_instruction(env, payer, id, create_yes_no_arguments(route));
     env.send_transaction(&[instruction], &[&payer.keypair])
 }
 
 #[test]
-fn creation_moves_exactly_the_fee_to_the_treasury() {
-    let mut env = set_up_with_fee(FEE);
-    let payer = create_payer(&mut env, 3 * FEE);
+fn creation_moves_exactly_each_routes_fee_to_the_treasury() {
+    let mut env = set_up_with_fees(INDEPENDENT_PANEL_FEE, REVIEWED_PANEL_FEE);
+    let payer = create_payer(&mut env, INDEPENDENT_PANEL_FEE + REVIEWED_PANEL_FEE);
+    let treasury = env.read_config().treasury;
 
-    create_question(&mut env, &payer).unwrap();
+    create_question(&mut env, &payer, 1, RouteWithPanel::Independent).unwrap();
 
-    assert_eq!(env.get_token_balance(&payer.token_account), 2 * FEE);
-    assert_eq!(env.get_token_balance(&env.read_config().treasury), FEE);
+    assert_eq!(
+        env.get_token_balance(&payer.token_account),
+        REVIEWED_PANEL_FEE
+    );
+    assert_eq!(env.get_token_balance(&treasury), INDEPENDENT_PANEL_FEE);
+
+    create_question(&mut env, &payer, 2, reviewed_panel(REVIEW_WINDOW)).unwrap();
+
+    assert_eq!(env.get_token_balance(&payer.token_account), 0);
+    assert_eq!(
+        env.get_token_balance(&treasury),
+        INDEPENDENT_PANEL_FEE + REVIEWED_PANEL_FEE
+    );
 }
 
 #[test]
 fn creation_fails_when_the_payer_cannot_pay_the_fee() {
-    let mut env = set_up_with_fee(FEE);
-    let payer = create_payer(&mut env, FEE - 1);
+    let mut env = set_up_with_fees(INDEPENDENT_PANEL_FEE, REVIEWED_PANEL_FEE);
+    let payer = create_payer(&mut env, INDEPENDENT_PANEL_FEE - 1);
 
-    let result = create_question(&mut env, &payer);
+    let result = create_question(&mut env, &payer, 1, RouteWithPanel::Independent);
 
     assert_eq!(get_error_code(result), TokenError::InsufficientFunds as u32);
     let question = get_question_address(&payer.keypair.pubkey(), 1);
@@ -55,24 +71,53 @@ fn creation_fails_when_the_payer_cannot_pay_the_fee() {
 
 #[test]
 fn a_payer_without_usdc_creates_a_question_when_the_fee_is_zero() {
-    let mut env = set_up_with_fee(0);
-    let payer = create_payer(&mut env, 0);
+    for (independent_panel_fee, reviewed_panel_fee, route) in [
+        (0, REVIEWED_PANEL_FEE, RouteWithPanel::Independent),
+        (INDEPENDENT_PANEL_FEE, 0, reviewed_panel(REVIEW_WINDOW)),
+    ] {
+        let mut env = set_up_with_fees(independent_panel_fee, reviewed_panel_fee);
+        let payer = create_payer(&mut env, 0);
 
-    create_question(&mut env, &payer).unwrap();
+        create_question(&mut env, &payer, 1, route).unwrap();
 
+        let question = get_question_address(&payer.keypair.pubkey(), 1);
+        assert_eq!(
+            env.read_account::<Question>(&question).creator,
+            payer.keypair.pubkey()
+        );
+        assert_eq!(env.get_token_balance(&env.read_config().treasury), 0);
+    }
+}
+
+#[test]
+fn the_treasury_keeps_the_fee_when_the_answer_is_void() {
+    let mut env = set_up_with_fees(INDEPENDENT_PANEL_FEE, REVIEWED_PANEL_FEE);
+    let payer = create_payer(&mut env, REVIEWED_PANEL_FEE);
+    create_question(&mut env, &payer, 1, reviewed_panel(REVIEW_WINDOW)).unwrap();
     let question = get_question_address(&payer.keypair.pubkey(), 1);
+
+    env.set_unix_timestamp(env.read_account::<Question>(&question).deadline);
+    env.send_transaction(
+        &[build_void_after_deadline_instruction(&question)],
+        &[&payer.keypair],
+    )
+    .unwrap();
+
     assert_eq!(
-        env.read_account::<Question>(&question).creator,
-        payer.keypair.pubkey()
+        env.read_account::<Question>(&question).answer,
+        Some(VOID_ANSWER)
     );
     assert_eq!(env.get_token_balance(&payer.token_account), 0);
-    assert_eq!(env.get_token_balance(&env.read_config().treasury), 0);
+    assert_eq!(
+        env.get_token_balance(&env.read_config().treasury),
+        REVIEWED_PANEL_FEE
+    );
 }
 
 #[test]
 fn creation_refuses_fee_accounts_other_than_the_configs() {
-    let mut env = set_up_with_fee(FEE);
-    let payer = create_payer(&mut env, FEE);
+    let mut env = set_up_with_fees(INDEPENDENT_PANEL_FEE, REVIEWED_PANEL_FEE);
+    let payer = create_payer(&mut env, INDEPENDENT_PANEL_FEE);
     let config = env.read_config();
     let other_treasury = env.create_token_account(&DEVNET_USDC, &Pubkey::new_unique());
     let wrapped_sol_account = env.create_token_account(&native_mint::ID, &payer.keypair.pubkey());

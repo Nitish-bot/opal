@@ -106,9 +106,9 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
 }
 
 /**
- * Initializes Opal's Config with a Fee of zero, naming the upgrade authority
- * as the Admin and its USDC account as the treasury, and trusting the mock
- * forwarder and the simulator's reports for the named workflow.
+ * Initializes Opal's Config with zero Fees on both Routes, naming the upgrade
+ * authority as the Admin and its USDC account as the treasury, and trusting
+ * the mock forwarder and the simulator's reports for the named workflow.
  */
 export const initializeConfig = async (
 	solana: Solana,
@@ -128,7 +128,8 @@ export const initializeConfig = async (
 			params: {
 				admin: upgradeAuthority.address,
 				feeMint: DEVNET_USDC,
-				feeAmount: 0n,
+				independentPanelFee: 0n,
+				reviewedPanelFee: 0n,
 				treasury,
 				forwarderProgram: MOCK_FORWARDER_PROGRAM,
 				forwarderState: address(devnetConfig.forwarderState),

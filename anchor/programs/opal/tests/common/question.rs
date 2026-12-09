@@ -49,6 +49,14 @@ pub fn create_yes_no_arguments(route: RouteWithPanel) -> CreationArguments {
     }
 }
 
+pub fn reviewed_panel(review_window: u64) -> RouteWithPanel {
+    RouteWithPanel::Reviewed(ReviewConfig {
+        reviewer: Pubkey::new_unique(),
+        reviewer_can_overrule: true,
+        review_window,
+    })
+}
+
 pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
     Pubkey::find_program_address(
         &[opal::QUESTION_SEED, creator.as_ref(), &id.to_le_bytes()],
@@ -57,13 +65,16 @@ pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
     .0
 }
 
-/// A Config that trusts the mock forwarder and charges `fee_amount` of devnet
-/// USDC.
-pub fn set_up_with_fee(fee_amount: u64) -> TestEnv {
+pub fn set_up_with_zero_fees() -> TestEnv {
+    set_up_with_fees(0, 0)
+}
+
+pub fn set_up_with_fees(independent_panel_fee: u64, reviewed_panel_fee: u64) -> TestEnv {
     let mut env = TestEnv::new();
     let params = create_mock_forwarder_config_params(&mut env);
     env.initialize_config(ConfigParams {
-        fee_amount,
+        independent_panel_fee,
+        reviewed_panel_fee,
         ..params
     });
     env
@@ -158,8 +169,7 @@ pub fn build_void_after_deadline_instruction(question: &Pubkey) -> Instruction {
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 
-/// Creates a Yes/No Question on the Independent panel, signed and paid for by
-/// a fresh creator holding exactly the Config's Fee, and returns its address.
+/// Creates a Yes/No Question on the Independent panel with a zero Fee.
 pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
     create_question(
         env,
@@ -168,11 +178,9 @@ pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
     )
 }
 
-/// Creates a Question from `arguments`, signed and paid for by a fresh creator
-/// holding exactly the Config's Fee, and returns its address.
+/// Creates a Question from `arguments` on a Route with a zero Fee.
 pub fn create_question(env: &mut TestEnv, id: u64, arguments: CreationArguments) -> Pubkey {
-    let fee_amount = env.read_config().fee_amount;
-    let payer = create_payer(env, fee_amount);
+    let payer = create_payer(env, 0);
     let instruction = build_self_paid_create_question_instruction(env, &payer, id, arguments);
     env.send_transaction(&[instruction], &[&payer.keypair])
         .unwrap();

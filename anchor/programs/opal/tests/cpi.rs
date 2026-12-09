@@ -10,7 +10,7 @@ use {
     common::{
         get_config_address,
         question::{
-            create_payer, create_yes_no_arguments, get_question_address, set_up_with_fee,
+            create_payer, create_yes_no_arguments, get_question_address, set_up_with_zero_fees,
             CreationArguments, RouteWithPanel,
         },
     },
@@ -21,7 +21,7 @@ use {
 
 #[test]
 fn integrator_program_creates_questions_on_both_panel_routes_through_a_cpi_signed_by_its_pda() {
-    let mut env = set_up_with_fee(0);
+    let mut env = set_up_with_zero_fees();
     env.svm
         .add_program(
             opal_test_caller::ID,

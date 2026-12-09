@@ -117,12 +117,17 @@ pub fn create_question(
         OpalError::InvalidDeadline
     );
 
-    let (route, panel_config, review_config) = match route_config {
-        RouteConfig::IndependentPanel(panel_config) => {
-            (Route::IndependentPanel, Some(panel_config), None)
-        }
+    let params = &context.accounts.config.params;
+    let (route, fee, panel_config, review_config) = match route_config {
+        RouteConfig::IndependentPanel(panel_config) => (
+            Route::IndependentPanel,
+            params.independent_panel_fee,
+            Some(panel_config),
+            None,
+        ),
         RouteConfig::ReviewedPanel(panel_config, review_config) => (
             Route::ReviewedPanel,
+            params.reviewed_panel_fee,
             Some(panel_config),
             Some(review_config),
         ),
@@ -149,8 +154,7 @@ pub fn create_question(
         bump: context.bumps.question,
     });
 
-    let fee_amount = context.accounts.config.params.fee_amount;
-    if fee_amount > 0 {
+    if fee > 0 {
         let accounts = TransferChecked {
             from: context.accounts.payer_token_account.to_account_info(),
             mint: context.accounts.fee_mint.to_account_info(),
@@ -159,7 +163,7 @@ pub fn create_question(
         };
         transfer_checked(
             CpiContext::new(context.accounts.token_program.key(), accounts),
-            fee_amount,
+            fee,
             context.accounts.fee_mint.decimals,
         )?;
     }

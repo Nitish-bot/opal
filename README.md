@@ -88,6 +88,8 @@ The tools in `workflow/answer-question/devnet/` run from `workflow/answer-questi
 
 ### Deploying Opal and Its Config
 
+The devnet program at `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji` runs an older build, whose Config holds a single Fee that this code can't read. Upgrading that program in place keeps the Config at the same PDA, so `initialize-config` fails. Deploy under a new program ID instead: generate a new `anchor/target/deploy/opal-keypair.json` and run `anchor keys sync`, regenerate the client and bindings as above, and put the new Config's address, which `initialize-config` names, in `config.devnet.json`. #107 deploys Opal there once more, after which releases are in-place upgrades.
+
 From `anchor/`, with the program's private key in `anchor/target/deploy/opal-keypair.json`:
 
 ```
@@ -101,7 +103,7 @@ Then, from `workflow/answer-question/`, signed by the program's upgrade authorit
 bun run initialize-config
 ```
 
-It names the upgrade authority as the Admin and its devnet USDC account as the treasury, and sets a Fee of zero. The Config trusts Chainlink's mock forwarder program `7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK` with its state account `5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7`, and reports from the simulator's workflow owner (twenty `0xaa` bytes) for the workflow name in `workflow.yaml`'s `devnet-settings` target. It refuses to start if the Config's address isn't the one `config.devnet.json` names, since the workflow reads the Config from there.
+It names the upgrade authority as the Admin and its devnet USDC account as the treasury, and sets both the Independent panel and Reviewed panel Fees to zero. The Config trusts Chainlink's mock forwarder program `7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK` with its state account `5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7`, and reports from the simulator's workflow owner (twenty `0xaa` bytes) for the workflow name in `workflow.yaml`'s `devnet-settings` target. It refuses to start if the Config's address isn't the one `config.devnet.json` names, since the workflow reads the Config from there.
 
 ### Asking a Question on Devnet
 
