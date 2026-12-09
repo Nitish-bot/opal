@@ -7,7 +7,7 @@ description: Opal's Config account, which the Admin controls, and the Fee an Int
 
 The Config account lives at the PDA with seed `config`. Its `params` field holds these values in a `ConfigParams` structure.
 
-- the Admin, Opal's own key;
+- the Admin's address;
 - one Fee mint shared by both Routes;
 - `independent_panel_fee` and `reviewed_panel_fee`, in the Fee token's minor units;
 - the treasury, the token account of the Fee mint that receives Fees;

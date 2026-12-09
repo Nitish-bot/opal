@@ -7,19 +7,20 @@ use {
         get_error_code,
         question::{
             build_self_paid_create_question_instruction, build_void_after_deadline_instruction,
-            create_payer, create_yes_no_arguments, get_question_address, set_up_with_fees, Payer,
-            RouteWithPanel,
+            create_payer, create_yes_no_arguments, get_question_address, reviewed_panel,
+            set_up_with_fees, Payer, RouteWithPanel,
         },
         TestEnv, DEVNET_USDC,
     },
     litesvm::types::TransactionResult,
-    opal::{Question, ReviewConfig, VOID_ANSWER},
+    opal::{Question, VOID_ANSWER},
     solana_signer::Signer,
 };
 
 /// 1.25 USDC, in minor units.
 const INDEPENDENT_PANEL_FEE: u64 = 1_250_000;
 const REVIEWED_PANEL_FEE: u64 = 2_000_000;
+const REVIEW_WINDOW: u64 = 60;
 
 #[allow(clippy::result_large_err)]
 fn create_question(
@@ -31,14 +32,6 @@ fn create_question(
     let instruction =
         build_self_paid_create_question_instruction(env, payer, id, create_yes_no_arguments(route));
     env.send_transaction(&[instruction], &[&payer.keypair])
-}
-
-fn reviewed_panel() -> RouteWithPanel {
-    RouteWithPanel::Reviewed(ReviewConfig {
-        reviewer: Pubkey::new_unique(),
-        reviewer_can_overrule: false,
-        review_window: 60,
-    })
 }
 
 #[test]
@@ -55,7 +48,7 @@ fn creation_moves_exactly_each_routes_fee_to_the_treasury() {
     );
     assert_eq!(env.get_token_balance(&treasury), INDEPENDENT_PANEL_FEE);
 
-    create_question(&mut env, &payer, 2, reviewed_panel()).unwrap();
+    create_question(&mut env, &payer, 2, reviewed_panel(REVIEW_WINDOW)).unwrap();
 
     assert_eq!(env.get_token_balance(&payer.token_account), 0);
     assert_eq!(
@@ -80,7 +73,7 @@ fn creation_fails_when_the_payer_cannot_pay_the_fee() {
 fn a_payer_without_usdc_creates_a_question_when_the_fee_is_zero() {
     for (independent_panel_fee, reviewed_panel_fee, route) in [
         (0, REVIEWED_PANEL_FEE, RouteWithPanel::Independent),
-        (INDEPENDENT_PANEL_FEE, 0, reviewed_panel()),
+        (INDEPENDENT_PANEL_FEE, 0, reviewed_panel(REVIEW_WINDOW)),
     ] {
         let mut env = set_up_with_fees(independent_panel_fee, reviewed_panel_fee);
         let payer = create_payer(&mut env, 0);
@@ -100,7 +93,7 @@ fn a_payer_without_usdc_creates_a_question_when_the_fee_is_zero() {
 fn the_treasury_keeps_the_fee_when_the_answer_is_void() {
     let mut env = set_up_with_fees(INDEPENDENT_PANEL_FEE, REVIEWED_PANEL_FEE);
     let payer = create_payer(&mut env, REVIEWED_PANEL_FEE);
-    create_question(&mut env, &payer, 1, reviewed_panel()).unwrap();
+    create_question(&mut env, &payer, 1, reviewed_panel(REVIEW_WINDOW)).unwrap();
     let question = get_question_address(&payer.keypair.pubkey(), 1);
 
     env.set_unix_timestamp(env.read_account::<Question>(&question).deadline);

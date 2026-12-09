@@ -4,7 +4,10 @@ use {
             build_forwarder_report_instruction, build_report_payload, CONFIGURED_WORKFLOW,
         },
         get_error_code, get_events,
-        question::{build_request_attempt_instruction, create_yes_no_question, set_up, ASK_TIME},
+        question::{
+            build_request_attempt_instruction, create_yes_no_question, set_up_with_zero_fees,
+            ASK_TIME,
+        },
         TestEnv, MOCK_FORWARDER_STATE,
     },
     anchor_lang::prelude::Pubkey,
@@ -25,7 +28,7 @@ pub const NO_ANSWER: u8 = 255;
 /// Question's address and a funded signer that requests Attempts and pays for
 /// reports, as CRE's simulator does.
 pub fn set_up_question() -> (TestEnv, Pubkey, Keypair) {
-    let mut env = set_up();
+    let mut env = set_up_with_zero_fees();
     let question = create_yes_no_question(&mut env, 1);
     let signer = env.create_funded_keypair();
     (env, question, signer)

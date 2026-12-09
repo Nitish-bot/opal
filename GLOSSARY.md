@@ -17,7 +17,7 @@ Any program that creates **Questions** and acts on their **Answers**. Usually it
 _Avoid_: Operator, customer
 
 **Admin**:
-Opal's own key. It sets each **Route**'s **Fee** and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
+Opal's own address. It sets each **Route**'s **Fee** and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
 _Avoid_: Owner, authority, operator
 
 **Threshold**:

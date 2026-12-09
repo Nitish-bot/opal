@@ -88,6 +88,8 @@ The tools in `workflow/answer-question/devnet/` run from `workflow/answer-questi
 
 ### Deploying Opal and Its Config
 
+The per-Route Fee layout requires a freshly initialized Config. Start with a fresh devnet deployment if your current deployment has a single-Fee Config.
+
 From `anchor/`, with the program's private key in `anchor/target/deploy/opal-keypair.json`:
 
 ```
