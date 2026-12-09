@@ -10,6 +10,10 @@ When a change alters a decision, update the ticket's spec if it has one, and `RE
 
 The website for opalhq.xyz lives in `site/`. Its words are in `site/GLOSSARY.md`, and its rules are in `site/AGENTS.md`. For website work, read those rather than the rest of this file. Program work doesn't touch `site/`, except under the rule above.
 
+## Project knowledge
+
+Keep what you learn about this project in the repo, not in an agent's private memory, so every agent works from the same facts and their changes are reviewed: a rule or decision in this file, `site/AGENTS.md`, `README.md` or a glossary, and open work or a bug in a GitHub issue. Agent memory is only for how a person likes to work across projects.
+
 ## Agent skills
 
 - **Issue tracker:** GitHub Issues on the upstream repo `jewl-labs/opal`, not the fork. See `docs/agents/issue-tracker.md`.
