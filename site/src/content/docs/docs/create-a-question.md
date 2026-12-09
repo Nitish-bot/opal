@@ -103,7 +103,7 @@ Creation fails with:
 
 ## Transaction size
 
-Onchain, the Question stores only the Specification's Arweave address, byte length and SHA-256 hash, plus how many Outcomes it lists. That keeps creation small: at its largest, on the Reviewed panel with a separate creator and payer and every optional field filled, a test checks that the creation transaction stays within 700 bytes, and the same test checks the Trusted attester's. It fits a 1,232-byte legacy transaction with room for your own market-creation instructions. If you need more room, use a v0 transaction with an address lookup table.
+Onchain, the Question stores only the Specification's Arweave address, byte length and SHA-256 hash, plus how many Outcomes it lists. That keeps creation small: on every Route, with a separate creator and payer and every optional field filled, a test checks that the creation transaction stays within 700 bytes. It fits a 1,232-byte legacy transaction with room for your own market-creation instructions. If you need more room, use a v0 transaction with an address lookup table.
 
 ## Bind your market to an Outcome
 

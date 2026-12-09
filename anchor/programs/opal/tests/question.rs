@@ -312,31 +312,32 @@ fn creation_on_either_route_accepts_config_at_every_limit() {
 }
 
 /// The most an Integrator's creation transaction can take, leaving the rest
-/// of a 1,232-byte legacy transaction for its own instructions.
+/// of a 1,232-byte legacy transaction for its own instructions. AGENTS.md
+/// keeps every Route's creation within it, so this test covers every Route.
 const MAXIMUM_CREATION_TRANSACTION_SIZE: usize = 700;
 
 #[test]
-fn creation_on_the_reviewed_panel_and_the_trusted_attester_fits_in_700_bytes_of_a_legacy_transaction(
-) {
+fn creation_on_every_route_fits_in_700_bytes_of_a_legacy_transaction() {
     let mut env = set_up_with_zero_fees();
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
-    // The Reviewed panel's instruction takes the most configuration fields, and every
-    // optional one is set, so it is the largest creation instruction.
-    let mut reviewed_panel_arguments = create_yes_no_arguments(reviewed_panel(SECONDS_PER_HOUR));
-    reviewed_panel_arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
-    reviewed_panel_arguments.panel_config = Some(PanelConfig {
+    let panel_config = PanelConfig {
         attempt_interval: SECONDS_PER_HOUR,
         minimum_confidence: 90,
-    });
-    let mut trusted_attester_arguments =
-        create_yes_no_arguments(trusted_attester(Pubkey::new_unique()));
-    trusted_attester_arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
+    };
+    let routes = [
+        RouteArguments::Independent,
+        reviewed_panel(SECONDS_PER_HOUR),
+        trusted_attester(Pubkey::new_unique()),
+    ];
 
-    for (id, arguments) in [
-        (1, reviewed_panel_arguments),
-        (2, trusted_attester_arguments),
-    ] {
+    for (id, route) in (1..).zip(routes) {
+        // A separate creator and payer, and every optional field set.
+        let mut arguments = create_yes_no_arguments(route.clone());
+        arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
+        if !matches!(route, RouteArguments::TrustedAttester(_)) {
+            arguments.panel_config = Some(panel_config.clone());
+        }
         let instruction =
             build_create_question_instruction(&env, &creator.pubkey(), &payer, id, arguments);
 
@@ -344,7 +345,10 @@ fn creation_on_the_reviewed_panel_and_the_trusted_attester_fits_in_700_bytes_of_
 
         // A one-byte signature count, the signatures, then the message.
         let size = 1 + 64 * transaction.signatures.len() + transaction.message.serialize().len();
-        assert!(size <= MAXIMUM_CREATION_TRANSACTION_SIZE, "{size} bytes");
+        assert!(
+            size <= MAXIMUM_CREATION_TRANSACTION_SIZE,
+            "{route:?}: {size} bytes"
+        );
         env.svm.send_transaction(transaction).unwrap();
     }
 }
