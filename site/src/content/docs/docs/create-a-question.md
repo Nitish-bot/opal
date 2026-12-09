@@ -11,6 +11,7 @@ The Route is how the Question gets its Answer, and it never changes. Each Route 
 
 - **Independent panel**, `create_independent_panel_question`: the Panel answers, and its Answer is final as soon as it is posted.
 - **Reviewed panel**, `create_reviewed_panel_question`: the Reviewer you name can Veto while the Question is Pending or during the Review window. A Veto makes the Answer Void and final at once. During the Review window, the Reviewer can also Overrule the posted Answer if you allow it.
+- **Trusted attester**, `create_trusted_attester_question`: no Panel runs. The Attester you name, such as your multisig or a PDA of your own program, posts the Answer itself, final at once. See [The Trusted attester](/docs/trusted-attester/).
 
 ## The instructions
 
@@ -27,11 +28,17 @@ create_reviewed_panel_question(
     panel_config: Option<PanelConfig>,
     review_config: ReviewConfig,
 )
+
+create_trusted_attester_question(
+    id: u64,
+    question_config: QuestionConfig,
+    attest_config: AttestConfig,
+)
 ```
 
 The Question lives at the PDA with seeds `question`, the creator's address and `id` as little-endian bytes. The creator chooses `id`, so one creator can make as many Questions as it needs.
 
-The creator signs: a keypair, or a PDA your program signs for with `invoke_signed`, which is then recorded as the creator. A payer, which may be the same signer, pays the account's rent and the [Fee](/docs/admin-and-fee/). Both instructions take the same accounts. Besides the creator, the payer and the Question, they are:
+The creator signs: a keypair, or a PDA your program signs for with `invoke_signed`, which is then recorded as the creator. A payer, which may be the same signer, pays the account's rent and the [Fee](/docs/admin-and-fee/). All three instructions take the same accounts. Besides the creator, the payer and the Question, they are:
 
 - the Config, at the PDA with seed `config`;
 - the Fee mint, as the Config names it;
@@ -54,7 +61,7 @@ Creation moves the chosen Route's Fee, as the Config holds it then, from the pay
 
 ## Panel configuration
 
-`PanelConfig` applies on both Routes, since each starts with the Panel. Pass `None` for the defaults, or `Some` with both fields set.
+`PanelConfig` applies on the Independent panel and the Reviewed panel, since each starts with the Panel. Pass `None` for the defaults, or `Some` with both fields set.
 
 | Field | What it sets | Allowed | Default |
 | --- | --- | --- | --- |
@@ -75,6 +82,14 @@ The Minimum confidence is how sure the Panel must be of its pick before it becom
 | `reviewer_can_overrule` | Whether the Reviewer may Overrule, not only Veto | |
 | `review_window` | The Review window, in seconds | 1 second to 10 days |
 
+## Attest configuration
+
+`AttestConfig` applies only on the Trusted attester.
+
+| Field | What it sets |
+| --- | --- |
+| `attester` | The Attester's address: any address that can sign, directly or through a CPI |
+
 ## Errors
 
 Creation fails with:
@@ -82,13 +97,13 @@ Creation fails with:
 - `InvalidOutcomeCount` unless there are 2 to 32 Outcomes;
 - `InvalidSpecificationLength` unless the Specification is 1 to 5,000 bytes;
 - `InvalidDeadline` unless the Deadline is 1 second to 100 years after the Ask time;
-- `InvalidAttemptInterval` unless Attempts are 15 minutes to 10 days apart;
-- `InvalidMinimumConfidence` unless the Minimum confidence is 51 to 100;
+- `InvalidAttemptInterval`, on a Route with the Panel, unless Attempts are 15 minutes to 10 days apart;
+- `InvalidMinimumConfidence`, on a Route with the Panel, unless the Minimum confidence is 51 to 100;
 - `InvalidReviewWindow`, on the Reviewed panel, unless the Review window is 1 second to 10 days.
 
 ## Transaction size
 
-Onchain, the Question stores only the Specification's Arweave address, byte length and SHA-256 hash, plus how many Outcomes it lists. That keeps creation small: at its largest, on the Reviewed panel with a separate creator and payer and every optional field filled, a test checks that the creation transaction stays within 700 bytes. It fits a 1,232-byte legacy transaction with room for your own market-creation instructions. If you need more room, use a v0 transaction with an address lookup table.
+Onchain, the Question stores only the Specification's Arweave address, byte length and SHA-256 hash, plus how many Outcomes it lists. That keeps creation small: at its largest, on the Reviewed panel with a separate creator and payer and every optional field filled, a test checks that the creation transaction stays within 700 bytes, and the same test checks the Trusted attester's. It fits a 1,232-byte legacy transaction with room for your own market-creation instructions. If you need more room, use a v0 transaction with an address lookup table.
 
 ## Bind your market to an Outcome
 

@@ -20,6 +20,7 @@ export enum Decider {
   Reviewer,
   AttemptsExceeded,
   DeadlineExceeded,
+  Attester,
 }
 
 export type DeciderArgs = Decider;

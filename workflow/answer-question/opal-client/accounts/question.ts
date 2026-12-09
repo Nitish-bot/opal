@@ -51,6 +51,8 @@ import {
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
+  getAttestConfigDecoder,
+  getAttestConfigEncoder,
   getDeciderDecoder,
   getDeciderEncoder,
   getPanelConfigDecoder,
@@ -63,6 +65,8 @@ import {
   getRouteEncoder,
   getSpecificationDecoder,
   getSpecificationEncoder,
+  type AttestConfig,
+  type AttestConfigArgs,
   type Decider,
   type DeciderArgs,
   type PanelConfig,
@@ -99,6 +103,8 @@ export type Question = {
   panelConfig: Option<PanelConfig>;
   /** `Some` only on the Reviewed panel. */
   reviewConfig: Option<ReviewConfig>;
+  /** `Some` only on the Trusted attester. */
+  attestConfig: Option<AttestConfig>;
   countedAttempts: number;
   /** The number of the latest Attempt request, or 0 before the first. */
   requestNumber: number;
@@ -133,6 +139,8 @@ export type QuestionArgs = {
   panelConfig: OptionOrNullable<PanelConfigArgs>;
   /** `Some` only on the Reviewed panel. */
   reviewConfig: OptionOrNullable<ReviewConfigArgs>;
+  /** `Some` only on the Trusted attester. */
+  attestConfig: OptionOrNullable<AttestConfigArgs>;
   countedAttempts: number;
   /** The number of the latest Attempt request, or 0 before the first. */
   requestNumber: number;
@@ -169,6 +177,7 @@ export function getQuestionEncoder(): Encoder<QuestionArgs> {
       ["deadline", getI64Encoder()],
       ["panelConfig", getOptionEncoder(getPanelConfigEncoder())],
       ["reviewConfig", getOptionEncoder(getReviewConfigEncoder())],
+      ["attestConfig", getOptionEncoder(getAttestConfigEncoder())],
       ["countedAttempts", getU8Encoder()],
       ["requestNumber", getU32Encoder()],
       ["requestedAt", getOptionEncoder(getI64Encoder())],
@@ -197,6 +206,7 @@ export function getQuestionDecoder(): Decoder<Question> {
     ["deadline", getI64Decoder()],
     ["panelConfig", getOptionDecoder(getPanelConfigDecoder())],
     ["reviewConfig", getOptionDecoder(getReviewConfigDecoder())],
+    ["attestConfig", getOptionDecoder(getAttestConfigDecoder())],
     ["countedAttempts", getU8Decoder()],
     ["requestNumber", getU32Decoder()],
     ["requestedAt", getOptionDecoder(getI64Decoder())],

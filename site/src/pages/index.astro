@@ -53,7 +53,7 @@ const problems = [
   },
   {
     title: "Grow without rebuilding",
-    text: "A new venue starts with one key deciding everything, then outgrows it. With Opal you pick the route per question, so you move to a stronger one on your next question, on the same integration.",
+    text: "A new venue starts on the trusted attester, with one address it trusts deciding everything, then outgrows it. With Opal you pick the route per question, so you move to a stronger one on your next question, on the same integration.",
   },
 ];
 
@@ -92,7 +92,7 @@ const trust = [
 ];
 
 const live = [
-  { route: "key", text: "One key you name, which may be a multisig, posts the answer." },
+  { route: "trusted attester", text: "One address you name, such as a multisig or your own program, posts the answer." },
   { route: "independent panel", text: "A panel of LLMs posts the answer." },
   { route: "reviewed panel", text: "A panel posts the answer, and in its review window your reviewer can veto it, or overrule it if you allow." },
 ];
@@ -100,15 +100,15 @@ const live = [
 const faq = [
   {
     q: "What does void mean?",
-    a: "Void is the answer when a question can't be answered: the panel finds no outcome in three attempts, the deadline passes first, or a reviewer vetoes the answer. What void means for your market's funds is up to you, so say so before anyone trades.",
+    a: "Void is the answer when a question can't be answered: the panel finds no outcome in three attempts, the deadline passes first, a reviewer vetoes the answer, or the attester posts void. What void means for your market's funds is up to you, so say so before anyone trades.",
   },
   {
-    q: "Which routes are there besides key and the reviewed panel?",
+    q: "Which routes are there besides the trusted attester and the reviewed panel?",
     a: "The independent panel, a panel on its own whose answer is final as soon as it is posted, is live too. Panel → vote, where voters can change the panel's answer, comes next.",
   },
   {
     q: "Who pays the fee, and in what?",
-    a: "The independent panel and the reviewed panel each have their own fee. The payer you name pays that route's fee in USDC when you create the question.",
+    a: "The independent panel, the reviewed panel and the trusted attester each have their own fee. The payer you name pays that route's fee in USDC when you create the question.",
   },
   {
     q: "What happens if the panel can't decide?",
@@ -163,7 +163,7 @@ const faq = [
   <section class="section wrap" id="routes" aria-labelledby="routes-heading">
     <div class="gap">
       <p class="mono">routes · to come</p>
-      <h2 id="routes-heading">Start with a key, grow into what your market needs</h2>
+      <h2 id="routes-heading">Start with a trusted attester, grow into what your market needs</h2>
     </div>
   </section>
 

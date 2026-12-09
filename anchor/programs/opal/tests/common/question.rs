@@ -6,7 +6,7 @@ use {
         InstructionData, ToAccountMetas,
     },
     anchor_spl::token::spl_token,
-    opal::{ConfigParams, PanelConfig, QuestionConfig, ReviewConfig, Specification},
+    opal::{AttestConfig, ConfigParams, PanelConfig, QuestionConfig, ReviewConfig, Specification},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -19,24 +19,26 @@ pub const SPECIFICATION: Specification = Specification {
     sha256: [9; 32],
 };
 
-/// The Route with a Panel Step a test creates a Question on, with the Review
-/// configuration the Reviewed panel takes.
+/// The Route a test creates a Question on, with the Step configuration only
+/// that Route takes.
 #[derive(Clone, Debug)]
-pub enum RouteWithPanel {
+pub enum RouteArguments {
     Independent,
     Reviewed(ReviewConfig),
+    TrustedAttester(AttestConfig),
 }
 
-/// The arguments of the creation instruction for `route`.
+/// The arguments of the creation instruction for `route`. `panel_config` must
+/// be `None` on the Trusted attester, whose instruction takes none.
 #[derive(Clone, Debug)]
 pub struct CreationArguments {
     pub question_config: QuestionConfig,
     pub panel_config: Option<PanelConfig>,
-    pub route: RouteWithPanel,
+    pub route: RouteArguments,
 }
 
 /// A Yes/No Question on `route`, with the default Deadline and Panel configuration.
-pub fn create_yes_no_arguments(route: RouteWithPanel) -> CreationArguments {
+pub fn create_yes_no_arguments(route: RouteArguments) -> CreationArguments {
     CreationArguments {
         question_config: QuestionConfig {
             specification: SPECIFICATION,
@@ -49,12 +51,16 @@ pub fn create_yes_no_arguments(route: RouteWithPanel) -> CreationArguments {
     }
 }
 
-pub fn reviewed_panel(review_window: u64) -> RouteWithPanel {
-    RouteWithPanel::Reviewed(ReviewConfig {
+pub fn reviewed_panel(review_window: u64) -> RouteArguments {
+    RouteArguments::Reviewed(ReviewConfig {
         reviewer: Pubkey::new_unique(),
         reviewer_can_overrule: true,
         review_window,
     })
+}
+
+pub fn trusted_attester(attester: Pubkey) -> RouteArguments {
+    RouteArguments::TrustedAttester(AttestConfig { attester })
 }
 
 pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
@@ -66,15 +72,20 @@ pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
 }
 
 pub fn set_up_with_zero_fees() -> TestEnv {
-    set_up_with_fees(0, 0)
+    set_up_with_fees(0, 0, 0)
 }
 
-pub fn set_up_with_fees(independent_panel_fee: u64, reviewed_panel_fee: u64) -> TestEnv {
+pub fn set_up_with_fees(
+    independent_panel_fee: u64,
+    reviewed_panel_fee: u64,
+    trusted_attester_fee: u64,
+) -> TestEnv {
     let mut env = TestEnv::new();
     let params = create_mock_forwarder_config_params(&mut env);
     env.initialize_config(ConfigParams {
         independent_panel_fee,
         reviewed_panel_fee,
+        trusted_attester_fee,
         ..params
     });
     env
@@ -126,19 +137,31 @@ pub fn build_create_question_instruction(
         route,
     } = arguments;
     let data = match route {
-        RouteWithPanel::Independent => opal::instruction::CreateIndependentPanelQuestion {
+        RouteArguments::Independent => opal::instruction::CreateIndependentPanelQuestion {
             id,
             question_config,
             panel_config,
         }
         .data(),
-        RouteWithPanel::Reviewed(review_config) => opal::instruction::CreateReviewedPanelQuestion {
+        RouteArguments::Reviewed(review_config) => opal::instruction::CreateReviewedPanelQuestion {
             id,
             question_config,
             panel_config,
             review_config,
         }
         .data(),
+        RouteArguments::TrustedAttester(attest_config) => {
+            assert!(
+                panel_config.is_none(),
+                "the Trusted attester takes no Panel configuration"
+            );
+            opal::instruction::CreateTrustedAttesterQuestion {
+                id,
+                question_config,
+                attest_config,
+            }
+            .data()
+        }
     };
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
@@ -174,7 +197,7 @@ pub fn create_yes_no_question(env: &mut TestEnv, id: u64) -> Pubkey {
     create_question(
         env,
         id,
-        create_yes_no_arguments(RouteWithPanel::Independent),
+        create_yes_no_arguments(RouteArguments::Independent),
     )
 }
 

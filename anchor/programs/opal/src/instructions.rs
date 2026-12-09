@@ -1,6 +1,8 @@
 pub mod admin;
+pub mod attest;
 pub mod create_independent_panel_question;
 pub mod create_reviewed_panel_question;
+pub mod create_trusted_attester_question;
 pub mod finalize;
 pub mod on_report;
 pub mod overrule;
@@ -10,8 +12,10 @@ pub mod veto;
 pub mod void_after_deadline;
 
 pub use admin::*;
+pub use attest::*;
 pub use create_independent_panel_question::*;
 pub use create_reviewed_panel_question::*;
+pub use create_trusted_attester_question::*;
 pub use finalize::*;
 pub use on_report::*;
 pub use overrule::*;

@@ -44,8 +44,10 @@ import {
   type QuestionArgs,
 } from "../accounts";
 import {
+  getAttestInstruction,
   getCreateIndependentPanelQuestionInstructionAsync,
   getCreateReviewedPanelQuestionInstructionAsync,
+  getCreateTrustedAttesterQuestionInstructionAsync,
   getFinalizeInstruction,
   getInitializeConfigInstructionAsync,
   getOnReportInstructionAsync,
@@ -54,8 +56,10 @@ import {
   getUpdateConfigInstructionAsync,
   getVetoInstruction,
   getVoidAfterDeadlineInstruction,
+  parseAttestInstruction,
   parseCreateIndependentPanelQuestionInstruction,
   parseCreateReviewedPanelQuestionInstruction,
+  parseCreateTrustedAttesterQuestionInstruction,
   parseFinalizeInstruction,
   parseInitializeConfigInstruction,
   parseOnReportInstruction,
@@ -64,14 +68,18 @@ import {
   parseUpdateConfigInstruction,
   parseVetoInstruction,
   parseVoidAfterDeadlineInstruction,
+  type AttestInput,
   type CreateIndependentPanelQuestionAsyncInput,
   type CreateReviewedPanelQuestionAsyncInput,
+  type CreateTrustedAttesterQuestionAsyncInput,
   type FinalizeInput,
   type InitializeConfigAsyncInput,
   type OnReportAsyncInput,
   type OverruleInput,
+  type ParsedAttestInstruction,
   type ParsedCreateIndependentPanelQuestionInstruction,
   type ParsedCreateReviewedPanelQuestionInstruction,
+  type ParsedCreateTrustedAttesterQuestionInstruction,
   type ParsedFinalizeInstruction,
   type ParsedInitializeConfigInstruction,
   type ParsedOnReportInstruction,
@@ -200,8 +208,10 @@ export function identifyOpalEvent(
 }
 
 export enum OpalInstruction {
+  Attest,
   CreateIndependentPanelQuestion,
   CreateReviewedPanelQuestion,
+  CreateTrustedAttesterQuestion,
   Finalize,
   InitializeConfig,
   OnReport,
@@ -216,6 +226,17 @@ export function identifyOpalInstruction(
   instruction: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
 ): OpalInstruction {
   const data = "data" in instruction ? instruction.data : instruction;
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([83, 148, 120, 119, 144, 139, 117, 160]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.Attest;
+  }
   if (
     containsBytes(
       data,
@@ -237,6 +258,17 @@ export function identifyOpalInstruction(
     )
   ) {
     return OpalInstruction.CreateReviewedPanelQuestion;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([69, 241, 215, 147, 46, 202, 250, 112]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.CreateTrustedAttesterQuestion;
   }
   if (
     containsBytes(
@@ -336,11 +368,17 @@ export type ParsedOpalInstruction<
   TProgram extends string = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji",
 > =
   | ({
+      instructionType: OpalInstruction.Attest;
+    } & ParsedAttestInstruction<TProgram>)
+  | ({
       instructionType: OpalInstruction.CreateIndependentPanelQuestion;
     } & ParsedCreateIndependentPanelQuestionInstruction<TProgram>)
   | ({
       instructionType: OpalInstruction.CreateReviewedPanelQuestion;
     } & ParsedCreateReviewedPanelQuestionInstruction<TProgram>)
+  | ({
+      instructionType: OpalInstruction.CreateTrustedAttesterQuestion;
+    } & ParsedCreateTrustedAttesterQuestionInstruction<TProgram>)
   | ({
       instructionType: OpalInstruction.Finalize;
     } & ParsedFinalizeInstruction<TProgram>)
@@ -371,6 +409,13 @@ export function parseOpalInstruction<TProgram extends string>(
 ): ParsedOpalInstruction<TProgram> {
   const instructionType = identifyOpalInstruction(instruction);
   switch (instructionType) {
+    case OpalInstruction.Attest: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.Attest,
+        ...parseAttestInstruction(instruction),
+      };
+    }
     case OpalInstruction.CreateIndependentPanelQuestion: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -383,6 +428,13 @@ export function parseOpalInstruction<TProgram extends string>(
       return {
         instructionType: OpalInstruction.CreateReviewedPanelQuestion,
         ...parseCreateReviewedPanelQuestionInstruction(instruction),
+      };
+    }
+    case OpalInstruction.CreateTrustedAttesterQuestion: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.CreateTrustedAttesterQuestion,
+        ...parseCreateTrustedAttesterQuestionInstruction(instruction),
       };
     }
     case OpalInstruction.Finalize: {
@@ -466,6 +518,10 @@ export type OpalPluginAccounts = {
 };
 
 export type OpalPluginInstructions = {
+  attest: (
+    input: AttestInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getAttestInstruction> & SelfPlanAndSendFunctions;
   createIndependentPanelQuestion: (
     input: MakeOptional<CreateIndependentPanelQuestionAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -475,6 +531,11 @@ export type OpalPluginInstructions = {
     input: MakeOptional<CreateReviewedPanelQuestionAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getCreateReviewedPanelQuestionInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  createTrustedAttesterQuestion: (
+    input: MakeOptional<CreateTrustedAttesterQuestionAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCreateTrustedAttesterQuestionInstructionAsync> &
     SelfPlanAndSendFunctions;
   finalize: (
     input: FinalizeInput,
@@ -540,6 +601,14 @@ export function opalProgram(
           question: addSelfFetchFunctions(client, getQuestionCodec()),
         },
         instructions: {
+          attest: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getAttestInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           createIndependentPanelQuestion: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -555,6 +624,17 @@ export function opalProgram(
             addSelfPlanAndSendFunctions(
               client,
               getCreateReviewedPanelQuestionInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                {
+                  programAddress:
+                    instructionConfig?.programAddress ?? config.programAddress,
+                },
+              ),
+            ),
+          createTrustedAttesterQuestion: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getCreateTrustedAttesterQuestionInstructionAsync(
                 { ...input, payer: input.payer ?? client.payer },
                 {
                   programAddress:

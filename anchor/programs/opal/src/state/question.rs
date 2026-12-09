@@ -26,6 +26,8 @@ pub struct Question {
     pub panel_config: Option<PanelConfig>,
     /// `Some` only on the Reviewed panel.
     pub review_config: Option<ReviewConfig>,
+    /// `Some` only on the Trusted attester.
+    pub attest_config: Option<AttestConfig>,
     pub counted_attempts: u8,
     /// The number of the latest Attempt request, or 0 before the first.
     pub request_number: u32,
@@ -50,9 +52,9 @@ pub struct Question {
 
 impl Question {
     /// Posts a Pending Question's Answer at `now` and emits `AnswerPosted`. On
-    /// the Independent panel the Question becomes Resolved, final at once. On
-    /// the Reviewed panel it becomes Answered, final when the Review window
-    /// that starts now ends.
+    /// the Independent panel and the Trusted attester the Question becomes
+    /// Resolved, final at once. On the Reviewed panel it becomes Answered,
+    /// final when the Review window that starts now ends.
     pub fn post_answer(
         &mut self,
         address: Pubkey,
@@ -61,7 +63,7 @@ impl Question {
         now: i64,
     ) -> Result<()> {
         let (state, final_at) = match self.route {
-            Route::IndependentPanel => (QuestionState::Resolved, now),
+            Route::IndependentPanel | Route::TrustedAttester => (QuestionState::Resolved, now),
             Route::ReviewedPanel => {
                 let review_window = i64::try_from(self.get_review_config()?.review_window)
                     .map_err(|_| OpalError::Overflow)?;
@@ -115,6 +117,14 @@ impl Question {
             .as_ref()
             .ok_or_else(|| OpalError::NotReviewedPanel.into())
     }
+
+    /// The Attest configuration, which only a Question on the Trusted attester
+    /// has.
+    pub fn get_attest_config(&self) -> Result<&AttestConfig> {
+        self.attest_config
+            .as_ref()
+            .ok_or_else(|| OpalError::NotTrustedAttester.into())
+    }
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]
@@ -132,6 +142,9 @@ pub enum Route {
     IndependentPanel,
     /// The Panel, then Review.
     ReviewedPanel,
+    /// Attest alone: the Attester the Integrator names posts the Answer, final
+    /// at once.
+    TrustedAttester,
 }
 
 /// The Question's Specification file on Arweave.
@@ -152,6 +165,7 @@ pub enum Decider {
     AttemptsExceeded,
     /// The Deadline passed while the Question was Pending.
     DeadlineExceeded,
+    Attester,
 }
 
 /// What an Integrator chooses for a Question on every Route.
@@ -182,4 +196,13 @@ pub struct ReviewConfig {
     /// Seconds after the Answer is posted during which the Reviewer can act,
     /// from 1 second to 10 days.
     pub review_window: u64,
+}
+
+/// The Attest configuration on the Trusted attester.
+#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
+pub struct AttestConfig {
+    /// The address that posts the Answer, signing directly or through a CPI.
+    /// Opal checks nothing about its Answer but that it names an Outcome or
+    /// Void: checking the Specification's rules is up to the Attester.
+    pub attester: Pubkey,
 }

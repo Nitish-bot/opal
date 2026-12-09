@@ -1,14 +1,10 @@
 # Opal website
 
-The words used to talk about opalhq.xyz: its landing page, docs, blog and contact page. Product words the program already has, such as **Question**, **Outcome**, **Answer**, **Reviewer**, **Integrator**, **Route**, **Step**, **Panel** and **Review**, are defined in the root [GLOSSARY.md](../GLOSSARY.md). This file adds the product words the site uses ahead of the program, then the site's own words.
+The words used to talk about opalhq.xyz: its landing page, docs, blog and contact page. Product words the program already has, such as **Question**, **Outcome**, **Answer**, **Reviewer**, **Integrator**, **Route**, **Step**, **Panel** and **Review**, are defined in the root [GLOSSARY.md](../GLOSSARY.md). So is the **Trusted attester**, the **Route** on which one address the Integrator names, the **Attester**, posts the Answer; the site calls it that, not "key". This file adds the product words the site uses ahead of the program, then the site's own words.
 
 ## Language
 
 ### Product words the site uses
-
-**Key**:
-A **Step** in which one key the **Integrator** names, which may be a multisig, posts the **Answer**. On its own it is also a **Route**: the one a new market usually starts on.
-_Avoid_: Admin, owner, manual
 
 **Vote**:
 A **Step** in which a fixed list of **Voters** picks the **Outcome**. On its own it is also a **Route**.

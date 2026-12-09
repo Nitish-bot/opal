@@ -8,9 +8,9 @@ pub enum OpalError {
     NotAdmin,
     #[msg("A time, duration or count is too large")]
     Overflow,
-    #[msg("Attempts can't be requested before the Question's Ask time")]
+    #[msg("It's before the Question's Ask time")]
     BeforeAskTime,
-    #[msg("Attempts can't be requested at or after the Question's Deadline")]
+    #[msg("It's at or after the Question's Deadline")]
     AtOrAfterDeadline,
     #[msg("The Question isn't Pending")]
     QuestionNotPending,
@@ -48,6 +48,10 @@ pub enum OpalError {
     NotReviewedPanel,
     #[msg("The Question's Route has no Panel Step")]
     NoPanelStep,
+    #[msg("The Question isn't on the Trusted attester")]
+    NotTrustedAttester,
+    #[msg("Only the Question's Attester can post its Answer")]
+    NotAttester,
     #[msg("Only the Question's Reviewer can Veto or Overrule it")]
     NotReviewer,
     #[msg("The Question's Answer is final")]
