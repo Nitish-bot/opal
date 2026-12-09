@@ -10,7 +10,7 @@ pub struct OverruleAccountConstraints<'info> {
     #[account(
         mut,
         constraint = question.route == Route::ReviewedPanel @ OpalError::NotReviewedPanel,
-        constraint = question.get_review_settings()?.reviewer == reviewer.key()
+        constraint = question.get_review_config()?.reviewer == reviewer.key()
             @ OpalError::NotReviewer
     )]
     pub question: Account<'info, Question>,
@@ -27,7 +27,7 @@ pub fn handle_overrule(context: Context<OverruleAccountConstraints>, outcome: u8
         OpalError::QuestionNotAnswered
     );
     require!(
-        question.get_review_settings()?.reviewer_can_overrule,
+        question.get_review_config()?.reviewer_can_overrule,
         OpalError::OverruleNotAllowed
     );
     require!(outcome < question.outcome_count, OpalError::InvalidOutcome);

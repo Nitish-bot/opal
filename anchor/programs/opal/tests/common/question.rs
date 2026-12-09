@@ -1,12 +1,12 @@
 use {
-    super::{forwarder::create_mock_forwarder_settings, get_config_address, TestEnv},
+    super::{forwarder::create_mock_forwarder_config_params, get_config_address, TestEnv},
     anchor_lang::{
         prelude::Pubkey,
         solana_program::{instruction::Instruction, system_program},
         InstructionData, ToAccountMetas,
     },
     anchor_spl::token::spl_token,
-    opal::{ConfigSettings, PanelSettings, QuestionSettings, ReviewSettings, Specification},
+    opal::{ConfigParams, PanelConfig, QuestionConfig, ReviewConfig, Specification},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -19,32 +19,32 @@ pub const SPECIFICATION: Specification = Specification {
     sha256: [9; 32],
 };
 
-/// The Panel Route a test creates a Question on, with the Review settings the
+/// The Panel Route a test creates a Question on, with the Review configuration the
 /// Reviewed panel takes.
 #[derive(Clone, Debug)]
 pub enum PanelRoute {
     Independent,
-    Reviewed(ReviewSettings),
+    Reviewed(ReviewConfig),
 }
 
 /// The arguments of the creation instruction for `route`.
 #[derive(Clone, Debug)]
 pub struct CreationArguments {
-    pub question_settings: QuestionSettings,
-    pub panel_settings: Option<PanelSettings>,
+    pub question_config: QuestionConfig,
+    pub panel_config: Option<PanelConfig>,
     pub route: PanelRoute,
 }
 
-/// A Yes/No Question on `route`, with the default Deadline and Panel settings.
+/// A Yes/No Question on `route`, with the default Deadline and Panel configuration.
 pub fn create_yes_no_arguments(route: PanelRoute) -> CreationArguments {
     CreationArguments {
-        question_settings: QuestionSettings {
+        question_config: QuestionConfig {
             specification: SPECIFICATION,
             outcome_count: 2,
             ask_time: ASK_TIME,
             deadline: None,
         },
-        panel_settings: None,
+        panel_config: None,
         route,
     }
 }
@@ -61,10 +61,10 @@ pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
 /// USDC.
 pub fn set_up_with_fee(fee_amount: u64) -> TestEnv {
     let mut env = TestEnv::new();
-    let settings = create_mock_forwarder_settings(&mut env);
-    env.initialize_config(ConfigSettings {
+    let params = create_mock_forwarder_config_params(&mut env);
+    env.initialize_config(ConfigParams {
         fee_amount,
-        ..settings
+        ..params
     });
     env
 }
@@ -110,22 +110,22 @@ pub fn build_create_question_instruction(
         system_program: system_program::ID,
     };
     let CreationArguments {
-        question_settings,
-        panel_settings,
+        question_config,
+        panel_config,
         route,
     } = arguments;
     let data = match route {
         PanelRoute::Independent => opal::instruction::CreateIndependentPanelQuestion {
             id,
-            question_settings,
-            panel_settings,
+            question_config,
+            panel_config,
         }
         .data(),
-        PanelRoute::Reviewed(review_settings) => opal::instruction::CreateReviewedPanelQuestion {
+        PanelRoute::Reviewed(review_config) => opal::instruction::CreateReviewedPanelQuestion {
             id,
-            question_settings,
-            panel_settings,
-            review_settings,
+            question_config,
+            panel_config,
+            review_config,
         }
         .data(),
     };

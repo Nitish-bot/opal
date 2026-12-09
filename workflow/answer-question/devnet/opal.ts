@@ -32,8 +32,8 @@ import {
 	getInitializeConfigInstructionAsync,
 	getRequestAttemptInstruction,
 	OPAL_PROGRAM_ADDRESS,
-	type PanelSettingsArgs,
-	type ReviewSettingsArgs,
+	type PanelConfigArgs,
+	type ReviewConfigArgs,
 	Route,
 	type SpecificationArgs,
 } from '../opal-client'
@@ -125,7 +125,7 @@ export const initializeConfig = async (
 			upgradeAuthority,
 			programData,
 			treasury,
-			settings: {
+			params: {
 				admin: upgradeAuthority.address,
 				feeMint: DEVNET_USDC,
 				feeAmount: 0n,
@@ -146,10 +146,10 @@ export type QuestionInput = {
 	askTime: bigint
 	// Opal's defaults apply to these two when they are left out.
 	deadline?: bigint
-	panelSettings?: PanelSettingsArgs
+	panelConfig?: PanelConfigArgs
 } & RouteInput
 
-export type RouteInput = { route: Route.IndependentPanel } | { route: Route.ReviewedPanel; reviewSettings: ReviewSettingsArgs }
+export type RouteInput = { route: Route.IndependentPanel } | { route: Route.ReviewedPanel; reviewConfig: ReviewConfigArgs }
 
 /**
  * Creates a Question on the Route in `input`, as an Integrator paying its own
@@ -171,18 +171,18 @@ export const createQuestion = async (
 		treasury,
 		tokenProgram: TOKEN_PROGRAM_ADDRESS,
 		id,
-		questionSettings: {
+		questionConfig: {
 			specification: input.specification,
 			outcomeCount: input.outcomeCount,
 			askTime: input.askTime,
 			deadline: input.deadline ?? null,
 		},
-		panelSettings: input.panelSettings ?? null,
+		panelConfig: input.panelConfig ?? null,
 	}
 	const instruction =
 		input.route === Route.IndependentPanel
 			? await getCreateIndependentPanelQuestionInstructionAsync(creation)
-			: await getCreateReviewedPanelQuestionInstructionAsync({ ...creation, reviewSettings: input.reviewSettings })
+			: await getCreateReviewedPanelQuestionInstructionAsync({ ...creation, reviewConfig: input.reviewConfig })
 	await solana.sendTransaction(integrator, [instruction])
 	return question
 }

@@ -1,6 +1,6 @@
 use {
     crate::{
-        error::OpalError, Config, ConfigSettings, Decider, Question, QuestionState, CONFIG_SEED,
+        error::OpalError, Config, ConfigParams, Decider, Question, QuestionState, CONFIG_SEED,
         FORWARDER_AUTHORITY_SEED, MAX_COUNTED_ATTEMPTS, VOID_ANSWER, WORKFLOW_NAME_LENGTH,
         WORKFLOW_OWNER_LENGTH,
     },
@@ -13,13 +13,13 @@ use {
 #[derive(Accounts)]
 pub struct OnReportAccountConstraints<'info> {
     /// CHECK: Chainlink's forwarder program owns it; Opal only checks its address.
-    #[account(address = config.settings.forwarder_state @ OpalError::WrongForwarderState)]
+    #[account(address = config.params.forwarder_state @ OpalError::WrongForwarderState)]
     pub forwarder_state: UncheckedAccount<'info>,
 
     /// The forwarder's authority for Opal, a PDA that only the forwarder can
     /// sign for.
     #[account(
-        address = get_forwarder_authority(&config.settings) @ OpalError::WrongForwarderAuthority
+        address = get_forwarder_authority(&config.params) @ OpalError::WrongForwarderAuthority
     )]
     pub forwarder_authority: Signer<'info>,
 
@@ -51,14 +51,14 @@ struct ReportPayload {
     answer: u8,
 }
 
-fn get_forwarder_authority(settings: &ConfigSettings) -> Pubkey {
+fn get_forwarder_authority(params: &ConfigParams) -> Pubkey {
     Pubkey::find_program_address(
         &[
             FORWARDER_AUTHORITY_SEED,
-            settings.forwarder_state.as_ref(),
+            params.forwarder_state.as_ref(),
             crate::ID.as_ref(),
         ],
-        &settings.forwarder_program,
+        &params.forwarder_program,
     )
     .0
 }
@@ -68,15 +68,15 @@ pub fn handle_on_report(
     metadata: Vec<u8>,
     report: Vec<u8>,
 ) -> Result<()> {
-    let settings = &context.accounts.config.settings;
+    let params = &context.accounts.config.params;
     let metadata =
         ReportMetadata::try_from_slice(&metadata).map_err(|_| OpalError::InvalidReportMetadata)?;
     require!(
-        metadata.workflow_owner == settings.workflow_owner,
+        metadata.workflow_owner == params.workflow_owner,
         OpalError::WrongWorkflowOwner
     );
     require!(
-        metadata.workflow_name == settings.workflow_name,
+        metadata.workflow_name == params.workflow_name,
         OpalError::WrongWorkflowName
     );
     let payload =

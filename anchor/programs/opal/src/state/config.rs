@@ -6,12 +6,12 @@ use {
 #[account]
 #[derive(InitSpace)]
 pub struct Config {
-    pub settings: ConfigSettings,
+    pub params: ConfigParams,
     pub bump: u8,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
-pub struct ConfigSettings {
+pub struct ConfigParams {
     pub admin: Pubkey,
     pub fee_mint: Pubkey,
     pub fee_amount: u64,

@@ -1,7 +1,7 @@
 use {
     crate::{
-        create_question_on_route, error::OpalError, get_checked_panel_settings,
-        CreateQuestionAccountConstraints, PanelSettings, QuestionSettings, ReviewSettings, Route,
+        create_question_on_route, error::OpalError, get_checked_panel_config,
+        CreateQuestionAccountConstraints, PanelConfig, QuestionConfig, ReviewConfig, Route,
         REVIEW_WINDOW_RANGE,
     },
     anchor_lang::prelude::*,
@@ -9,25 +9,25 @@ use {
 
 /// Creates a Question on the Reviewed panel, whose Reviewer can Veto it, or
 /// Overrule its Answer if allowed, until the Review window ends. Without Panel
-/// settings, it takes the defaults.
+/// configuration, it takes the defaults.
 pub fn handle_create_reviewed_panel_question(
     context: Context<CreateQuestionAccountConstraints>,
     id: u64,
-    question_settings: QuestionSettings,
-    panel_settings: Option<PanelSettings>,
-    review_settings: ReviewSettings,
+    question_config: QuestionConfig,
+    panel_config: Option<PanelConfig>,
+    review_config: ReviewConfig,
 ) -> Result<()> {
-    let panel_settings = get_checked_panel_settings(panel_settings)?;
+    let panel_config = get_checked_panel_config(panel_config)?;
     require!(
-        REVIEW_WINDOW_RANGE.contains(&review_settings.review_window),
+        REVIEW_WINDOW_RANGE.contains(&review_config.review_window),
         OpalError::InvalidReviewWindow
     );
     create_question_on_route(
         context,
         id,
         Route::ReviewedPanel,
-        question_settings,
-        Some(panel_settings),
-        Some(review_settings),
+        question_config,
+        Some(panel_config),
+        Some(review_config),
     )
 }

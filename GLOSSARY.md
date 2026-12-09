@@ -4,6 +4,10 @@
 What Opal answers, such as "Who wins the 2028 US presidential election?" or "Will it rain in London on 1 January 2027?". It has a **Title**, a **Specification** and 2 to 32 **Outcomes**, and its **Answer** is exactly one of them, or **Void**.
 _Avoid_: Group, event, market, assertion, condition
 
+**Question configuration**:
+What the **Integrator** supplies on every **Route** when creating a **Question**. It includes the **Specification**, the number of **Outcomes**, the **Ask time** and an optional **Deadline**.
+_Avoid_: Question settings
+
 **Outcome**:
 One listed result of a **Question**, such as "Bob" or "Yes". An **Integrator**'s market binds to a Question and one of its Outcomes, and reads Yes if that Outcome is the **Answer**, No if another one is, and **Void** if the Question is.
 _Avoid_: Option, choice, candidate, leg, selection, side
@@ -55,12 +59,16 @@ _Avoid_: Bond, reward
 ### Routes
 
 **Route**:
-How a **Question** gets its **Answer**, made of one or more **Steps**. Opal offers a fixed set of Routes; the **Integrator** picks one when creating a Question, with the settings that Route allows, and it never changes for that Question. Opal offers the **Independent panel** and the **Reviewed panel**.
+How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel** or the **Reviewed panel** when creating a Question. The Route and its **Step configuration** are fixed for that Question.
 _Avoid_: Path, strategy, pipeline, flow, mode
 
 **Step**:
 One part of a **Route**. The first Step posts an **Answer**, and a later Step can still change it during its own window.
 _Avoid_: Stage, block, module, node, hop
+
+**Step configuration**:
+The choices an **Integrator** makes for a **Step** when creating a **Question**. For the **Panel**, these are the Attempt interval and **Minimum confidence**, and for **Review**, they are the **Reviewer**, whether they can **Overrule**, and the **Review window**.
+_Avoid_: Step settings
 
 **Panel**:
 A **Step** in which LLMs answer a **Question**, each on its own; the models are its members. Until several models are supported, it is a single Parallel Decisions call.

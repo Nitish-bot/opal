@@ -5,7 +5,7 @@ description: Opal's Config account, which the Admin controls, and the Fee an Int
 
 ## The Config
 
-Opal's settings live in the Config account, at the PDA with seed `config`. It records:
+The Config account lives at the PDA with seed `config`. Its `params` field holds these values in a `ConfigParams` structure.
 
 - the Admin, Opal's own key;
 - the Fee mint and the Fee amount;

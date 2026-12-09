@@ -13,7 +13,7 @@ use {
         TestEnv,
     },
     opal::{
-        error::OpalError, AttemptRequested, PanelSettings, Question, QuestionState, ReviewSettings,
+        error::OpalError, AttemptRequested, PanelConfig, Question, QuestionState, ReviewConfig,
         Route, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
     },
     solana_signer::Signer,
@@ -26,7 +26,7 @@ const MAX_ATTEMPT_INTERVAL: u64 = 10 * 24 * SECONDS_PER_HOUR;
 const MAX_REVIEW_WINDOW: u64 = 10 * 24 * SECONDS_PER_HOUR;
 const MAX_DEADLINE_AFTER_ASK_TIME: i64 = 100 * 365 * SECONDS_PER_DAY;
 
-const DEFAULT_PANEL_SETTINGS: PanelSettings = PanelSettings {
+const DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
     attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
     minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
 };
@@ -34,7 +34,7 @@ const DEFAULT_PANEL_SETTINGS: PanelSettings = PanelSettings {
 /// The Reviewed panel, with a Reviewer that can Overrule within
 /// `review_window` seconds.
 fn reviewed_panel(review_window: u64) -> PanelRoute {
-    PanelRoute::Reviewed(ReviewSettings {
+    PanelRoute::Reviewed(ReviewConfig {
         reviewer: Pubkey::new_unique(),
         reviewer_can_overrule: true,
         review_window,
@@ -46,7 +46,7 @@ fn both_panel_routes() -> [PanelRoute; 2] {
 }
 
 #[test]
-fn integrator_creates_an_independent_panel_question_with_the_default_panel_settings() {
+fn integrator_creates_an_independent_panel_question_with_the_default_panel_config() {
     let mut env = set_up_with_fee(0);
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
@@ -75,11 +75,11 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_setti
             outcome_count: 2,
             ask_time: ASK_TIME,
             deadline: ASK_TIME + 7 * SECONDS_PER_DAY,
-            panel_settings: Some(PanelSettings {
+            panel_config: Some(PanelConfig {
                 attempt_interval: 12 * SECONDS_PER_HOUR,
                 minimum_confidence: 67,
             }),
-            review_settings: None,
+            review_config: None,
             counted_attempts: 0,
             request_number: 0,
             requested_at: None,
@@ -94,20 +94,20 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_setti
 }
 
 #[test]
-fn integrator_creates_a_reviewed_panel_question_with_the_settings_it_gives() {
+fn integrator_creates_a_reviewed_panel_question_with_the_supplied_config() {
     let mut env = set_up_with_fee(0);
-    let panel_settings = PanelSettings {
+    let panel_config = PanelConfig {
         attempt_interval: SECONDS_PER_HOUR,
         minimum_confidence: 90,
     };
-    let review_settings = ReviewSettings {
+    let review_config = ReviewConfig {
         reviewer: Pubkey::new_unique(),
         reviewer_can_overrule: true,
         review_window: 2 * SECONDS_PER_HOUR,
     };
     let arguments = CreationArguments {
-        panel_settings: Some(panel_settings.clone()),
-        ..create_yes_no_arguments(PanelRoute::Reviewed(review_settings.clone()))
+        panel_config: Some(panel_config.clone()),
+        ..create_yes_no_arguments(PanelRoute::Reviewed(review_config.clone()))
     };
 
     let question = create_question(&mut env, 1, arguments);
@@ -115,8 +115,8 @@ fn integrator_creates_a_reviewed_panel_question_with_the_settings_it_gives() {
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Pending);
     assert_eq!(stored.route, Route::ReviewedPanel);
-    assert_eq!(stored.panel_settings, Some(panel_settings));
-    assert_eq!(stored.review_settings, Some(review_settings));
+    assert_eq!(stored.panel_config, Some(panel_config));
+    assert_eq!(stored.review_config, Some(review_config));
     assert_eq!(stored.final_at, None);
 }
 
@@ -155,8 +155,8 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
 
 type ChangeArguments = fn(&mut CreationArguments);
 
-fn set_panel_settings(arguments: &mut CreationArguments, panel_settings: PanelSettings) {
-    arguments.panel_settings = Some(panel_settings);
+fn set_panel_config(arguments: &mut CreationArguments, panel_config: PanelConfig) {
+    arguments.panel_config = Some(panel_config);
 }
 
 /// Creates a Question from `arguments` and returns the error code it was
@@ -168,32 +168,32 @@ fn get_creation_error(env: &mut TestEnv, arguments: CreationArguments) -> u32 {
 }
 
 #[test]
-fn creation_on_either_panel_route_refuses_invalid_settings() {
+fn creation_on_either_panel_route_refuses_invalid_config() {
     let mut env = set_up_with_fee(0);
     let refusals: [(ChangeArguments, OpalError); 10] = [
         (
-            |arguments| arguments.question_settings.outcome_count = 1,
+            |arguments| arguments.question_config.outcome_count = 1,
             OpalError::InvalidOutcomeCount,
         ),
         (
-            |arguments| arguments.question_settings.outcome_count = 33,
+            |arguments| arguments.question_config.outcome_count = 33,
             OpalError::InvalidOutcomeCount,
         ),
         (
-            |arguments| arguments.question_settings.specification.length = 0,
+            |arguments| arguments.question_config.specification.length = 0,
             OpalError::InvalidSpecificationLength,
         ),
         (
-            |arguments| arguments.question_settings.specification.length = 5_001,
+            |arguments| arguments.question_config.specification.length = 5_001,
             OpalError::InvalidSpecificationLength,
         ),
         (
-            |arguments| arguments.question_settings.deadline = Some(ASK_TIME),
+            |arguments| arguments.question_config.deadline = Some(ASK_TIME),
             OpalError::InvalidDeadline,
         ),
         (
             |arguments| {
-                arguments.question_settings.deadline =
+                arguments.question_config.deadline =
                     Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME + 1)
             },
             OpalError::InvalidDeadline,
@@ -201,11 +201,11 @@ fn creation_on_either_panel_route_refuses_invalid_settings() {
         (
             |arguments| {
                 let attempt_interval = MIN_ATTEMPT_INTERVAL - 1;
-                set_panel_settings(
+                set_panel_config(
                     arguments,
-                    PanelSettings {
+                    PanelConfig {
                         attempt_interval,
-                        ..DEFAULT_PANEL_SETTINGS
+                        ..DEFAULT_PANEL_CONFIG
                     },
                 )
             },
@@ -214,11 +214,11 @@ fn creation_on_either_panel_route_refuses_invalid_settings() {
         (
             |arguments| {
                 let attempt_interval = MAX_ATTEMPT_INTERVAL + 1;
-                set_panel_settings(
+                set_panel_config(
                     arguments,
-                    PanelSettings {
+                    PanelConfig {
                         attempt_interval,
-                        ..DEFAULT_PANEL_SETTINGS
+                        ..DEFAULT_PANEL_CONFIG
                     },
                 )
             },
@@ -227,11 +227,11 @@ fn creation_on_either_panel_route_refuses_invalid_settings() {
         (
             |arguments| {
                 let minimum_confidence = 50;
-                set_panel_settings(
+                set_panel_config(
                     arguments,
-                    PanelSettings {
+                    PanelConfig {
                         minimum_confidence,
-                        ..DEFAULT_PANEL_SETTINGS
+                        ..DEFAULT_PANEL_CONFIG
                     },
                 )
             },
@@ -240,11 +240,11 @@ fn creation_on_either_panel_route_refuses_invalid_settings() {
         (
             |arguments| {
                 let minimum_confidence = 101;
-                set_panel_settings(
+                set_panel_config(
                     arguments,
-                    PanelSettings {
+                    PanelConfig {
                         minimum_confidence,
-                        ..DEFAULT_PANEL_SETTINGS
+                        ..DEFAULT_PANEL_CONFIG
                     },
                 )
             },
@@ -276,29 +276,29 @@ fn creation_on_the_reviewed_panel_refuses_a_review_window_out_of_range() {
 }
 
 #[test]
-fn creation_on_either_panel_route_accepts_settings_at_every_limit() {
+fn creation_on_either_panel_route_accepts_config_at_every_limit() {
     let mut env = set_up_with_fee(0);
     let payer = create_payer(&mut env, 0);
     let limits: [ChangeArguments; 6] = [
-        |arguments| arguments.question_settings.outcome_count = 32,
-        |arguments| arguments.question_settings.specification.length = 5_000,
-        |arguments| arguments.question_settings.deadline = Some(ASK_TIME + 1),
+        |arguments| arguments.question_config.outcome_count = 32,
+        |arguments| arguments.question_config.specification.length = 5_000,
+        |arguments| arguments.question_config.deadline = Some(ASK_TIME + 1),
         |arguments| {
-            arguments.question_settings.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME)
+            arguments.question_config.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME)
         },
         |arguments| {
-            set_panel_settings(
+            set_panel_config(
                 arguments,
-                PanelSettings {
+                PanelConfig {
                     attempt_interval: MIN_ATTEMPT_INTERVAL,
                     minimum_confidence: 51,
                 },
             )
         },
         |arguments| {
-            set_panel_settings(
+            set_panel_config(
                 arguments,
-                PanelSettings {
+                PanelConfig {
                     attempt_interval: MAX_ATTEMPT_INTERVAL,
                     minimum_confidence: 100,
                 },
@@ -333,11 +333,11 @@ fn creation_on_the_reviewed_panel_fits_in_700_bytes_of_a_legacy_transaction() {
     let mut env = set_up_with_fee(0);
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
-    // The Reviewed panel's instruction takes the most settings, and every
+    // The Reviewed panel's instruction takes the most configuration fields, and every
     // optional one is set, so it is the largest creation instruction.
     let mut arguments = create_yes_no_arguments(reviewed_panel(SECONDS_PER_HOUR));
-    arguments.question_settings.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
-    arguments.panel_settings = Some(PanelSettings {
+    arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
+    arguments.panel_config = Some(PanelConfig {
         attempt_interval: SECONDS_PER_HOUR,
         minimum_confidence: 90,
     });

@@ -10,7 +10,7 @@ pub struct VetoAccountConstraints<'info> {
     #[account(
         mut,
         constraint = question.route == Route::ReviewedPanel @ OpalError::NotReviewedPanel,
-        constraint = question.get_review_settings()?.reviewer == reviewer.key()
+        constraint = question.get_review_config()?.reviewer == reviewer.key()
             @ OpalError::NotReviewer
     )]
     pub question: Account<'info, Question>,

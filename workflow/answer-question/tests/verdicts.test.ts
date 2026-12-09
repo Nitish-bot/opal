@@ -43,7 +43,7 @@ const SPECIFICATION_FILE = new TextEncoder().encode(
 	}),
 )
 
-// Not Opal's default, so the run must read it from the Question's Panel settings.
+// Not Opal's default, so the run must read it from the Question's Panel configuration.
 const MINIMUM_CONFIDENCE = 57
 
 const REVIEW_WINDOW_SECONDS = 3600n
@@ -91,7 +91,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 			outcomeCount: 2,
 			askTime: unixTimestamp,
 			deadline,
-			panelSettings: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
+			panelConfig: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
 			...routeInput,
 		})
 		return { question, signature: await requestAttempts(solana, integrator, [question]) }
@@ -219,7 +219,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		const { question, signature } = await createAndRequest({
 			routeInput: {
 				route: Route.ReviewedPanel,
-				reviewSettings: { reviewer: reviewer.address, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
+				reviewConfig: { reviewer: reviewer.address, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
 			},
 		})
 		// A Veto also closes the open request, as every way out of Pending does,

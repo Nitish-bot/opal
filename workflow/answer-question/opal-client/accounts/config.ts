@@ -39,10 +39,10 @@ import {
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
-  getConfigSettingsDecoder,
-  getConfigSettingsEncoder,
-  type ConfigSettings,
-  type ConfigSettingsArgs,
+  getConfigParamsDecoder,
+  getConfigParamsEncoder,
+  type ConfigParams,
+  type ConfigParamsArgs,
 } from "../types";
 
 export const CONFIG_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -55,18 +55,18 @@ export function getConfigDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type Config = {
   discriminator: ReadonlyUint8Array;
-  settings: ConfigSettings;
+  params: ConfigParams;
   bump: number;
 };
 
-export type ConfigArgs = { settings: ConfigSettingsArgs; bump: number };
+export type ConfigArgs = { params: ConfigParamsArgs; bump: number };
 
 /** Gets the encoder for {@link ConfigArgs} account data. */
 export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
-      ["settings", getConfigSettingsEncoder()],
+      ["params", getConfigParamsEncoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: CONFIG_DISCRIMINATOR }),
@@ -77,7 +77,7 @@ export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
 export function getConfigDecoder(): FixedSizeDecoder<Config> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-    ["settings", getConfigSettingsDecoder()],
+    ["params", getConfigParamsDecoder()],
     ["bump", getU8Decoder()],
   ]);
 }

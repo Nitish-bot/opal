@@ -21,7 +21,7 @@ pub fn handle_request_attempt(context: Context<RequestAttemptAccountConstraints>
         OpalError::QuestionNotPending
     );
     if let Some(last_counted_attempt_at) = question.last_counted_attempt_at {
-        let attempt_interval = i64::try_from(question.get_panel_settings()?.attempt_interval)
+        let attempt_interval = i64::try_from(question.get_panel_config()?.attempt_interval)
             .map_err(|_| OpalError::Overflow)?;
         let next_attempt_at = last_counted_attempt_at
             .checked_add(attempt_interval)

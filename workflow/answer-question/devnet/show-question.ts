@@ -1,5 +1,5 @@
 // Prints where each Question given stands on devnet: its Route and Step
-// settings, its state, its Answer, who decided it, when it is final, and its
+// configuration, its state, its Answer, who decided it, when it is final, and its
 // Attempts. Run it from workflow/answer-question with
 // `bun run show-question <question>...`.
 import { parseArgs } from 'node:util'
@@ -7,9 +7,9 @@ import { address, createSolanaRpc, isSome, type Option, unwrapOption } from '@so
 import {
 	Decider,
 	fetchQuestion,
-	type PanelSettings,
+	type PanelConfig,
 	QuestionState,
-	type ReviewSettings,
+	type ReviewConfig,
 	Route,
 	VOID_ANSWER,
 } from '../opal-client'
@@ -33,20 +33,20 @@ const formatAnswer = (answer: Option<number>) => {
 	return answer.value === VOID_ANSWER ? 'Void' : `Outcome ${answer.value}`
 }
 
-const formatPanelSettings = (panelSettings: Option<PanelSettings>) => {
-	const settings = unwrapOption(panelSettings)
-	return settings === null
+const formatPanelConfig = (panelConfig: Option<PanelConfig>) => {
+	const config = unwrapOption(panelConfig)
+	return config === null
 		? 'none'
-		: `attempt interval ${settings.attemptInterval} s, minimum confidence ${settings.minimumConfidence}%`
+		: `attempt interval ${config.attemptInterval} s, minimum confidence ${config.minimumConfidence}%`
 }
 
-const formatReviewSettings = (reviewSettings: Option<ReviewSettings>) => {
-	const settings = unwrapOption(reviewSettings)
-	if (settings === null) {
+const formatReviewConfig = (reviewConfig: Option<ReviewConfig>) => {
+	const config = unwrapOption(reviewConfig)
+	if (config === null) {
 		return 'none'
 	}
-	const overrule = settings.reviewerCanOverrule ? 'can' : "can't"
-	return `Reviewer ${settings.reviewer}, who ${overrule} Overrule, Review window ${settings.reviewWindow} s`
+	const overrule = config.reviewerCanOverrule ? 'can' : "can't"
+	return `Reviewer ${config.reviewer}, who ${overrule} Overrule, Review window ${config.reviewWindow} s`
 }
 
 const rpc = createSolanaRpc(options.rpc)
@@ -57,8 +57,8 @@ for (const question of positionals) {
 		[
 			`Question ${question}`,
 			`  route: ${Route[data.route]}`,
-			`  panel settings: ${formatPanelSettings(data.panelSettings)}`,
-			`  review settings: ${formatReviewSettings(data.reviewSettings)}`,
+			`  panel config: ${formatPanelConfig(data.panelConfig)}`,
+			`  review config: ${formatReviewConfig(data.reviewConfig)}`,
 			`  state: ${QuestionState[data.state]}`,
 			`  answer: ${formatAnswer(data.answer)}, decided by ${decider === null ? 'nobody' : Decider[decider]}, posted ${formatTime(data.postedAt)}, final at ${formatTime(data.finalAt)}`,
 			`  attempts: ${data.countedAttempts} counted, request ${data.requestNumber} open since ${formatTime(data.requestedAt)}`,

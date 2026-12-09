@@ -1,10 +1,10 @@
 //! What every Route's creation instruction shares: its accounts, the checks
-//! on the Question settings and the Fee.
+//! on the Question configuration and the Fee.
 
 use {
     crate::{
-        error::OpalError, Config, PanelSettings, Question, QuestionSettings, QuestionState,
-        ReviewSettings, Route, ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE,
+        error::OpalError, Config, PanelConfig, Question, QuestionConfig, QuestionState,
+        ReviewConfig, Route, ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE,
         DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE,
         MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED, SPECIFICATION_LENGTH_RANGE,
     },
@@ -35,7 +35,7 @@ pub struct CreateQuestionAccountConstraints<'info> {
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, Config>,
 
-    #[account(address = config.settings.fee_mint)]
+    #[account(address = config.params.fee_mint)]
     pub fee_mint: InterfaceAccount<'info, Mint>,
 
     #[account(
@@ -48,7 +48,7 @@ pub struct CreateQuestionAccountConstraints<'info> {
 
     #[account(
         mut,
-        address = config.settings.treasury,
+        address = config.params.treasury,
         token::token_program = token_program
     )]
     pub treasury: InterfaceAccount<'info, TokenAccount>,
@@ -58,53 +58,53 @@ pub struct CreateQuestionAccountConstraints<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// The Panel settings a Question on a Panel Route stores: the defaults if the
+/// The Panel configuration a Question on a Panel Route stores: the defaults if the
 /// Integrator gives none, or the ones it gives if they are in range.
-pub fn get_checked_panel_settings(panel_settings: Option<PanelSettings>) -> Result<PanelSettings> {
-    let panel_settings = panel_settings.unwrap_or(PanelSettings {
+pub fn get_checked_panel_config(panel_config: Option<PanelConfig>) -> Result<PanelConfig> {
+    let panel_config = panel_config.unwrap_or(PanelConfig {
         attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
         minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
     });
     require!(
-        ATTEMPT_INTERVAL_RANGE.contains(&panel_settings.attempt_interval),
+        ATTEMPT_INTERVAL_RANGE.contains(&panel_config.attempt_interval),
         OpalError::InvalidAttemptInterval
     );
     require!(
-        MINIMUM_CONFIDENCE_RANGE.contains(&panel_settings.minimum_confidence),
+        MINIMUM_CONFIDENCE_RANGE.contains(&panel_config.minimum_confidence),
         OpalError::InvalidMinimumConfidence
     );
-    Ok(panel_settings)
+    Ok(panel_config)
 }
 
-/// Checks the Question settings, creates a Pending Question on `route` with
-/// its Steps' settings, already checked by the Route's own instruction, and
+/// Checks the Question configuration, creates a Pending Question on `route` with
+/// its Steps' configurations, already checked by the Route's own instruction, and
 /// charges the Fee.
 pub fn create_question_on_route(
     context: Context<CreateQuestionAccountConstraints>,
     id: u64,
     route: Route,
-    question_settings: QuestionSettings,
-    panel_settings: Option<PanelSettings>,
-    review_settings: Option<ReviewSettings>,
+    question_config: QuestionConfig,
+    panel_config: Option<PanelConfig>,
+    review_config: Option<ReviewConfig>,
 ) -> Result<()> {
     require!(
-        OUTCOME_COUNT_RANGE.contains(&question_settings.outcome_count),
+        OUTCOME_COUNT_RANGE.contains(&question_config.outcome_count),
         OpalError::InvalidOutcomeCount
     );
     require!(
-        SPECIFICATION_LENGTH_RANGE.contains(&question_settings.specification.length),
+        SPECIFICATION_LENGTH_RANGE.contains(&question_config.specification.length),
         OpalError::InvalidSpecificationLength
     );
 
-    let deadline = match question_settings.deadline {
+    let deadline = match question_config.deadline {
         Some(deadline) => deadline,
-        None => question_settings
+        None => question_config
             .ask_time
             .checked_add(DEFAULT_DEADLINE_AFTER_ASK_TIME)
             .ok_or(OpalError::Overflow)?,
     };
     let deadline_after_ask_time = deadline
-        .checked_sub(question_settings.ask_time)
+        .checked_sub(question_config.ask_time)
         .ok_or(OpalError::Overflow)?;
     require!(
         DEADLINE_AFTER_ASK_TIME_RANGE.contains(&deadline_after_ask_time),
@@ -116,12 +116,12 @@ pub fn create_question_on_route(
         state: QuestionState::Pending,
         route,
         id,
-        specification: question_settings.specification,
-        outcome_count: question_settings.outcome_count,
-        ask_time: question_settings.ask_time,
+        specification: question_config.specification,
+        outcome_count: question_config.outcome_count,
+        ask_time: question_config.ask_time,
         deadline,
-        panel_settings,
-        review_settings,
+        panel_config,
+        review_config,
         counted_attempts: 0,
         request_number: 0,
         requested_at: None,
@@ -133,7 +133,7 @@ pub fn create_question_on_route(
         bump: context.bumps.question,
     });
 
-    let fee_amount = context.accounts.config.settings.fee_amount;
+    let fee_amount = context.accounts.config.params.fee_amount;
     if fee_amount > 0 {
         let accounts = TransferChecked {
             from: context.accounts.payer_token_account.to_account_info(),

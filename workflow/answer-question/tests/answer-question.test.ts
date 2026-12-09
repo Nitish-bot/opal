@@ -53,7 +53,7 @@ const PANEL_ROUTES = [
 		name: 'the Reviewed panel',
 		getRouteInput: (reviewer: Address): RouteInput => ({
 			route: Route.ReviewedPanel,
-			reviewSettings: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
+			reviewConfig: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
 		}),
 		state: QuestionState.Answered,
 		secondsUntilFinal: REVIEW_WINDOW_SECONDS,

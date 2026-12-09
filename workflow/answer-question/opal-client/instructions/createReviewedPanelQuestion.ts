@@ -51,18 +51,18 @@ import {
 import { findConfigPda, findQuestionPda } from "../pdas";
 import { OPAL_PROGRAM_ADDRESS } from "../programs";
 import {
-  getPanelSettingsDecoder,
-  getPanelSettingsEncoder,
-  getQuestionSettingsDecoder,
-  getQuestionSettingsEncoder,
-  getReviewSettingsDecoder,
-  getReviewSettingsEncoder,
-  type PanelSettings,
-  type PanelSettingsArgs,
-  type QuestionSettings,
-  type QuestionSettingsArgs,
-  type ReviewSettings,
-  type ReviewSettingsArgs,
+  getPanelConfigDecoder,
+  getPanelConfigEncoder,
+  getQuestionConfigDecoder,
+  getQuestionConfigEncoder,
+  getReviewConfigDecoder,
+  getReviewConfigEncoder,
+  type PanelConfig,
+  type PanelConfigArgs,
+  type QuestionConfig,
+  type QuestionConfigArgs,
+  type ReviewConfig,
+  type ReviewConfigArgs,
 } from "../types";
 
 export const CREATE_REVIEWED_PANEL_QUESTION_DISCRIMINATOR: ReadonlyUint8Array =
@@ -128,16 +128,16 @@ export type CreateReviewedPanelQuestionInstruction<
 export type CreateReviewedPanelQuestionInstructionData = {
   discriminator: ReadonlyUint8Array;
   id: bigint;
-  questionSettings: QuestionSettings;
-  panelSettings: Option<PanelSettings>;
-  reviewSettings: ReviewSettings;
+  questionConfig: QuestionConfig;
+  panelConfig: Option<PanelConfig>;
+  reviewConfig: ReviewConfig;
 };
 
 export type CreateReviewedPanelQuestionInstructionDataArgs = {
   id: number | bigint;
-  questionSettings: QuestionSettingsArgs;
-  panelSettings: OptionOrNullable<PanelSettingsArgs>;
-  reviewSettings: ReviewSettingsArgs;
+  questionConfig: QuestionConfigArgs;
+  panelConfig: OptionOrNullable<PanelConfigArgs>;
+  reviewConfig: ReviewConfigArgs;
 };
 
 export function getCreateReviewedPanelQuestionInstructionDataEncoder(): Encoder<CreateReviewedPanelQuestionInstructionDataArgs> {
@@ -145,9 +145,9 @@ export function getCreateReviewedPanelQuestionInstructionDataEncoder(): Encoder<
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["id", getU64Encoder()],
-      ["questionSettings", getQuestionSettingsEncoder()],
-      ["panelSettings", getOptionEncoder(getPanelSettingsEncoder())],
-      ["reviewSettings", getReviewSettingsEncoder()],
+      ["questionConfig", getQuestionConfigEncoder()],
+      ["panelConfig", getOptionEncoder(getPanelConfigEncoder())],
+      ["reviewConfig", getReviewConfigEncoder()],
     ]),
     (value) => ({
       ...value,
@@ -160,9 +160,9 @@ export function getCreateReviewedPanelQuestionInstructionDataDecoder(): Decoder<
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["id", getU64Decoder()],
-    ["questionSettings", getQuestionSettingsDecoder()],
-    ["panelSettings", getOptionDecoder(getPanelSettingsDecoder())],
-    ["reviewSettings", getReviewSettingsDecoder()],
+    ["questionConfig", getQuestionConfigDecoder()],
+    ["panelConfig", getOptionDecoder(getPanelConfigDecoder())],
+    ["reviewConfig", getReviewConfigDecoder()],
   ]);
 }
 
@@ -201,9 +201,9 @@ export type CreateReviewedPanelQuestionAsyncInput<
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   id: CreateReviewedPanelQuestionInstructionDataArgs["id"];
-  questionSettings: CreateReviewedPanelQuestionInstructionDataArgs["questionSettings"];
-  panelSettings: CreateReviewedPanelQuestionInstructionDataArgs["panelSettings"];
-  reviewSettings: CreateReviewedPanelQuestionInstructionDataArgs["reviewSettings"];
+  questionConfig: CreateReviewedPanelQuestionInstructionDataArgs["questionConfig"];
+  panelConfig: CreateReviewedPanelQuestionInstructionDataArgs["panelConfig"];
+  reviewConfig: CreateReviewedPanelQuestionInstructionDataArgs["reviewConfig"];
 };
 
 export async function getCreateReviewedPanelQuestionInstructionAsync<
@@ -438,9 +438,9 @@ export type CreateReviewedPanelQuestionInput<
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   id: CreateReviewedPanelQuestionInstructionDataArgs["id"];
-  questionSettings: CreateReviewedPanelQuestionInstructionDataArgs["questionSettings"];
-  panelSettings: CreateReviewedPanelQuestionInstructionDataArgs["panelSettings"];
-  reviewSettings: CreateReviewedPanelQuestionInstructionDataArgs["reviewSettings"];
+  questionConfig: CreateReviewedPanelQuestionInstructionDataArgs["questionConfig"];
+  panelConfig: CreateReviewedPanelQuestionInstructionDataArgs["panelConfig"];
+  reviewConfig: CreateReviewedPanelQuestionInstructionDataArgs["reviewConfig"];
 };
 
 export function getCreateReviewedPanelQuestionInstruction<

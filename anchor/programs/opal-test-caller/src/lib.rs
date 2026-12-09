@@ -5,7 +5,7 @@ use {
     anchor_lang::prelude::*,
     opal::{
         cpi::accounts::CreateQuestionAccountConstraints as OpalAccounts, program::Opal,
-        PanelSettings, QuestionSettings, ReviewSettings,
+        PanelConfig, QuestionConfig, ReviewConfig,
     },
 };
 
@@ -21,32 +21,32 @@ pub mod opal_test_caller {
     pub fn create_independent_panel_question(
         context: Context<CreateQuestionAccountConstraints>,
         id: u64,
-        question_settings: QuestionSettings,
-        panel_settings: Option<PanelSettings>,
+        question_config: QuestionConfig,
+        panel_config: Option<PanelConfig>,
     ) -> Result<()> {
         let signer_seeds: &[&[&[u8]]] = &[&[CREATOR_SEED, &[context.bumps.creator]]];
         opal::cpi::create_independent_panel_question(
             build_opal_context(context.accounts, signer_seeds),
             id,
-            question_settings,
-            panel_settings,
+            question_config,
+            panel_config,
         )
     }
 
     pub fn create_reviewed_panel_question(
         context: Context<CreateQuestionAccountConstraints>,
         id: u64,
-        question_settings: QuestionSettings,
-        panel_settings: Option<PanelSettings>,
-        review_settings: ReviewSettings,
+        question_config: QuestionConfig,
+        panel_config: Option<PanelConfig>,
+        review_config: ReviewConfig,
     ) -> Result<()> {
         let signer_seeds: &[&[&[u8]]] = &[&[CREATOR_SEED, &[context.bumps.creator]]];
         opal::cpi::create_reviewed_panel_question(
             build_opal_context(context.accounts, signer_seeds),
             id,
-            question_settings,
-            panel_settings,
-            review_settings,
+            question_config,
+            panel_config,
+            review_config,
         )
     }
 }

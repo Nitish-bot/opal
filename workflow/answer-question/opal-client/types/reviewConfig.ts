@@ -23,8 +23,8 @@ import {
   type HasAddress,
 } from "@solana/kit";
 
-/** The Review settings on the Reviewed panel. */
-export type ReviewSettings = {
+/** The Review configuration on the Reviewed panel. */
+export type ReviewConfig = {
   reviewer: Address;
   reviewerCanOverrule: boolean;
   /**
@@ -34,7 +34,7 @@ export type ReviewSettings = {
   reviewWindow: bigint;
 };
 
-export type ReviewSettingsArgs = {
+export type ReviewConfigArgs = {
   reviewer: Address | HasAddress;
   reviewerCanOverrule: boolean;
   /**
@@ -44,7 +44,7 @@ export type ReviewSettingsArgs = {
   reviewWindow: number | bigint;
 };
 
-export function getReviewSettingsEncoder(): FixedSizeEncoder<ReviewSettingsArgs> {
+export function getReviewConfigEncoder(): FixedSizeEncoder<ReviewConfigArgs> {
   return getStructEncoder([
     ["reviewer", getAddressEncoder()],
     ["reviewerCanOverrule", getBooleanEncoder()],
@@ -52,7 +52,7 @@ export function getReviewSettingsEncoder(): FixedSizeEncoder<ReviewSettingsArgs>
   ]);
 }
 
-export function getReviewSettingsDecoder(): FixedSizeDecoder<ReviewSettings> {
+export function getReviewConfigDecoder(): FixedSizeDecoder<ReviewConfig> {
   return getStructDecoder([
     ["reviewer", getAddressDecoder()],
     ["reviewerCanOverrule", getBooleanDecoder()],
@@ -60,9 +60,9 @@ export function getReviewSettingsDecoder(): FixedSizeDecoder<ReviewSettings> {
   ]);
 }
 
-export function getReviewSettingsCodec(): FixedSizeCodec<
-  ReviewSettingsArgs,
-  ReviewSettings
+export function getReviewConfigCodec(): FixedSizeCodec<
+  ReviewConfigArgs,
+  ReviewConfig
 > {
-  return combineCodec(getReviewSettingsEncoder(), getReviewSettingsDecoder());
+  return combineCodec(getReviewConfigEncoder(), getReviewConfigDecoder());
 }

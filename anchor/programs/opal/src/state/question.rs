@@ -18,14 +18,14 @@ pub struct Question {
     pub ask_time: i64,
     pub deadline: i64,
     // The Route would read better as an enum whose variants carry their Steps'
-    // settings, but `cre generate-bindings solana` refuses an IDL with an enum
+    // configurations, but `cre generate-bindings solana` refuses an IDL with an enum
     // whose variants carry data: smartcontractkit/cre-cli#649. Until it
-    // doesn't (jewl-labs/opal#97), each Step's settings are an `Option` that
+    // doesn't (jewl-labs/opal#97), each Step's configuration is an `Option` that
     // only Opal writes, to match the Route.
     /// `Some` on both Panel Routes.
-    pub panel_settings: Option<PanelSettings>,
+    pub panel_config: Option<PanelConfig>,
     /// `Some` only on the Reviewed panel.
-    pub review_settings: Option<ReviewSettings>,
+    pub review_config: Option<ReviewConfig>,
     pub counted_attempts: u8,
     /// The number of the latest Attempt request, or 0 before the first.
     pub request_number: u32,
@@ -63,7 +63,7 @@ impl Question {
         let (state, final_at) = match self.route {
             Route::IndependentPanel => (QuestionState::Resolved, now),
             Route::ReviewedPanel => {
-                let review_window = i64::try_from(self.get_review_settings()?.review_window)
+                let review_window = i64::try_from(self.get_review_config()?.review_window)
                     .map_err(|_| OpalError::Overflow)?;
                 let review_window_end =
                     now.checked_add(review_window).ok_or(OpalError::Overflow)?;
@@ -101,16 +101,16 @@ impl Question {
         self.final_at.is_some_and(|final_at| now >= final_at)
     }
 
-    /// The Panel settings, which only a Question on a Panel Route has.
-    pub fn get_panel_settings(&self) -> Result<&PanelSettings> {
-        self.panel_settings
+    /// The Panel configuration, which only a Question on a Panel Route has.
+    pub fn get_panel_config(&self) -> Result<&PanelConfig> {
+        self.panel_config
             .as_ref()
             .ok_or_else(|| OpalError::NotPanelRoute.into())
     }
 
-    /// The Review settings, which only a Question on the Reviewed panel has.
-    pub fn get_review_settings(&self) -> Result<&ReviewSettings> {
-        self.review_settings
+    /// The Review configuration, which only a Question on the Reviewed panel has.
+    pub fn get_review_config(&self) -> Result<&ReviewConfig> {
+        self.review_config
             .as_ref()
             .ok_or_else(|| OpalError::NotReviewedPanel.into())
     }
@@ -155,7 +155,7 @@ pub enum Decider {
 
 /// What an Integrator chooses for a Question on every Route.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, PartialEq, Debug)]
-pub struct QuestionSettings {
+pub struct QuestionConfig {
     pub specification: Specification,
     pub outcome_count: u8,
     pub ask_time: i64,
@@ -163,19 +163,19 @@ pub struct QuestionSettings {
     pub deadline: Option<i64>,
 }
 
-/// The Panel's settings on a Panel Route. An Integrator that gives none gets
+/// The Panel configuration on a Panel Route. An Integrator that gives none gets
 /// `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
-pub struct PanelSettings {
+pub struct PanelConfig {
     /// Seconds between counted Attempts, from 15 minutes to 10 days.
     pub attempt_interval: u64,
     /// Whole percent, from 51 to 100.
     pub minimum_confidence: u8,
 }
 
-/// The Review settings on the Reviewed panel.
+/// The Review configuration on the Reviewed panel.
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
-pub struct ReviewSettings {
+pub struct ReviewConfig {
     pub reviewer: Pubkey,
     pub reviewer_can_overrule: bool,
     /// Seconds after the Answer is posted during which the Reviewer can act,

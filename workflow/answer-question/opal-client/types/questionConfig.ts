@@ -30,7 +30,7 @@ import {
 } from ".";
 
 /** What an Integrator chooses for a Question on every Route. */
-export type QuestionSettings = {
+export type QuestionConfig = {
   specification: Specification;
   outcomeCount: number;
   askTime: bigint;
@@ -38,7 +38,7 @@ export type QuestionSettings = {
   deadline: Option<bigint>;
 };
 
-export type QuestionSettingsArgs = {
+export type QuestionConfigArgs = {
   specification: SpecificationArgs;
   outcomeCount: number;
   askTime: number | bigint;
@@ -46,7 +46,7 @@ export type QuestionSettingsArgs = {
   deadline: OptionOrNullable<number | bigint>;
 };
 
-export function getQuestionSettingsEncoder(): Encoder<QuestionSettingsArgs> {
+export function getQuestionConfigEncoder(): Encoder<QuestionConfigArgs> {
   return getStructEncoder([
     ["specification", getSpecificationEncoder()],
     ["outcomeCount", getU8Encoder()],
@@ -55,7 +55,7 @@ export function getQuestionSettingsEncoder(): Encoder<QuestionSettingsArgs> {
   ]);
 }
 
-export function getQuestionSettingsDecoder(): Decoder<QuestionSettings> {
+export function getQuestionConfigDecoder(): Decoder<QuestionConfig> {
   return getStructDecoder([
     ["specification", getSpecificationDecoder()],
     ["outcomeCount", getU8Decoder()],
@@ -64,12 +64,9 @@ export function getQuestionSettingsDecoder(): Decoder<QuestionSettings> {
   ]);
 }
 
-export function getQuestionSettingsCodec(): Codec<
-  QuestionSettingsArgs,
-  QuestionSettings
+export function getQuestionConfigCodec(): Codec<
+  QuestionConfigArgs,
+  QuestionConfig
 > {
-  return combineCodec(
-    getQuestionSettingsEncoder(),
-    getQuestionSettingsDecoder(),
-  );
+  return combineCodec(getQuestionConfigEncoder(), getQuestionConfigDecoder());
 }

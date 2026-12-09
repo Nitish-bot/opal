@@ -6,11 +6,11 @@
  * @see https://github.com/codama-idl/codama
  */
 
-export * from "./configSettings";
+export * from "./configParams";
 export * from "./decider";
-export * from "./panelSettings";
-export * from "./questionSettings";
+export * from "./panelConfig";
+export * from "./questionConfig";
 export * from "./questionState";
-export * from "./reviewSettings";
+export * from "./reviewConfig";
 export * from "./route";
 export * from "./specification";

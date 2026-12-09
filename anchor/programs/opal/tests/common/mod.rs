@@ -21,7 +21,7 @@ use {
         types::{TransactionMetadata, TransactionResult},
         LiteSVM,
     },
-    opal::{Config, ConfigSettings},
+    opal::{Config, ConfigParams},
     solana_keypair::Keypair,
     solana_message::{Message, VersionedMessage},
     solana_signer::Signer,
@@ -128,9 +128,9 @@ impl TestEnv {
         token_account.pubkey()
     }
 
-    pub fn initialize_config(&mut self, settings: ConfigSettings) {
+    pub fn initialize_config(&mut self, params: ConfigParams) {
         let upgrade_authority = self.upgrade_authority.insecure_clone();
-        let instruction = build_initialize_config_instruction(&upgrade_authority, settings);
+        let instruction = build_initialize_config_instruction(&upgrade_authority, params);
         self.send_transaction(&[instruction], &[&upgrade_authority])
             .unwrap();
     }
@@ -146,8 +146,8 @@ impl TestEnv {
         T::try_deserialize(&mut account.data.as_slice()).unwrap()
     }
 
-    pub fn read_config(&self) -> ConfigSettings {
-        self.read_account::<Config>(&get_config_address()).settings
+    pub fn read_config(&self) -> ConfigParams {
+        self.read_account::<Config>(&get_config_address()).params
     }
 
     pub fn get_token_balance(&self, token_account: &Pubkey) -> u64 {
@@ -204,19 +204,16 @@ pub fn get_config_address() -> Pubkey {
     Pubkey::find_program_address(&[opal::CONFIG_SEED], &opal::ID).0
 }
 
-pub fn build_initialize_config_instruction(
-    signer: &Keypair,
-    settings: ConfigSettings,
-) -> Instruction {
+pub fn build_initialize_config_instruction(signer: &Keypair, params: ConfigParams) -> Instruction {
     let accounts = opal::accounts::InitializeConfigAccountConstraints {
         upgrade_authority: signer.pubkey(),
         config: get_config_address(),
         program: opal::ID,
         program_data: get_program_data_address(&opal::ID),
-        treasury: settings.treasury,
+        treasury: params.treasury,
         system_program: system_program::ID,
     };
-    let data = opal::instruction::InitializeConfig { settings }.data();
+    let data = opal::instruction::InitializeConfig { params }.data();
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 

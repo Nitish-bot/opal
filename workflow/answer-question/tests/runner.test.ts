@@ -108,7 +108,7 @@ describeWithSimulator('the devnet runner', () => {
 				? { route: Route.IndependentPanel }
 				: {
 						route: Route.ReviewedPanel,
-						reviewSettings: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
+						reviewConfig: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
 					}
 		return createQuestion(solana, integrator, treasury, {
 			specification: storeSpecification(files, new TextEncoder().encode(JSON.stringify(SPECIFICATION))),

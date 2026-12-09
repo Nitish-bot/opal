@@ -21,14 +21,14 @@ const createQuestion = await getCreateReviewedPanelQuestionInstructionAsync({
   treasury,
   tokenProgram,
   id,
-  questionSettings: {
+  questionConfig: {
     specification, // its Arweave address, length and hash
     outcomeCount: 4, // Alice, Bob, Carol, Other
     askTime,
     deadline: null, // 7 days after the ask time
   },
-  panelSettings: null, // 12 hours between attempts, 67% confidence
-  reviewSettings: {
+  panelConfig: null, // 12 hours between attempts, 67% confidence
+  reviewConfig: {
     reviewer,
     reviewerCanOverrule: true,
     reviewWindow: 86_400n,

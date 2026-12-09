@@ -14,14 +14,14 @@ const WORKFLOW_FOLDER = 'answer-question'
 // The workflow has one trigger.
 const TRIGGER_INDEX = '0'
 
-type WorkflowSettings = Record<string, { 'user-workflow': { 'workflow-name': string } }>
+type WorkflowTargets = Record<string, { 'user-workflow': { 'workflow-name': string } }>
 
 /** The workflow name the simulator puts in report metadata when it runs `target`. */
 export const getWorkflowName = async (target: string) => {
-	const settings = Bun.YAML.parse(
+	const targets = Bun.YAML.parse(
 		await Bun.file(join(PROJECT_ROOT, WORKFLOW_FOLDER, 'workflow.yaml')).text(),
-	) as WorkflowSettings
-	return settings[target]['user-workflow']['workflow-name']
+	) as WorkflowTargets
+	return targets[target]['user-workflow']['workflow-name']
 }
 
 /** Why the simulator can't run here, or an empty list if it can. */

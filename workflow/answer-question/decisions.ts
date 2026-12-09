@@ -192,12 +192,12 @@ export const callDecisions = (
 /**
  * Turns Parallel's answer into Opal's Answer byte: the Outcome index Parallel
  * picked, if it is at least as sure as the minimum confidence in the
- * Question's Panel settings, or "no Answer".
+ * Question's Panel configuration, or "no Answer".
  */
 export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Question): number => {
 	// Opal opens Attempt requests only on Panel Routes, whose Questions always
-	// have Panel settings, so `getReasonToStop` has stopped any other run.
-	if (question.panelSettings === null) {
+	// have Panel configuration, so `getReasonToStop` has stopped any other run.
+	if (question.panelConfig === null) {
 		throw new Error("The Question isn't on a Panel Route")
 	}
 	if (answer?.type !== 'choice' || answer.choice === UNKNOWN) {
@@ -211,5 +211,5 @@ export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Que
 	}
 	const probability = answer.probabilities[answer.choice] ?? 0
 	// `probability * 100 >= minimum` misfires on values like 0.57.
-	return probability >= question.panelSettings.minimumConfidence / 100 ? index : NO_ANSWER
+	return probability >= question.panelConfig.minimumConfidence / 100 ? index : NO_ANSWER
 }

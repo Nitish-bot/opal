@@ -33,11 +33,11 @@ pub const QUESTION_SEED: &[u8] = b"question";
 
 pub const DEFAULT_DEADLINE_AFTER_ASK_TIME: i64 = 7 * SECONDS_PER_DAY as i64;
 
-/// The Attempt interval of a Question created without Panel settings.
+/// The Attempt interval of a Question created without Panel configuration.
 #[constant]
 pub const DEFAULT_ATTEMPT_INTERVAL: u64 = 12 * SECONDS_PER_HOUR;
 
-/// The minimum confidence of a Question created without Panel settings.
+/// The minimum confidence of a Question created without Panel configuration.
 #[constant]
 pub const DEFAULT_MINIMUM_CONFIDENCE: u8 = 67;
 

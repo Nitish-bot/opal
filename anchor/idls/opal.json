@@ -104,19 +104,19 @@
           "type": "u64"
         },
         {
-          "name": "question_settings",
+          "name": "question_config",
           "type": {
             "defined": {
-              "name": "QuestionSettings"
+              "name": "QuestionConfig"
             }
           }
         },
         {
-          "name": "panel_settings",
+          "name": "panel_config",
           "type": {
             "option": {
               "defined": {
-                "name": "PanelSettings"
+                "name": "PanelConfig"
               }
             }
           }
@@ -220,28 +220,28 @@
           "type": "u64"
         },
         {
-          "name": "question_settings",
+          "name": "question_config",
           "type": {
             "defined": {
-              "name": "QuestionSettings"
+              "name": "QuestionConfig"
             }
           }
         },
         {
-          "name": "panel_settings",
+          "name": "panel_config",
           "type": {
             "option": {
               "defined": {
-                "name": "PanelSettings"
+                "name": "PanelConfig"
               }
             }
           }
         },
         {
-          "name": "review_settings",
+          "name": "review_config",
           "type": {
             "defined": {
-              "name": "ReviewSettings"
+              "name": "ReviewConfig"
             }
           }
         }
@@ -321,10 +321,10 @@
       ],
       "args": [
         {
-          "name": "settings",
+          "name": "params",
           "type": {
             "defined": {
-              "name": "ConfigSettings"
+              "name": "ConfigParams"
             }
           }
         }
@@ -483,10 +483,10 @@
       ],
       "args": [
         {
-          "name": "settings",
+          "name": "params",
           "type": {
             "defined": {
-              "name": "ConfigSettings"
+              "name": "ConfigParams"
             }
           }
         }
@@ -833,10 +833,10 @@
         "kind": "struct",
         "fields": [
           {
-            "name": "settings",
+            "name": "params",
             "type": {
               "defined": {
-                "name": "ConfigSettings"
+                "name": "ConfigParams"
               }
             }
           },
@@ -848,7 +848,7 @@
       }
     },
     {
-      "name": "ConfigSettings",
+      "name": "ConfigParams",
       "type": {
         "kind": "struct",
         "fields": [
@@ -957,9 +957,9 @@
       }
     },
     {
-      "name": "PanelSettings",
+      "name": "PanelConfig",
       "docs": [
-        "The Panel's settings on a Panel Route. An Integrator that gives none gets",
+        "The Panel configuration on a Panel Route. An Integrator that gives none gets",
         "`DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`."
       ],
       "type": {
@@ -1037,27 +1037,27 @@
             "type": "i64"
           },
           {
-            "name": "panel_settings",
+            "name": "panel_config",
             "docs": [
               "`Some` on both Panel Routes."
             ],
             "type": {
               "option": {
                 "defined": {
-                  "name": "PanelSettings"
+                  "name": "PanelConfig"
                 }
               }
             }
           },
           {
-            "name": "review_settings",
+            "name": "review_config",
             "docs": [
               "`Some` only on the Reviewed panel."
             ],
             "type": {
               "option": {
                 "defined": {
-                  "name": "ReviewSettings"
+                  "name": "ReviewConfig"
                 }
               }
             }
@@ -1132,7 +1132,7 @@
       }
     },
     {
-      "name": "QuestionSettings",
+      "name": "QuestionConfig",
       "docs": [
         "What an Integrator chooses for a Question on every Route."
       ],
@@ -1185,9 +1185,9 @@
       }
     },
     {
-      "name": "ReviewSettings",
+      "name": "ReviewConfig",
       "docs": [
-        "The Review settings on the Reviewed panel."
+        "The Review configuration on the Reviewed panel."
       ],
       "type": {
         "kind": "struct",
@@ -1293,7 +1293,7 @@
     {
       "name": "DEFAULT_ATTEMPT_INTERVAL",
       "docs": [
-        "The Attempt interval of a Question created without Panel settings."
+        "The Attempt interval of a Question created without Panel configuration."
       ],
       "type": "u64",
       "value": "43200"
@@ -1301,7 +1301,7 @@
     {
       "name": "DEFAULT_MINIMUM_CONFIDENCE",
       "docs": [
-        "The minimum confidence of a Question created without Panel settings."
+        "The minimum confidence of a Question created without Panel configuration."
       ],
       "type": "u8",
       "value": "67"

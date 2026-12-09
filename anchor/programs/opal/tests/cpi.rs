@@ -14,7 +14,7 @@ use {
             CreationArguments, PanelRoute,
         },
     },
-    opal::{Question, ReviewSettings, Route},
+    opal::{Question, ReviewConfig, Route},
     opal_test_caller::CREATOR_SEED,
     solana_signer::Signer,
 };
@@ -34,7 +34,7 @@ fn integrator_program_creates_questions_on_both_panel_routes_through_a_cpi_signe
     let payer = create_payer(&mut env, 0);
     let (caller_pda, _) = Pubkey::find_program_address(&[CREATOR_SEED], &opal_test_caller::ID);
     let config = env.read_config();
-    let reviewed_panel = PanelRoute::Reviewed(ReviewSettings {
+    let reviewed_panel = PanelRoute::Reviewed(ReviewConfig {
         reviewer: Pubkey::new_unique(),
         reviewer_can_overrule: false,
         review_window: 60,
@@ -57,25 +57,25 @@ fn integrator_program_creates_questions_on_both_panel_routes_through_a_cpi_signe
             opal_program: opal::ID,
         };
         let CreationArguments {
-            question_settings,
-            panel_settings,
+            question_config,
+            panel_config,
             route,
         } = create_yes_no_arguments(route);
         let data = match route {
             PanelRoute::Independent => {
                 opal_test_caller::instruction::CreateIndependentPanelQuestion {
                     id,
-                    question_settings,
-                    panel_settings,
+                    question_config,
+                    panel_config,
                 }
                 .data()
             }
-            PanelRoute::Reviewed(review_settings) => {
+            PanelRoute::Reviewed(review_config) => {
                 opal_test_caller::instruction::CreateReviewedPanelQuestion {
                     id,
-                    question_settings,
-                    panel_settings,
-                    review_settings,
+                    question_config,
+                    panel_config,
+                    review_config,
                 }
                 .data()
             }

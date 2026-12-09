@@ -53,24 +53,24 @@ import {
 import {
   getDeciderDecoder,
   getDeciderEncoder,
-  getPanelSettingsDecoder,
-  getPanelSettingsEncoder,
+  getPanelConfigDecoder,
+  getPanelConfigEncoder,
   getQuestionStateDecoder,
   getQuestionStateEncoder,
-  getReviewSettingsDecoder,
-  getReviewSettingsEncoder,
+  getReviewConfigDecoder,
+  getReviewConfigEncoder,
   getRouteDecoder,
   getRouteEncoder,
   getSpecificationDecoder,
   getSpecificationEncoder,
   type Decider,
   type DeciderArgs,
-  type PanelSettings,
-  type PanelSettingsArgs,
+  type PanelConfig,
+  type PanelConfigArgs,
   type QuestionState,
   type QuestionStateArgs,
-  type ReviewSettings,
-  type ReviewSettingsArgs,
+  type ReviewConfig,
+  type ReviewConfigArgs,
   type Route,
   type RouteArgs,
   type Specification,
@@ -96,9 +96,9 @@ export type Question = {
   askTime: bigint;
   deadline: bigint;
   /** `Some` on both Panel Routes. */
-  panelSettings: Option<PanelSettings>;
+  panelConfig: Option<PanelConfig>;
   /** `Some` only on the Reviewed panel. */
-  reviewSettings: Option<ReviewSettings>;
+  reviewConfig: Option<ReviewConfig>;
   countedAttempts: number;
   /** The number of the latest Attempt request, or 0 before the first. */
   requestNumber: number;
@@ -130,9 +130,9 @@ export type QuestionArgs = {
   askTime: number | bigint;
   deadline: number | bigint;
   /** `Some` on both Panel Routes. */
-  panelSettings: OptionOrNullable<PanelSettingsArgs>;
+  panelConfig: OptionOrNullable<PanelConfigArgs>;
   /** `Some` only on the Reviewed panel. */
-  reviewSettings: OptionOrNullable<ReviewSettingsArgs>;
+  reviewConfig: OptionOrNullable<ReviewConfigArgs>;
   countedAttempts: number;
   /** The number of the latest Attempt request, or 0 before the first. */
   requestNumber: number;
@@ -167,8 +167,8 @@ export function getQuestionEncoder(): Encoder<QuestionArgs> {
       ["outcomeCount", getU8Encoder()],
       ["askTime", getI64Encoder()],
       ["deadline", getI64Encoder()],
-      ["panelSettings", getOptionEncoder(getPanelSettingsEncoder())],
-      ["reviewSettings", getOptionEncoder(getReviewSettingsEncoder())],
+      ["panelConfig", getOptionEncoder(getPanelConfigEncoder())],
+      ["reviewConfig", getOptionEncoder(getReviewConfigEncoder())],
       ["countedAttempts", getU8Encoder()],
       ["requestNumber", getU32Encoder()],
       ["requestedAt", getOptionEncoder(getI64Encoder())],
@@ -195,8 +195,8 @@ export function getQuestionDecoder(): Decoder<Question> {
     ["outcomeCount", getU8Decoder()],
     ["askTime", getI64Decoder()],
     ["deadline", getI64Decoder()],
-    ["panelSettings", getOptionDecoder(getPanelSettingsDecoder())],
-    ["reviewSettings", getOptionDecoder(getReviewSettingsDecoder())],
+    ["panelConfig", getOptionDecoder(getPanelConfigDecoder())],
+    ["reviewConfig", getOptionDecoder(getReviewConfigDecoder())],
     ["countedAttempts", getU8Decoder()],
     ["requestNumber", getU32Decoder()],
     ["requestedAt", getOptionDecoder(getI64Decoder())],

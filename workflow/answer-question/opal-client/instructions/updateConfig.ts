@@ -42,10 +42,10 @@ import {
 import { findConfigPda } from "../pdas";
 import { OPAL_PROGRAM_ADDRESS } from "../programs";
 import {
-  getConfigSettingsDecoder,
-  getConfigSettingsEncoder,
-  type ConfigSettings,
-  type ConfigSettingsArgs,
+  getConfigParamsDecoder,
+  getConfigParamsEncoder,
+  type ConfigParams,
+  type ConfigParamsArgs,
 } from "../types";
 
 export const UPDATE_CONFIG_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -84,16 +84,16 @@ export type UpdateConfigInstruction<
 
 export type UpdateConfigInstructionData = {
   discriminator: ReadonlyUint8Array;
-  settings: ConfigSettings;
+  params: ConfigParams;
 };
 
-export type UpdateConfigInstructionDataArgs = { settings: ConfigSettingsArgs };
+export type UpdateConfigInstructionDataArgs = { params: ConfigParamsArgs };
 
 export function getUpdateConfigInstructionDataEncoder(): FixedSizeEncoder<UpdateConfigInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
-      ["settings", getConfigSettingsEncoder()],
+      ["params", getConfigParamsEncoder()],
     ]),
     (value) => ({ ...value, discriminator: UPDATE_CONFIG_DISCRIMINATOR }),
   );
@@ -102,7 +102,7 @@ export function getUpdateConfigInstructionDataEncoder(): FixedSizeEncoder<Update
 export function getUpdateConfigInstructionDataDecoder(): FixedSizeDecoder<UpdateConfigInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-    ["settings", getConfigSettingsDecoder()],
+    ["params", getConfigParamsDecoder()],
   ]);
 }
 
@@ -124,7 +124,7 @@ export type UpdateConfigAsyncInput<
   admin: TAccountAdmin;
   config?: TAccountConfig;
   treasury: TAccountTreasury;
-  settings: UpdateConfigInstructionDataArgs["settings"];
+  params: UpdateConfigInstructionDataArgs["params"];
 };
 
 export async function getUpdateConfigInstructionAsync<
@@ -226,7 +226,7 @@ export type UpdateConfigInput<
   admin: TAccountAdmin;
   config: TAccountConfig;
   treasury: TAccountTreasury;
-  settings: UpdateConfigInstructionDataArgs["settings"];
+  params: UpdateConfigInstructionDataArgs["params"];
 };
 
 export function getUpdateConfigInstruction<

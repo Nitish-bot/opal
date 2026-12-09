@@ -19,50 +19,50 @@ pub mod opal {
 
     pub fn initialize_config(
         context: Context<InitializeConfigAccountConstraints>,
-        settings: ConfigSettings,
+        params: ConfigParams,
     ) -> Result<()> {
-        instructions::admin::initialize_config::handle_initialize_config(context, settings)
+        instructions::admin::initialize_config::handle_initialize_config(context, params)
     }
 
     pub fn update_config(
         context: Context<UpdateConfigAccountConstraints>,
-        settings: ConfigSettings,
+        params: ConfigParams,
     ) -> Result<()> {
-        instructions::admin::update_config::handle_update_config(context, settings)
+        instructions::admin::update_config::handle_update_config(context, params)
     }
 
-    // One creation instruction per Route, so that none takes settings its
+    // One creation instruction per Route, so that none takes params its
     // Route doesn't use. One instruction taking a Route enum whose variants
-    // carry their settings might replace them, once `cre generate-bindings
+    // carry their params might replace them, once `cre generate-bindings
     // solana` accepts such enums: smartcontractkit/cre-cli#649,
     // jewl-labs/opal#97.
     pub fn create_independent_panel_question(
         context: Context<CreateQuestionAccountConstraints>,
         id: u64,
-        question_settings: QuestionSettings,
-        panel_settings: Option<PanelSettings>,
+        question_config: QuestionConfig,
+        panel_config: Option<PanelConfig>,
     ) -> Result<()> {
         instructions::create_independent_panel_question::handle_create_independent_panel_question(
             context,
             id,
-            question_settings,
-            panel_settings,
+            question_config,
+            panel_config,
         )
     }
 
     pub fn create_reviewed_panel_question(
         context: Context<CreateQuestionAccountConstraints>,
         id: u64,
-        question_settings: QuestionSettings,
-        panel_settings: Option<PanelSettings>,
-        review_settings: ReviewSettings,
+        question_config: QuestionConfig,
+        panel_config: Option<PanelConfig>,
+        review_config: ReviewConfig,
     ) -> Result<()> {
         instructions::create_reviewed_panel_question::handle_create_reviewed_panel_question(
             context,
             id,
-            question_settings,
-            panel_settings,
-            review_settings,
+            question_config,
+            panel_config,
+            review_config,
         )
     }
 

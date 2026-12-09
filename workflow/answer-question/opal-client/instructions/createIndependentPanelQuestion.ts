@@ -51,14 +51,14 @@ import {
 import { findConfigPda, findQuestionPda } from "../pdas";
 import { OPAL_PROGRAM_ADDRESS } from "../programs";
 import {
-  getPanelSettingsDecoder,
-  getPanelSettingsEncoder,
-  getQuestionSettingsDecoder,
-  getQuestionSettingsEncoder,
-  type PanelSettings,
-  type PanelSettingsArgs,
-  type QuestionSettings,
-  type QuestionSettingsArgs,
+  getPanelConfigDecoder,
+  getPanelConfigEncoder,
+  getQuestionConfigDecoder,
+  getQuestionConfigEncoder,
+  type PanelConfig,
+  type PanelConfigArgs,
+  type QuestionConfig,
+  type QuestionConfigArgs,
 } from "../types";
 
 export const CREATE_INDEPENDENT_PANEL_QUESTION_DISCRIMINATOR: ReadonlyUint8Array =
@@ -124,14 +124,14 @@ export type CreateIndependentPanelQuestionInstruction<
 export type CreateIndependentPanelQuestionInstructionData = {
   discriminator: ReadonlyUint8Array;
   id: bigint;
-  questionSettings: QuestionSettings;
-  panelSettings: Option<PanelSettings>;
+  questionConfig: QuestionConfig;
+  panelConfig: Option<PanelConfig>;
 };
 
 export type CreateIndependentPanelQuestionInstructionDataArgs = {
   id: number | bigint;
-  questionSettings: QuestionSettingsArgs;
-  panelSettings: OptionOrNullable<PanelSettingsArgs>;
+  questionConfig: QuestionConfigArgs;
+  panelConfig: OptionOrNullable<PanelConfigArgs>;
 };
 
 export function getCreateIndependentPanelQuestionInstructionDataEncoder(): Encoder<CreateIndependentPanelQuestionInstructionDataArgs> {
@@ -139,8 +139,8 @@ export function getCreateIndependentPanelQuestionInstructionDataEncoder(): Encod
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["id", getU64Encoder()],
-      ["questionSettings", getQuestionSettingsEncoder()],
-      ["panelSettings", getOptionEncoder(getPanelSettingsEncoder())],
+      ["questionConfig", getQuestionConfigEncoder()],
+      ["panelConfig", getOptionEncoder(getPanelConfigEncoder())],
     ]),
     (value) => ({
       ...value,
@@ -153,8 +153,8 @@ export function getCreateIndependentPanelQuestionInstructionDataDecoder(): Decod
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["id", getU64Decoder()],
-    ["questionSettings", getQuestionSettingsDecoder()],
-    ["panelSettings", getOptionDecoder(getPanelSettingsDecoder())],
+    ["questionConfig", getQuestionConfigDecoder()],
+    ["panelConfig", getOptionDecoder(getPanelConfigDecoder())],
   ]);
 }
 
@@ -193,8 +193,8 @@ export type CreateIndependentPanelQuestionAsyncInput<
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   id: CreateIndependentPanelQuestionInstructionDataArgs["id"];
-  questionSettings: CreateIndependentPanelQuestionInstructionDataArgs["questionSettings"];
-  panelSettings: CreateIndependentPanelQuestionInstructionDataArgs["panelSettings"];
+  questionConfig: CreateIndependentPanelQuestionInstructionDataArgs["questionConfig"];
+  panelConfig: CreateIndependentPanelQuestionInstructionDataArgs["panelConfig"];
 };
 
 export async function getCreateIndependentPanelQuestionInstructionAsync<
@@ -429,8 +429,8 @@ export type CreateIndependentPanelQuestionInput<
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   id: CreateIndependentPanelQuestionInstructionDataArgs["id"];
-  questionSettings: CreateIndependentPanelQuestionInstructionDataArgs["questionSettings"];
-  panelSettings: CreateIndependentPanelQuestionInstructionDataArgs["panelSettings"];
+  questionConfig: CreateIndependentPanelQuestionInstructionDataArgs["questionConfig"];
+  panelConfig: CreateIndependentPanelQuestionInstructionDataArgs["panelConfig"];
 };
 
 export function getCreateIndependentPanelQuestionInstruction<

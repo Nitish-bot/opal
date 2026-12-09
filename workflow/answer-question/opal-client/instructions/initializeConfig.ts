@@ -42,10 +42,10 @@ import {
 import { findConfigPda } from "../pdas";
 import { OPAL_PROGRAM_ADDRESS } from "../programs";
 import {
-  getConfigSettingsDecoder,
-  getConfigSettingsEncoder,
-  type ConfigSettings,
-  type ConfigSettingsArgs,
+  getConfigParamsDecoder,
+  getConfigParamsEncoder,
+  type ConfigParams,
+  type ConfigParamsArgs,
 } from "../types";
 
 export const INITIALIZE_CONFIG_DISCRIMINATOR: ReadonlyUint8Array =
@@ -97,18 +97,16 @@ export type InitializeConfigInstruction<
 
 export type InitializeConfigInstructionData = {
   discriminator: ReadonlyUint8Array;
-  settings: ConfigSettings;
+  params: ConfigParams;
 };
 
-export type InitializeConfigInstructionDataArgs = {
-  settings: ConfigSettingsArgs;
-};
+export type InitializeConfigInstructionDataArgs = { params: ConfigParamsArgs };
 
 export function getInitializeConfigInstructionDataEncoder(): FixedSizeEncoder<InitializeConfigInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
-      ["settings", getConfigSettingsEncoder()],
+      ["params", getConfigParamsEncoder()],
     ]),
     (value) => ({ ...value, discriminator: INITIALIZE_CONFIG_DISCRIMINATOR }),
   );
@@ -117,7 +115,7 @@ export function getInitializeConfigInstructionDataEncoder(): FixedSizeEncoder<In
 export function getInitializeConfigInstructionDataDecoder(): FixedSizeDecoder<InitializeConfigInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-    ["settings", getConfigSettingsDecoder()],
+    ["params", getConfigParamsDecoder()],
   ]);
 }
 
@@ -147,7 +145,7 @@ export type InitializeConfigAsyncInput<
   programData: TAccountProgramData;
   treasury: TAccountTreasury;
   systemProgram?: TAccountSystemProgram;
-  settings: InitializeConfigInstructionDataArgs["settings"];
+  params: InitializeConfigInstructionDataArgs["params"];
 };
 
 export async function getInitializeConfigInstructionAsync<
@@ -317,7 +315,7 @@ export type InitializeConfigInput<
   programData: TAccountProgramData;
   treasury: TAccountTreasury;
   systemProgram?: TAccountSystemProgram;
-  settings: InitializeConfigInstructionDataArgs["settings"];
+  params: InitializeConfigInstructionDataArgs["params"];
 };
 
 export function getInitializeConfigInstruction<

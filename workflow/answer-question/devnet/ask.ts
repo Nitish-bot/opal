@@ -28,7 +28,7 @@ import {
 	DEFAULT_MINIMUM_CONFIDENCE,
 	fetchConfig,
 	findConfigPda,
-	type PanelSettingsArgs,
+	type PanelConfigArgs,
 	Route,
 } from '../opal-client'
 import { ensureError } from '../errors'
@@ -107,13 +107,13 @@ const parseMinimumConfidence = (value: string | undefined) => {
 	return percent
 }
 
-/** Returns the Panel settings, with Opal's defaults for any option left out. */
-const getPanelSettings = (): PanelSettingsArgs => ({
+/** Returns the Panel configuration, with Opal's defaults for any option left out. */
+const getPanelConfig = (): PanelConfigArgs => ({
 	attemptInterval: parseOptionalInteger(options['attempt-interval']) ?? DEFAULT_ATTEMPT_INTERVAL,
 	minimumConfidence: parseMinimumConfidence(options['minimum-confidence']) ?? DEFAULT_MINIMUM_CONFIDENCE,
 })
 
-/** Returns the Route with its Review settings, or exits unless the options name a Route and fit it. */
+/** Returns the Route with its Review configuration, or exits unless the options name a Route and fit it. */
 const getRouteInput = (): RouteInput => {
 	const { route, reviewer, 'reviewer-can-overrule': reviewerCanOverrule, 'review-window': reviewWindow } = options
 	if (route === 'independent-panel') {
@@ -126,12 +126,12 @@ const getRouteInput = (): RouteInput => {
 		if (reviewer === undefined) {
 			return exitWithError('--route reviewed-panel needs --reviewer')
 		}
-		const reviewSettings = {
+		const reviewConfig = {
 			reviewer: address(reviewer),
 			reviewerCanOverrule,
 			reviewWindow: parseOptionalInteger(reviewWindow) ?? DEFAULT_REVIEW_WINDOW,
 		}
-		return { route: ROUTES[route], reviewSettings }
+		return { route: ROUTES[route], reviewConfig }
 	}
 	return exitWithError(`--route must be ${Object.keys(ROUTES).join(' or ')}`)
 }
@@ -181,7 +181,7 @@ const ask = async (path: string) => {
 	const file = new Uint8Array(await Bun.file(path).arrayBuffer())
 	const specification = checkFile(file)
 	const routeInput = getRouteInput()
-	const panelSettings = getPanelSettings()
+	const panelConfig = getPanelConfig()
 
 	const keypair = await readKeypair(options.keypair)
 	const integrator = await createKeyPairSignerFromBytes(keypair)
@@ -194,7 +194,7 @@ const ask = async (path: string) => {
 	}
 	const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
 	const { data: config } = await fetchConfig(solana.rpc, (await findConfigPda())[0])
-	const question = await createQuestion(solana, integrator, config.settings.treasury, {
+	const question = await createQuestion(solana, integrator, config.params.treasury, {
 		specification: {
 			arweaveTransactionId,
 			length: file.length,
@@ -203,7 +203,7 @@ const ask = async (path: string) => {
 		outcomeCount: specification.outcomes.length,
 		askTime: parseOptionalTime(options['ask-time']) ?? BigInt(Math.floor(Date.now() / 1000)),
 		deadline: parseOptionalTime(options.deadline),
-		panelSettings,
+		panelConfig,
 		...routeInput,
 	})
 	console.log(`Created Question ${question}`)

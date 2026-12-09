@@ -26,7 +26,7 @@ import {
   type ReadonlyUint8Array,
 } from "@solana/kit";
 
-export type ConfigSettings = {
+export type ConfigParams = {
   admin: Address;
   feeMint: Address;
   feeAmount: bigint;
@@ -38,7 +38,7 @@ export type ConfigSettings = {
   workflowName: ReadonlyUint8Array;
 };
 
-export type ConfigSettingsArgs = {
+export type ConfigParamsArgs = {
   admin: Address | HasAddress;
   feeMint: Address | HasAddress;
   feeAmount: number | bigint;
@@ -50,7 +50,7 @@ export type ConfigSettingsArgs = {
   workflowName: ReadonlyUint8Array;
 };
 
-export function getConfigSettingsEncoder(): FixedSizeEncoder<ConfigSettingsArgs> {
+export function getConfigParamsEncoder(): FixedSizeEncoder<ConfigParamsArgs> {
   return getStructEncoder([
     ["admin", getAddressEncoder()],
     ["feeMint", getAddressEncoder()],
@@ -63,7 +63,7 @@ export function getConfigSettingsEncoder(): FixedSizeEncoder<ConfigSettingsArgs>
   ]);
 }
 
-export function getConfigSettingsDecoder(): FixedSizeDecoder<ConfigSettings> {
+export function getConfigParamsDecoder(): FixedSizeDecoder<ConfigParams> {
   return getStructDecoder([
     ["admin", getAddressDecoder()],
     ["feeMint", getAddressDecoder()],
@@ -76,9 +76,9 @@ export function getConfigSettingsDecoder(): FixedSizeDecoder<ConfigSettings> {
   ]);
 }
 
-export function getConfigSettingsCodec(): FixedSizeCodec<
-  ConfigSettingsArgs,
-  ConfigSettings
+export function getConfigParamsCodec(): FixedSizeCodec<
+  ConfigParamsArgs,
+  ConfigParams
 > {
-  return combineCodec(getConfigSettingsEncoder(), getConfigSettingsDecoder());
+  return combineCodec(getConfigParamsEncoder(), getConfigParamsDecoder());
 }

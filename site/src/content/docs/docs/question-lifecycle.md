@@ -7,7 +7,7 @@ A Question starts Pending. Once its Answer is posted, it becomes Resolved on the
 
 ## 1. Creation
 
-The Integrator calls the creation instruction of the Route it picks, `create_independent_panel_question` or `create_reviewed_panel_question`, as [Create a Question](/docs/create-a-question/) describes. The Question stores its Route, the Specification's Arweave transaction ID, byte length and SHA-256 hash, the number of Outcomes, the Ask time, the Deadline, the Panel settings and, on the Reviewed panel, the Review settings. It starts Pending, with no `final_at`.
+The Integrator calls the creation instruction of the Route it picks, `create_independent_panel_question` or `create_reviewed_panel_question`, as [Create a Question](/docs/create-a-question/) describes. The Question stores its Route, the Specification's Arweave transaction ID, byte length and SHA-256 hash, the number of Outcomes, the Ask time, the Deadline, the Panel configuration and, on the Reviewed panel, the Review configuration. It starts Pending, with no `final_at`.
 
 ## 2. Attempt requests
 
@@ -23,7 +23,7 @@ A request left 15 minutes without a report is renewed by the next call, with a n
 
 ## 3. The Panel answers
 
-Each Attempt request starts one run of Opal's Chainlink CRE workflow. For now the Panel is a single Parallel Decisions call: the run fetches the Specification from Arweave, checks its bytes against the hash the Question records and checks it against the [Specification rules](/docs/specification/). It then asks Parallel to pick an Outcome, or to say the event hasn't concluded or the evidence doesn't settle it. If Parallel picks an Outcome with a probability of at least the Minimum confidence in the Question's Panel settings, the report names that Outcome. Otherwise, or if the file fails its checks, the report says "no Answer".
+Each Attempt request starts one run of Opal's Chainlink CRE workflow. For now the Panel is a single Parallel Decisions call: the run fetches the Specification from Arweave, checks its bytes against the hash the Question records and checks it against the [Specification rules](/docs/specification/). It then asks Parallel to pick an Outcome, or to say the event hasn't concluded or the evidence doesn't settle it. If Parallel picks an Outcome with a probability of at least the Minimum confidence in the Question's Panel configuration, the report names that Outcome. Otherwise, or if the file fails its checks, the report says "no Answer".
 
 The workflow delivers its report through Chainlink's forwarder, which calls Opal's `on_report` with four accounts in this order: the forwarder state, the forwarder's authority for Opal, the Question and the Config. `on_report` fails with:
 

@@ -20,40 +20,40 @@ import {
 } from "@solana/kit";
 
 /**
- * The Panel's settings on a Panel Route. An Integrator that gives none gets
+ * The Panel configuration on a Panel Route. An Integrator that gives none gets
  * `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
  */
-export type PanelSettings = {
+export type PanelConfig = {
   /** Seconds between counted Attempts, from 15 minutes to 10 days. */
   attemptInterval: bigint;
   /** Whole percent, from 51 to 100. */
   minimumConfidence: number;
 };
 
-export type PanelSettingsArgs = {
+export type PanelConfigArgs = {
   /** Seconds between counted Attempts, from 15 minutes to 10 days. */
   attemptInterval: number | bigint;
   /** Whole percent, from 51 to 100. */
   minimumConfidence: number;
 };
 
-export function getPanelSettingsEncoder(): FixedSizeEncoder<PanelSettingsArgs> {
+export function getPanelConfigEncoder(): FixedSizeEncoder<PanelConfigArgs> {
   return getStructEncoder([
     ["attemptInterval", getU64Encoder()],
     ["minimumConfidence", getU8Encoder()],
   ]);
 }
 
-export function getPanelSettingsDecoder(): FixedSizeDecoder<PanelSettings> {
+export function getPanelConfigDecoder(): FixedSizeDecoder<PanelConfig> {
   return getStructDecoder([
     ["attemptInterval", getU64Decoder()],
     ["minimumConfidence", getU8Decoder()],
   ]);
 }
 
-export function getPanelSettingsCodec(): FixedSizeCodec<
-  PanelSettingsArgs,
-  PanelSettings
+export function getPanelConfigCodec(): FixedSizeCodec<
+  PanelConfigArgs,
+  PanelConfig
 > {
-  return combineCodec(getPanelSettingsEncoder(), getPanelSettingsDecoder());
+  return combineCodec(getPanelConfigEncoder(), getPanelConfigDecoder());
 }
