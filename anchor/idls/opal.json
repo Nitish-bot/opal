@@ -8,6 +8,38 @@
   },
   "instructions": [
     {
+      "name": "attest",
+      "discriminator": [
+        83,
+        148,
+        120,
+        119,
+        144,
+        139,
+        117,
+        160
+      ],
+      "accounts": [
+        {
+          "name": "attester",
+          "docs": [
+            "The Question's Attester, which may sign through a CPI."
+          ],
+          "signer": true
+        },
+        {
+          "name": "question",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "answer",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "create_independent_panel_question",
       "discriminator": [
         226,
@@ -242,6 +274,120 @@
           "type": {
             "defined": {
               "name": "ReviewConfig"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_trusted_attester_question",
+      "discriminator": [
+        69,
+        241,
+        215,
+        147,
+        46,
+        202,
+        250,
+        112
+      ],
+      "accounts": [
+        {
+          "name": "creator",
+          "docs": [
+            "The Integrator's program, a PDA it controls, or any other signer."
+          ],
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "question",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  101,
+                  115,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "creator"
+              },
+              {
+                "kind": "arg",
+                "path": "id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "fee_mint"
+        },
+        {
+          "name": "payer_token_account",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "question_config",
+          "type": {
+            "defined": {
+              "name": "QuestionConfig"
+            }
+          }
+        },
+        {
+          "name": "attest_config",
+          "type": {
+            "defined": {
+              "name": "AttestConfig"
             }
           }
         }
@@ -651,12 +797,12 @@
     {
       "code": 6003,
       "name": "BeforeAskTime",
-      "msg": "Attempts can't be requested before the Question's Ask time"
+      "msg": "The Question's Ask time hasn't come"
     },
     {
       "code": 6004,
       "name": "AtOrAfterDeadline",
-      "msg": "Attempts can't be requested at or after the Question's Deadline"
+      "msg": "The Question's Deadline has been reached"
     },
     {
       "code": 6005,
@@ -777,6 +923,16 @@
       "code": 6028,
       "name": "ReviewWindowOpen",
       "msg": "The Question's Review window hasn't ended"
+    },
+    {
+      "code": 6029,
+      "name": "NotTrustedAttester",
+      "msg": "The Question isn't on the Trusted attester"
+    },
+    {
+      "code": 6030,
+      "name": "NotAttester",
+      "msg": "Only the Question's Attester can post its Answer"
     }
   ],
   "types": [
@@ -828,6 +984,26 @@
       }
     },
     {
+      "name": "AttestConfig",
+      "docs": [
+        "The Attest configuration on the Trusted attester."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "attester",
+            "docs": [
+              "The address that posts the Answer, signing directly or through a CPI.",
+              "Opal checks nothing about its Answer but that it names an Outcome or",
+              "Void: checking the Specification's rules is up to the Attester."
+            ],
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
       "name": "Config",
       "type": {
         "kind": "struct",
@@ -866,6 +1042,10 @@
           },
           {
             "name": "reviewed_panel_fee",
+            "type": "u64"
+          },
+          {
+            "name": "trusted_attester_fee",
             "type": "u64"
           },
           {
@@ -920,6 +1100,9 @@
           },
           {
             "name": "DeadlineExceeded"
+          },
+          {
+            "name": "Attester"
           }
         ]
       }
@@ -1062,6 +1245,19 @@
               "option": {
                 "defined": {
                   "name": "ReviewConfig"
+                }
+              }
+            }
+          },
+          {
+            "name": "attest_config",
+            "docs": [
+              "`Some` only on the Trusted attester."
+            ],
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "AttestConfig"
                 }
               }
             }
@@ -1229,6 +1425,9 @@
           },
           {
             "name": "ReviewedPanel"
+          },
+          {
+            "name": "TrustedAttester"
           }
         ]
       }

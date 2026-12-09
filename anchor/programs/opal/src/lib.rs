@@ -66,6 +66,20 @@ pub mod opal {
         )
     }
 
+    pub fn create_trusted_attester_question(
+        context: Context<CreateQuestionAccountConstraints>,
+        id: u64,
+        question_config: QuestionConfig,
+        attest_config: AttestConfig,
+    ) -> Result<()> {
+        instructions::create_trusted_attester_question::handle_create_trusted_attester_question(
+            context,
+            id,
+            question_config,
+            attest_config,
+        )
+    }
+
     pub fn request_attempt(context: Context<RequestAttemptAccountConstraints>) -> Result<()> {
         instructions::request_attempt::handle_request_attempt(context)
     }
@@ -92,6 +106,10 @@ pub mod opal {
 
     pub fn overrule(context: Context<OverruleAccountConstraints>, outcome: u8) -> Result<()> {
         instructions::overrule::handle_overrule(context, outcome)
+    }
+
+    pub fn attest(context: Context<AttestAccountConstraints>, answer: u8) -> Result<()> {
+        instructions::attest::handle_attest(context, answer)
     }
 
     pub fn finalize(context: Context<FinalizeAccountConstraints>) -> Result<()> {

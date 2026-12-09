@@ -14,8 +14,9 @@ use {
         get_error_code, get_events,
         question::{
             build_void_after_deadline_instruction, create_question, create_yes_no_arguments,
-            set_up_with_zero_fees, RouteWithPanel, ASK_TIME,
+            set_up_with_zero_fees, RouteArguments, ASK_TIME,
         },
+        review::{overrule, veto},
         TestEnv,
     },
     litesvm::types::TransactionResult,
@@ -50,7 +51,7 @@ fn set_up_question_with_reviewer(
 ) -> (TestEnv, Pubkey, Keypair, Keypair) {
     let mut env = set_up_with_zero_fees();
     let reviewer = env.create_funded_keypair();
-    let route = RouteWithPanel::Reviewed(ReviewConfig {
+    let route = RouteArguments::Reviewed(ReviewConfig {
         reviewer: reviewer.pubkey(),
         reviewer_can_overrule,
         review_window: REVIEW_WINDOW as u64,
@@ -58,31 +59,6 @@ fn set_up_question_with_reviewer(
     let question = create_question(&mut env, 1, create_yes_no_arguments(route));
     let anyone = env.create_funded_keypair();
     (env, question, reviewer, anyone)
-}
-
-fn veto(env: &mut TestEnv, question: &Pubkey, signer: &Keypair) -> TransactionResult {
-    let accounts = opal::accounts::VetoAccountConstraints {
-        reviewer: signer.pubkey(),
-        question: *question,
-    };
-    let data = opal::instruction::Veto {}.data();
-    let instruction = Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None));
-    env.send_transaction(&[instruction], &[signer])
-}
-
-fn overrule(
-    env: &mut TestEnv,
-    question: &Pubkey,
-    signer: &Keypair,
-    outcome: u8,
-) -> TransactionResult {
-    let accounts = opal::accounts::OverruleAccountConstraints {
-        reviewer: signer.pubkey(),
-        question: *question,
-    };
-    let data = opal::instruction::Overrule { outcome }.data();
-    let instruction = Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None));
-    env.send_transaction(&[instruction], &[signer])
 }
 
 fn finalize(env: &mut TestEnv, question: &Pubkey, signer: &Keypair) -> TransactionResult {

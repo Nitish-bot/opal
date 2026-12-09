@@ -12,6 +12,7 @@
     "request-attempts": "bun --env-file=../.env devnet/request-attempts.ts",
     "initialize-config": "bun --env-file=../.env devnet/initialize-config.ts",
     "veto": "bun --env-file=../.env devnet/veto.ts",
+    "attest": "bun --env-file=../.env devnet/attest.ts",
     "void-after-deadline": "bun --env-file=../.env devnet/void-after-deadline.ts",
     "show-question": "bun --env-file=../.env devnet/show-question.ts"
   },

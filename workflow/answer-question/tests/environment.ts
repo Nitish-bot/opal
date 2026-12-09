@@ -1,6 +1,6 @@
-// What every workflow test file needs: a Surfpool validator with Opal deployed
-// and its Config trusting the simulator's reports, an Integrator, and the
-// simulator's wallet funded to pay for reports.
+// What the Surfpool test files need: a Surfpool validator with Opal deployed
+// and its Config trusting the simulator's reports, an Integrator, and, for the
+// workflow tests, the simulator's wallet funded to pay for reports.
 import { describe } from 'node:test'
 import { CryptoHasher } from 'bun'
 import { type Address, createKeyPairSignerFromBytes, getBase58Encoder, type KeyPairSigner } from '@solana/kit'
@@ -16,6 +16,11 @@ if (missingPrerequisites.length > 0) {
 }
 // Bun's node:test ignores a describe's skip option, so skip with describe.skip.
 export const describeWithSimulator = missingPrerequisites.length > 0 ? describe.skip : describe
+
+if (!Bun.which('surfpool')) {
+	console.warn("Skipping the Surfpool tests: the `surfpool` CLI isn't on PATH")
+}
+export const describeWithSurfpool = Bun.which('surfpool') ? describe : describe.skip
 
 export const SPECIFICATION = {
 	version: 1,
@@ -34,7 +39,7 @@ const ARWEAVE_TRANSACTION_ID_LENGTH = 32
 export const REVIEW_WINDOW_SECONDS = 3600n
 
 /** The Reviewed panel, with `reviewer` as a Reviewer that can't Overrule and an hour's Review window. */
-export const getReviewedPanel = (reviewer: Address): RouteInput => ({
+export const getReviewedPanel = (reviewer: Address): Extract<RouteInput, { route: Route.ReviewedPanel }> => ({
 	route: Route.ReviewedPanel,
 	reviewConfig: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
 })
@@ -46,7 +51,11 @@ export type Environment = {
 	treasury: Address
 }
 
-export const startEnvironment = async (): Promise<Environment> => {
+/**
+ * Starts Surfpool with Opal deployed and its Config initialized, and funds an
+ * Integrator. CRE's simulator isn't needed.
+ */
+export const startSurfpoolWithOpal = async (): Promise<Environment> => {
 	const surfpool = await startSurfpool()
 	// The caller's `after` can only stop a validator it was handed.
 	try {
@@ -55,14 +64,24 @@ export const startEnvironment = async (): Promise<Environment> => {
 		await deployOpal(surfpool, OPAL_PROGRAM_ADDRESS, admin.address)
 		const treasury = await initializeConfig(solana, admin, await getWorkflowName(TARGET))
 		const integrator = await solana.createFundedSigner()
-		// The simulator sends the report from this wallet.
-		const transmitter = await createKeyPairSignerFromBytes(
-			getBase58Encoder().encode(process.env.CRE_SOLANA_PRIVATE_KEY ?? ''),
-		)
-		await solana.fund(transmitter.address)
 		return { surfpool, solana, integrator, treasury }
 	} catch (error) {
 		surfpool.stop()
+		throw error
+	}
+}
+
+/** Starts Surfpool as `startSurfpoolWithOpal` does, and funds the wallet the simulator sends reports from. */
+export const startEnvironment = async (): Promise<Environment> => {
+	const environment = await startSurfpoolWithOpal()
+	try {
+		const transmitter = await createKeyPairSignerFromBytes(
+			getBase58Encoder().encode(process.env.CRE_SOLANA_PRIVATE_KEY ?? ''),
+		)
+		await environment.solana.fund(transmitter.address)
+		return environment
+	} catch (error) {
+		environment.surfpool.stop()
 		throw error
 	}
 }

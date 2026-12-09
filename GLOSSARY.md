@@ -33,7 +33,7 @@ What was decided for a **Question**: exactly one of its **Outcomes**, or **Void*
 _Avoid_: Proposal, resolution, result
 
 **Void**:
-The **Answer** for a **Question** when no **Outcome** is picked: after a **Veto**, after three **Attempts** without an Answer, or when the **Deadline** passes while **Pending**. It belongs to the whole Question, so every Outcome reads Void.
+The **Answer** for a **Question** when no **Outcome** is picked: after a **Veto**, after three **Attempts** without an Answer, when the **Attester** posts it, or when the **Deadline** passes while **Pending**. It belongs to the whole Question, so every Outcome reads Void.
 _Avoid_: Unresolved, invalid, cancelled
 
 **Reviewer**:
@@ -59,7 +59,7 @@ _Avoid_: Bond, reward
 ### Routes
 
 **Route**:
-How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel** or the **Reviewed panel** when creating a Question. The Route and its **Step configuration** are fixed for that Question.
+How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel**, the **Reviewed panel** or the **Trusted attester** when creating a Question. The Route and its **Step configuration** are fixed for that Question.
 _Avoid_: Path, strategy, pipeline, flow, mode
 
 **Step**:
@@ -67,7 +67,7 @@ One part of a **Route**. The first Step posts an **Answer**, and a later Step ca
 _Avoid_: Stage, block, module, node, hop
 
 **Step configuration**:
-The choices an **Integrator** makes for a **Step** when creating a **Question**. For the **Panel**, these are the Attempt interval and **Minimum confidence**, and for **Review**, they are the **Reviewer**, whether they can **Overrule**, and the **Review window**.
+The choices an **Integrator** makes for a **Step** when creating a **Question**. For the **Panel**, these are the Attempt interval and **Minimum confidence**; for **Review**, they are the **Reviewer**, whether they can **Overrule**, and the **Review window**; and for **Attest**, it is the **Attester**.
 _Avoid_: Step settings
 
 **Panel**:
@@ -86,6 +86,18 @@ _Avoid_: Panel → Review, Panel with Reviewer
 A **Step** after the **Panel** in which the **Reviewer** can **Veto** or **Overrule** the posted **Answer** until its **Review window** ends. The Reviewer can Veto from the start, even before the Panel posts an Answer.
 _Avoid_: Check, approval
 
+**Trusted attester**:
+The **Route** of **Attest** alone. No **Attempts** run, and the **Answer** is final as soon as the **Attester** posts it. If the Attester never posts, anyone can give the **Question** a **Void** Answer at its **Deadline**, also final at once.
+_Avoid_: Key, key route, manual, admin route
+
+**Attest**:
+A **Step** in which the **Attester** posts the **Answer**: an **Outcome**, or **Void**. It can post from the **Ask time** until just before the **Deadline**, while the **Question** is **Pending**.
+_Avoid_: Vote, report, resolve
+
+**Attester**:
+The address the **Integrator** names when creating a **Question** on the **Trusted attester**, such as a person, a multisig or a PDA of the Integrator's own program, signing directly or through a CPI. It's up to the Attester to check the **Specification**'s rules and decide: Opal checks only that its Answer is one of the Question's **Outcomes** or **Void**.
+_Avoid_: Key, oracle, signer, admin
+
 ### Asking
 
 **Title**:
@@ -97,7 +109,7 @@ A **Question**'s fixed JSON file on Arweave, up to 5,000 bytes: its **Title**, i
 _Avoid_: Description, metadata
 
 **Ask time**:
-When the first **Attempt** for a **Question** may run. The **Integrator** sets it, usually to when its market closes.
+When the first **Attempt** for a **Question** may run. The **Integrator** sets it, usually to when its market closes. On the **Trusted attester**, it is also when the **Attester** may first post the **Answer**.
 _Avoid_: End time, expiry
 
 **Attempt**:
@@ -109,7 +121,7 @@ A call asking for an **Attempt**. It has a number, and it can be renewed after 1
 _Avoid_: Job, trigger
 
 **Deadline**:
-The cutoff for accepting **Attempt** reports while a **Question** is **Pending**, and the earliest time anyone can give it a **Void** **Answer**. The **Integrator** may set it up to 100 years after the **Ask time**, with a default of 7 days after it.
+The cutoff for accepting **Attempt** reports, or the **Attester**'s Answer, while a **Question** is **Pending**, and the earliest time anyone can give it a **Void** **Answer**. The **Integrator** may set it up to 100 years after the **Ask time**, with a default of 7 days after it.
 _Avoid_: Expiry, timeout
 
 ### States
@@ -123,9 +135,9 @@ The stored state of a **Question** whose **Answer** is posted on a **Route** wit
 _Avoid_: Proposed
 
 **Resolved**:
-The last stored state of a **Question**. On the **Independent panel**, posting the **Answer** records it at once. On the **Reviewed panel**, a **Veto** or an **Overrule** records it at once, and otherwise anyone records it once the **Review window** ends, which can be later than the moment the Answer becomes **Final**. The state says the Question is finished; the Answer is recorded alongside it, never in the state's name.
+The last stored state of a **Question**. On the **Independent panel** and the **Trusted attester**, posting the **Answer** records it at once. On the **Reviewed panel**, a **Veto** or an **Overrule** records it at once, and otherwise anyone records it once the **Review window** ends, which can be later than the moment the Answer becomes **Final**. The state says the Question is finished; the Answer is recorded alongside it, never in the state's name.
 _Avoid_: Resolved_Yes, settled
 
 **Final**:
-An **Answer** is final from the time the **Question** records as `final_at`, and never changes again, whatever its stored state says. The **Integrator** settles on it then. It is the posting time on the **Independent panel**, the end of the **Review window** on the **Reviewed panel**, or the time of a **Veto** or **Overrule**.
+An **Answer** is final from the time the **Question** records as `final_at`, and never changes again, whatever its stored state says. The **Integrator** settles on it then. It is the posting time on the **Independent panel** and the **Trusted attester**, the end of the **Review window** on the **Reviewed panel**, or the time of a **Veto** or **Overrule**.
 _Avoid_: Settled, confirmed

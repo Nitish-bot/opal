@@ -1,10 +1,12 @@
 // Prints where each Question given stands on devnet: its Route and Step
-// configuration, its state, its Answer, who decided it, when it is final, and its
-// Attempts. Run it from workflow/answer-question with
+// configurations, the Attester included, its state, its Answer, who decided
+// it, when it is final, and its Attempts. Run it from workflow/answer-question
+// with
 // `bun run show-question <question>...`.
 import { parseArgs } from 'node:util'
 import { address, createSolanaRpc, isSome, type Option, unwrapOption } from '@solana/kit'
 import {
+	type AttestConfig,
 	Decider,
 	fetchQuestion,
 	type PanelConfig,
@@ -49,6 +51,11 @@ const formatReviewConfig = (reviewConfig: Option<ReviewConfig>) => {
 	return `Reviewer ${config.reviewer}, who ${overrule} Overrule, Review window ${config.reviewWindow} s`
 }
 
+const formatAttestConfig = (attestConfig: Option<AttestConfig>) => {
+	const config = unwrapOption(attestConfig)
+	return config === null ? 'none' : `Attester ${config.attester}`
+}
+
 const rpc = createSolanaRpc(options.rpc)
 for (const question of positionals) {
 	const { data } = await fetchQuestion(rpc, address(question), { commitment: 'confirmed' })
@@ -59,6 +66,7 @@ for (const question of positionals) {
 			`  route: ${Route[data.route]}`,
 			`  panel config: ${formatPanelConfig(data.panelConfig)}`,
 			`  review config: ${formatReviewConfig(data.reviewConfig)}`,
+			`  attest config: ${formatAttestConfig(data.attestConfig)}`,
 			`  state: ${QuestionState[data.state]}`,
 			`  answer: ${formatAnswer(data.answer)}, decided by ${decider === null ? 'nobody' : Decider[decider]}, posted ${formatTime(data.postedAt)}, final at ${formatTime(data.finalAt)}`,
 			`  attempts: ${data.countedAttempts} counted, request ${data.requestNumber} open since ${formatTime(data.requestedAt)}`,

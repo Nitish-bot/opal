@@ -17,13 +17,14 @@ The Question's creator, state and Route come first in the account, so an indexer
 | Field | What it holds |
 | --- | --- |
 | `state` | `Pending`, `Answered` or `Resolved` |
-| `route` | `IndependentPanel` or `ReviewedPanel` |
+| `route` | `IndependentPanel`, `ReviewedPanel` or `TrustedAttester` |
 | `answer` | Empty while Pending. After that, the index of the Outcome that is the Answer, or `VOID_ANSWER` (255) if the Answer is Void |
-| `decided_by` | Who posted the Answer: `Panel`, `Reviewer`, `AttemptsExceeded` or `DeadlineExceeded` |
+| `decided_by` | Who posted the Answer: `Panel`, `Reviewer`, `AttemptsExceeded`, `DeadlineExceeded` or `Attester` |
 | `posted_at` | When the Answer was posted, in Unix seconds |
 | `final_at` | Empty while Pending. After that, when the Answer becomes final, in Unix seconds |
-| `panel_config` | The Attempt interval and Minimum confidence; set on both Routes |
+| `panel_config` | The Attempt interval and Minimum confidence; set on the Independent panel and the Reviewed panel |
 | `review_config` | The Reviewer, whether it can Overrule and the Review window; set only on the Reviewed panel |
+| `attest_config` | The Attester; set only on the Trusted attester |
 
 A Question has at most 32 Outcomes, so no index reaches 255. The `AnswerPosted` event carries the same `answer` value, with the Question's address and `decided_by`.
 
@@ -37,7 +38,7 @@ question.final_at.is_some_and(|final_at| now >= final_at)
 
 Opal sets `final_at` when it posts an Answer:
 
-- On the Independent panel, it is the time the Answer is posted, so the Answer is final at once and the Question becomes Resolved.
+- On the Independent panel and the Trusted attester, it is the time the Answer is posted, so the Answer is final at once and the Question becomes Resolved.
 - On the Reviewed panel, it is the time the Answer is posted plus the Review window. The Question becomes Answered, and the Reviewer can still change the Answer until then.
 - A Veto or an Overrule sets it to the time the Reviewer acts, and the Question becomes Resolved at once.
 

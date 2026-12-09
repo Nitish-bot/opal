@@ -3,6 +3,7 @@
 pub mod attempt;
 pub mod forwarder;
 pub mod question;
+pub mod review;
 
 use {
     anchor_lang::{

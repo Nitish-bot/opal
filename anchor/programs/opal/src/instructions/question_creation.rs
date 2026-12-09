@@ -3,10 +3,11 @@
 
 use {
     crate::{
-        error::OpalError, Config, PanelConfig, Question, QuestionConfig, QuestionState,
-        ReviewConfig, Route, ATTEMPT_INTERVAL_RANGE, CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE,
-        DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME, DEFAULT_MINIMUM_CONFIDENCE,
-        MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED, SPECIFICATION_LENGTH_RANGE,
+        error::OpalError, AttestConfig, Config, PanelConfig, Question, QuestionConfig,
+        QuestionState, ReviewConfig, Route, ATTEMPT_INTERVAL_RANGE, CONFIG_SEED,
+        DEADLINE_AFTER_ASK_TIME_RANGE, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME,
+        DEFAULT_MINIMUM_CONFIDENCE, MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED,
+        SPECIFICATION_LENGTH_RANGE,
     },
     anchor_lang::prelude::*,
     anchor_spl::token_interface::{
@@ -64,6 +65,7 @@ pub struct CreateQuestionAccountConstraints<'info> {
 pub enum RouteConfig {
     IndependentPanel(PanelConfig),
     ReviewedPanel(PanelConfig, ReviewConfig),
+    TrustedAttester(AttestConfig),
 }
 
 /// The Panel configuration a Question on a Route with a Panel Step stores: the
@@ -118,11 +120,12 @@ pub fn create_question(
     );
 
     let params = &context.accounts.config.params;
-    let (route, fee, panel_config, review_config) = match route_config {
+    let (route, fee, panel_config, review_config, attest_config) = match route_config {
         RouteConfig::IndependentPanel(panel_config) => (
             Route::IndependentPanel,
             params.independent_panel_fee,
             Some(panel_config),
+            None,
             None,
         ),
         RouteConfig::ReviewedPanel(panel_config, review_config) => (
@@ -130,6 +133,14 @@ pub fn create_question(
             params.reviewed_panel_fee,
             Some(panel_config),
             Some(review_config),
+            None,
+        ),
+        RouteConfig::TrustedAttester(attest_config) => (
+            Route::TrustedAttester,
+            params.trusted_attester_fee,
+            None,
+            None,
+            Some(attest_config),
         ),
     };
     context.accounts.question.set_inner(Question {
@@ -143,6 +154,7 @@ pub fn create_question(
         deadline,
         panel_config,
         review_config,
+        attest_config,
         counted_attempts: 0,
         request_number: 0,
         requested_at: None,

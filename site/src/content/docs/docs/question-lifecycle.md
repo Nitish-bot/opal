@@ -3,17 +3,17 @@ title: The Question lifecycle
 description: How an Opal Question moves from creation to its final Answer, with every instruction, state, event and error.
 ---
 
-A Question starts Pending. Once its Answer is posted, it becomes Resolved on the Independent panel, or Answered on the Reviewed panel. The Question records when its Answer becomes final as `final_at`, and from then on the Answer never changes again, whatever the stored state says: an Answered Question stays Answered after its Review window ends, until anyone calls `finalize` to record Resolved.
+A Question starts Pending. Once its Answer is posted, it becomes Resolved on the Independent panel and the Trusted attester, or Answered on the Reviewed panel. The Question records when its Answer becomes final as `final_at`, and from then on the Answer never changes again, whatever the stored state says: an Answered Question stays Answered after its Review window ends, until anyone calls `finalize` to record Resolved.
 
 ## 1. Creation
 
-The Integrator calls the creation instruction of the Route it picks, `create_independent_panel_question` or `create_reviewed_panel_question`, as [Create a Question](/docs/create-a-question/) describes. The Question stores its Route, the Specification's Arweave transaction ID, byte length and SHA-256 hash, the number of Outcomes, the Ask time, the Deadline, the Panel configuration and, on the Reviewed panel, the Review configuration. It starts Pending, with no `final_at`.
+The Integrator calls the creation instruction of the Route it picks, `create_independent_panel_question`, `create_reviewed_panel_question` or `create_trusted_attester_question`, as [Create a Question](/docs/create-a-question/) describes. The Question stores its Route, the Specification's Arweave transaction ID, byte length and SHA-256 hash, the number of Outcomes, the Ask time, the Deadline and its Steps' configurations: the Panel configuration on the Independent panel and the Reviewed panel, the Review configuration on the Reviewed panel, and the Attest configuration on the Trusted attester. It starts Pending, with no `final_at`.
 
 ## 2. Attempt requests
 
 Anyone calls `request_attempt` once the Ask time has passed. It numbers the request, records when it was made and emits `AttemptRequested` with the Question's address and the request number. It fails with:
 
-- `NoPanelStep` if the Question's Route has no Panel Step, which both Routes have;
+- `NoPanelStep` on the Trusted attester, whose Route has no Panel Step;
 - `BeforeAskTime` before the Ask time;
 - `AtOrAfterDeadline` at or after the Deadline;
 - `QuestionNotPending` once the Question isn't Pending, which includes after three counted Attempts;
@@ -49,19 +49,32 @@ A report for a Question that isn't Pending, for any request but the open one, or
 
 At or after the Deadline, anyone can call `void_after_deadline` on a Pending Question. It posts Void, decided by `DeadlineExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`. It fails with `BeforeDeadline` before the Deadline and `QuestionNotPending` once the Question isn't Pending.
 
-## 6. Review
+## 6. The Attester answers
 
-Whether the Panel, running out of Attempts or the Deadline posts its Answer, a Question on the Reviewed panel becomes Answered, and its Review window runs from the posted time to `final_at`. Until then, the Reviewer can act, signing as `reviewer`. On the Independent panel both actions fail with `NotReviewedPanel`, and on the Reviewed panel any signer but the Reviewer fails with `NotReviewer`. Both actions resolve the Question at once, record the Reviewer as the decider and the current time as the posted time and `final_at`, and close any open Attempt request, so a later report changes nothing.
+On the Trusted attester, no Attempt runs. The Attester calls `attest`, signing as `attester`, with an Outcome index or `VOID_ANSWER` (255) for Void. The Question becomes Resolved at once, decided by `Attester`, with the current time as the posted time and `final_at`, and `attest` emits `AnswerPosted`. It fails with:
+
+- `NotTrustedAttester` if the Question is on another Route;
+- `NotAttester` for any signer but the Attester;
+- `BeforeAskTime` before the Ask time;
+- `AtOrAfterDeadline` at or after the Deadline, when only `void_after_deadline` can post;
+- `QuestionNotPending` once the Question isn't Pending;
+- `InvalidOutcome` for an index the Question has no Outcome at.
+
+[The Trusted attester](/docs/trusted-attester/) covers it in full.
+
+## 7. Review
+
+Whether the Panel, running out of Attempts or the Deadline posts its Answer, a Question on the Reviewed panel becomes Answered, and its Review window runs from the posted time to `final_at`. Until then, the Reviewer can act, signing as `reviewer`. On the Independent panel and the Trusted attester both actions fail with `NotReviewedPanel`, and on the Reviewed panel any signer but the Reviewer fails with `NotReviewer`. Both actions resolve the Question at once, record the Reviewer as the decider and the current time as the posted time and `final_at`, and close any open Attempt request, so a later report changes nothing.
 
 - **`veto`** works while the Question is Pending or Answered. It sets the Answer to Void and emits `Vetoed`.
 - **`overrule`** takes an Outcome index and works only while the Question is Answered. It sets the Answer to that Outcome and emits `Overruled`. It fails with `QuestionNotAnswered` while the Question is Pending, `OverruleNotAllowed` if the Integrator didn't allow the Reviewer to Overrule, and `InvalidOutcome` for an index the Question has no Outcome at. A Void Answer, from Attempts or the Deadline, can be Overruled like any other.
 
 Both fail with `AnswerFinal` once `final_at` has passed: when the Question is Resolved, or when the Review window has ended even though the stored state still says Answered.
 
-## 7. Finalize
+## 8. Finalize
 
 Once `final_at` has passed, anyone can call `finalize` on an Answered Question. It records Resolved, leaving the Answer and `final_at` as they are, and emits `Finalized`. It fails with `ReviewWindowOpen` before `final_at` and `QuestionNotAnswered` unless the Question is Answered. The Answer is final from `final_at` whether or not anyone calls it.
 
 ## Overflow
 
-Both creation instructions, `request_attempt`, `on_report` and `void_after_deadline` fail with `Overflow` if a time or count they compute doesn't fit its type: a 64-bit time, as with an Ask time or Deadline near the largest timestamp, or the 32-bit request number.
+Every creation instruction, `request_attempt`, `on_report` and `void_after_deadline` fail with `Overflow` if a time or count they compute doesn't fit its type: a 64-bit time, as with an Ask time or Deadline near the largest timestamp, or the 32-bit request number.

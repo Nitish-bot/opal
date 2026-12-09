@@ -1,4 +1,4 @@
-// Acts as Opal's Admin and as an Integrator, on devnet or on the tests' Surfpool
+// Acts as Opal's Admin, as an Integrator and as an Attester, on devnet or on the tests' Surfpool
 // fork of it, through the Solana Kit client generated from Opal's IDL.
 import { CryptoHasher } from 'bun'
 import { getCreateAssociatedTokenIdempotentInstructionAsync, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token'
@@ -26,9 +26,12 @@ import {
 	signTransactionMessageWithSigners,
 } from '@solana/kit'
 import {
+	type AttestConfigArgs,
 	findQuestionPda,
 	getCreateIndependentPanelQuestionInstructionAsync,
 	getCreateReviewedPanelQuestionInstructionAsync,
+	getCreateTrustedAttesterQuestionInstructionAsync,
+	getAttestInstruction,
 	getInitializeConfigInstructionAsync,
 	getRequestAttemptInstruction,
 	OPAL_PROGRAM_ADDRESS,
@@ -106,7 +109,7 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
 }
 
 /**
- * Initializes Opal's Config with zero Fees on both Routes, naming the upgrade
+ * Initializes Opal's Config with zero Fees on every Route, naming the upgrade
  * authority as the Admin and its USDC account as the treasury, and trusting
  * the mock forwarder and the simulator's reports for the named workflow.
  */
@@ -130,6 +133,7 @@ export const initializeConfig = async (
 				feeMint: DEVNET_USDC,
 				independentPanelFee: 0n,
 				reviewedPanelFee: 0n,
+				trustedAttesterFee: 0n,
 				treasury,
 				forwarderProgram: MOCK_FORWARDER_PROGRAM,
 				forwarderState: address(devnetConfig.forwarderState),
@@ -145,12 +149,15 @@ export type QuestionInput = {
 	specification: SpecificationArgs
 	outcomeCount: number
 	askTime: bigint
-	// Opal's defaults apply to these two when they are left out.
+	// Opal's default applies when it is left out.
 	deadline?: bigint
-	panelConfig?: PanelConfigArgs
 } & RouteInput
 
-export type RouteInput = { route: Route.IndependentPanel } | { route: Route.ReviewedPanel; reviewConfig: ReviewConfigArgs }
+// Opal's defaults apply to the Panel configuration when it is left out.
+export type RouteInput =
+	| { route: Route.IndependentPanel; panelConfig?: PanelConfigArgs }
+	| { route: Route.ReviewedPanel; panelConfig?: PanelConfigArgs; reviewConfig: ReviewConfigArgs }
+	| { route: Route.TrustedAttester; attestConfig: AttestConfigArgs }
 
 /**
  * Creates a Question on the Route in `input`, as an Integrator paying its own
@@ -178,12 +185,25 @@ export const createQuestion = async (
 			askTime: input.askTime,
 			deadline: input.deadline ?? null,
 		},
-		panelConfig: input.panelConfig ?? null,
 	}
-	const instruction =
-		input.route === Route.IndependentPanel
-			? await getCreateIndependentPanelQuestionInstructionAsync(creation)
-			: await getCreateReviewedPanelQuestionInstructionAsync({ ...creation, reviewConfig: input.reviewConfig })
+	const getInstruction = () => {
+		switch (input.route) {
+			case Route.IndependentPanel:
+				return getCreateIndependentPanelQuestionInstructionAsync({
+					...creation,
+					panelConfig: input.panelConfig ?? null,
+				})
+			case Route.ReviewedPanel:
+				return getCreateReviewedPanelQuestionInstructionAsync({
+					...creation,
+					panelConfig: input.panelConfig ?? null,
+					reviewConfig: input.reviewConfig,
+				})
+			case Route.TrustedAttester:
+				return getCreateTrustedAttesterQuestionInstructionAsync({ ...creation, attestConfig: input.attestConfig })
+		}
+	}
+	const instruction = await getInstruction()
 	await solana.sendTransaction(integrator, [instruction])
 	return question
 }
@@ -194,3 +214,7 @@ export const requestAttempts = (solana: Solana, requester: KeyPairSigner, questi
 		requester,
 		questions.map((question) => getRequestAttemptInstruction({ question })),
 	)
+
+/** Posts the Attester's Answer for a Question on the Trusted attester: an Outcome index, or `VOID_ANSWER`. */
+export const attest = (solana: Solana, attester: KeyPairSigner, question: Address, answer: number) =>
+	solana.sendTransaction(attester, [getAttestInstruction({ attester, question, answer })])

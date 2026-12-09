@@ -157,5 +157,5 @@ export async function fetchAllMaybeConfig(
 }
 
 export function getConfigSize(): number {
-  return 215;
+  return 223;
 }

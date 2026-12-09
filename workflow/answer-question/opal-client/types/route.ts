@@ -22,6 +22,7 @@ import {
 export enum Route {
   IndependentPanel,
   ReviewedPanel,
+  TrustedAttester,
 }
 
 export type RouteArgs = Route;

@@ -6,8 +6,9 @@ import { join } from 'node:path'
 
 const ASK_PATH = new URL('../devnet/ask.ts', import.meta.url).pathname
 
-// Any valid address: no refusal gets as far as using it.
+// Any valid addresses: no refusal gets as far as using them.
 const REVIEWER = '11111111111111111111111111111111'
+const ATTESTER = '11111111111111111111111111111111'
 
 const VALID_SPECIFICATION = { version: 1, title: 'Will it rain?', outcomes: [{ name: 'Yes' }, { name: 'No' }], rules: '' }
 
@@ -44,13 +45,13 @@ const refusals: Array<[string, unknown, Array<string>, RegExp]> = [
 		'a missing Route',
 		VALID_SPECIFICATION,
 		[],
-		/--route must be independent-panel or reviewed-panel/,
+		/--route must be independent-panel, reviewed-panel or trusted-attester/,
 	],
 	[
-		'a Route without a Panel Step',
+		'an unknown Route',
 		VALID_SPECIFICATION,
-		['--route', 'trusted-attester'],
-		/--route must be independent-panel or reviewed-panel/,
+		['--route', 'key'],
+		/--route must be independent-panel, reviewed-panel or trusted-attester/,
 	],
 	[
 		'a minimum confidence that is not a whole number',
@@ -72,6 +73,30 @@ const refusals: Array<[string, unknown, Array<string>, RegExp]> = [
 		['--route', 'reviewed-panel', '--reviewer-can-overrule', '--review-window', '3600'],
 		/--route reviewed-panel needs --reviewer/,
 	],
+	[
+		'the Trusted attester without an Attester',
+		VALID_SPECIFICATION,
+		['--route', 'trusted-attester'],
+		/--route trusted-attester needs --attester/,
+	],
+	...[
+		['--attempt-interval', '3600'],
+		['--minimum-confidence', '90'],
+		['--reviewer', REVIEWER],
+		['--reviewer-can-overrule'],
+		['--review-window', '3600'],
+	].map((flag): [string, unknown, Array<string>, RegExp] => [
+		`${flag[0]} on the Trusted attester`,
+		VALID_SPECIFICATION,
+		['--route', 'trusted-attester', '--attester', ATTESTER, ...flag],
+		/--route trusted-attester takes no Panel or Review flags/,
+	]),
+	...['independent-panel', 'reviewed-panel'].map((route): [string, unknown, Array<string>, RegExp] => [
+		`--attester on ${route}`,
+		VALID_SPECIFICATION,
+		['--route', route, '--reviewer', REVIEWER, '--attester', ATTESTER],
+		/--attester needs --route trusted-attester/,
+	]),
 ]
 
 for (const [cause, specification, options, error] of refusals) {

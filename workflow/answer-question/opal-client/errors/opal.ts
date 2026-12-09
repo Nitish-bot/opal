@@ -21,9 +21,9 @@ export const OPAL_ERROR__NOT_UPGRADE_AUTHORITY = 0x1770; // 6000
 export const OPAL_ERROR__NOT_ADMIN = 0x1771; // 6001
 /** Overflow: A time, duration or count is too large */
 export const OPAL_ERROR__OVERFLOW = 0x1772; // 6002
-/** BeforeAskTime: Attempts can't be requested before the Question's Ask time */
+/** BeforeAskTime: The Question's Ask time hasn't come */
 export const OPAL_ERROR__BEFORE_ASK_TIME = 0x1773; // 6003
-/** AtOrAfterDeadline: Attempts can't be requested at or after the Question's Deadline */
+/** AtOrAfterDeadline: The Question's Deadline has been reached */
 export const OPAL_ERROR__AT_OR_AFTER_DEADLINE = 0x1774; // 6004
 /** QuestionNotPending: The Question isn't Pending */
 export const OPAL_ERROR__QUESTION_NOT_PENDING = 0x1775; // 6005
@@ -73,6 +73,10 @@ export const OPAL_ERROR__OVERRULE_NOT_ALLOWED = 0x178a; // 6026
 export const OPAL_ERROR__INVALID_OUTCOME = 0x178b; // 6027
 /** ReviewWindowOpen: The Question's Review window hasn't ended */
 export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x178c; // 6028
+/** NotTrustedAttester: The Question isn't on the Trusted attester */
+export const OPAL_ERROR__NOT_TRUSTED_ATTESTER = 0x178d; // 6029
+/** NotAttester: Only the Question's Attester can post its Answer */
+export const OPAL_ERROR__NOT_ATTESTER = 0x178e; // 6030
 
 export type OpalError =
   | typeof OPAL_ERROR__ANSWER_FINAL
@@ -91,8 +95,10 @@ export type OpalError =
   | typeof OPAL_ERROR__INVALID_SPECIFICATION_LENGTH
   | typeof OPAL_ERROR__NO_PANEL_STEP
   | typeof OPAL_ERROR__NOT_ADMIN
+  | typeof OPAL_ERROR__NOT_ATTESTER
   | typeof OPAL_ERROR__NOT_REVIEWED_PANEL
   | typeof OPAL_ERROR__NOT_REVIEWER
+  | typeof OPAL_ERROR__NOT_TRUSTED_ATTESTER
   | typeof OPAL_ERROR__NOT_UPGRADE_AUTHORITY
   | typeof OPAL_ERROR__OVERFLOW
   | typeof OPAL_ERROR__OVERRULE_NOT_ALLOWED
@@ -109,9 +115,9 @@ let opalErrorMessages: Record<OpalError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   opalErrorMessages = {
     [OPAL_ERROR__ANSWER_FINAL]: `The Question's Answer is final`,
-    [OPAL_ERROR__AT_OR_AFTER_DEADLINE]: `Attempts can't be requested at or after the Question's Deadline`,
+    [OPAL_ERROR__AT_OR_AFTER_DEADLINE]: `The Question's Deadline has been reached`,
     [OPAL_ERROR__ATTEMPT_INTERVAL_NOT_PASSED]: `The Question's Attempt interval hasn't passed since its last counted Attempt`,
-    [OPAL_ERROR__BEFORE_ASK_TIME]: `Attempts can't be requested before the Question's Ask time`,
+    [OPAL_ERROR__BEFORE_ASK_TIME]: `The Question's Ask time hasn't come`,
     [OPAL_ERROR__BEFORE_DEADLINE]: `A Question can't be voided before its Deadline`,
     [OPAL_ERROR__INVALID_ATTEMPT_INTERVAL]: `The Attempt interval is out of range`,
     [OPAL_ERROR__INVALID_DEADLINE]: `The Deadline is out of range`,
@@ -124,8 +130,10 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__INVALID_SPECIFICATION_LENGTH]: `The Specification's byte length is out of range`,
     [OPAL_ERROR__NO_PANEL_STEP]: `The Question's Route has no Panel Step`,
     [OPAL_ERROR__NOT_ADMIN]: `Only the Admin can update the Config`,
+    [OPAL_ERROR__NOT_ATTESTER]: `Only the Question's Attester can post its Answer`,
     [OPAL_ERROR__NOT_REVIEWED_PANEL]: `The Question isn't on the Reviewed panel`,
     [OPAL_ERROR__NOT_REVIEWER]: `Only the Question's Reviewer can Veto or Overrule it`,
+    [OPAL_ERROR__NOT_TRUSTED_ATTESTER]: `The Question isn't on the Trusted attester`,
     [OPAL_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority can initialize the Config`,
     [OPAL_ERROR__OVERFLOW]: `A time, duration or count is too large`,
     [OPAL_ERROR__OVERRULE_NOT_ALLOWED]: `The Question's Reviewer isn't allowed to Overrule`,

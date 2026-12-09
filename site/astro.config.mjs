@@ -42,6 +42,7 @@ export default defineConfig({
             "docs/create-a-question",
             "docs/specification",
             "docs/read-a-question",
+            "docs/trusted-attester",
           ],
         },
         {

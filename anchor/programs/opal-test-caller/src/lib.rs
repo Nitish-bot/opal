@@ -1,12 +1,16 @@
 //! Test-only: stands in for an Integrator's program, creating Opal Questions
-//! on each Route with a Panel Step through a CPI that its PDA signs as the
-//! creator.
+//! on each Route through a CPI that its PDA signs as the creator, and posting
+//! Answers through a CPI that another of its PDAs signs as the Attester.
 
 use {
     anchor_lang::prelude::*,
     opal::{
-        cpi::accounts::CreateQuestionAccountConstraints as OpalAccounts, program::Opal,
-        PanelConfig, QuestionConfig, ReviewConfig,
+        cpi::accounts::{
+            AttestAccountConstraints as OpalAttestAccounts,
+            CreateQuestionAccountConstraints as OpalAccounts,
+        },
+        program::Opal,
+        AttestConfig, PanelConfig, QuestionConfig, ReviewConfig,
     },
 };
 
@@ -14,6 +18,9 @@ declare_id!("6ZQzy59FijvqXnwkg26gL7NPwjt5ty9wXAtvNj5tHu8");
 
 #[constant]
 pub const CREATOR_SEED: &[u8] = b"creator";
+
+#[constant]
+pub const ATTESTER_SEED: &[u8] = b"attester";
 
 #[program]
 pub mod opal_test_caller {
@@ -48,6 +55,37 @@ pub mod opal_test_caller {
             question_config,
             panel_config,
             review_config,
+        )
+    }
+
+    pub fn create_trusted_attester_question(
+        context: Context<CreateQuestionAccountConstraints>,
+        id: u64,
+        question_config: QuestionConfig,
+        attest_config: AttestConfig,
+    ) -> Result<()> {
+        let signer_seeds: &[&[&[u8]]] = &[&[CREATOR_SEED, &[context.bumps.creator]]];
+        opal::cpi::create_trusted_attester_question(
+            build_opal_context(context.accounts, signer_seeds),
+            id,
+            question_config,
+            attest_config,
+        )
+    }
+
+    pub fn attest(context: Context<AttestAccountConstraints>, answer: u8) -> Result<()> {
+        let signer_seeds: &[&[&[u8]]] = &[&[ATTESTER_SEED, &[context.bumps.attester]]];
+        let accounts = OpalAttestAccounts {
+            attester: context.accounts.attester.to_account_info(),
+            question: context.accounts.question.to_account_info(),
+        };
+        opal::cpi::attest(
+            CpiContext::new_with_signer(
+                context.accounts.opal_program.key(),
+                accounts,
+                signer_seeds,
+            ),
+            answer,
         )
     }
 }
@@ -104,6 +142,19 @@ pub struct CreateQuestionAccountConstraints<'info> {
     pub token_program: UncheckedAccount<'info>,
 
     pub system_program: Program<'info, System>,
+
+    pub opal_program: Program<'info, Opal>,
+}
+
+#[derive(Accounts)]
+pub struct AttestAccountConstraints<'info> {
+    /// CHECK: this program's PDA, which signs the CPI as the Question's Attester.
+    #[account(seeds = [ATTESTER_SEED], bump)]
+    pub attester: UncheckedAccount<'info>,
+
+    /// CHECK: Opal checks it.
+    #[account(mut)]
+    pub question: UncheckedAccount<'info>,
 
     pub opal_program: Program<'info, Opal>,
 }

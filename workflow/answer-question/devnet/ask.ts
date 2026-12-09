@@ -3,15 +3,18 @@
 // gateway serves it, and creates a Question that references it. Run it from
 // workflow/answer-question:
 //
-//   bun run ask <specification.json> --route independent-panel|reviewed-panel
+//   bun run ask <specification.json>
+//     --route independent-panel|reviewed-panel|trusted-attester
 //     [--ask-time <ISO 8601>] [--deadline <ISO 8601>]
 //     [--attempt-interval <seconds>] [--minimum-confidence <percent>]
 //     [--reviewer <address>] [--reviewer-can-overrule] [--review-window <seconds>]
+//     [--attester <address>]
 //
-// The Review flags are for the Reviewed panel only, which needs --reviewer and
-// gives the Reviewer a day unless --review-window says otherwise. Opal's
-// defaults fill in the Attempt interval and the minimum confidence when they
-// are left out.
+// The Panel flags are for the two Routes with a Panel Step, and Opal's
+// defaults fill them in when they are left out. The Review flags are for the
+// Reviewed panel only, which needs --reviewer and gives the Reviewer a day
+// unless --review-window says otherwise. The Trusted attester needs
+// --attester and takes neither the Panel nor the Review flags.
 //
 // Turbo stores the file for free: a Specification, at most 5,000 bytes, is within
 // the per-file free limit Turbo publishes as `freeUploadLimitBytes` at
@@ -28,7 +31,6 @@ import {
 	DEFAULT_MINIMUM_CONFIDENCE,
 	fetchConfig,
 	findConfigPda,
-	type PanelConfigArgs,
 	Route,
 } from '../opal-client'
 import { ensureError } from '../errors'
@@ -48,6 +50,7 @@ const { values: options, positionals } = parseArgs({
 		reviewer: { type: 'string' },
 		'reviewer-can-overrule': { type: 'boolean', default: false },
 		'review-window': { type: 'string' },
+		attester: { type: 'string' },
 	},
 })
 
@@ -106,19 +109,40 @@ const parseMinimumConfidence = (value: string | undefined) => {
 }
 
 /** Returns the Panel configuration, with Opal's defaults for any option left out. */
-const getPanelConfig = (): PanelConfigArgs => ({
+const getPanelConfig = () => ({
 	attemptInterval: parseOptionalInteger(options['attempt-interval']) ?? DEFAULT_ATTEMPT_INTERVAL,
 	minimumConfidence: parseMinimumConfidence(options['minimum-confidence']) ?? DEFAULT_MINIMUM_CONFIDENCE,
 })
 
-/** Returns the Route with its Review configuration, or exits unless the options name a Route and fit it. */
+/** Returns the Route with its Step configurations, or exits unless the options name a Route and fit it. */
 const getRouteInput = (): RouteInput => {
-	const { route, reviewer, 'reviewer-can-overrule': reviewerCanOverrule, 'review-window': reviewWindow } = options
+	const {
+		route,
+		reviewer,
+		'reviewer-can-overrule': reviewerCanOverrule,
+		'review-window': reviewWindow,
+		'attempt-interval': attemptInterval,
+		'minimum-confidence': minimumConfidence,
+		attester,
+	} = options
+	const hasReviewFlag = reviewer !== undefined || reviewerCanOverrule || reviewWindow !== undefined
+	if (route === 'trusted-attester') {
+		if (attester === undefined) {
+			return exitWithError('--route trusted-attester needs --attester')
+		}
+		if (hasReviewFlag || attemptInterval !== undefined || minimumConfidence !== undefined) {
+			return exitWithError('--route trusted-attester takes no Panel or Review flags')
+		}
+		return { route: Route.TrustedAttester, attestConfig: { attester: address(attester) } }
+	}
+	if (attester !== undefined) {
+		return exitWithError('--attester needs --route trusted-attester')
+	}
 	if (route === 'independent-panel') {
-		if (reviewer !== undefined || reviewerCanOverrule || reviewWindow !== undefined) {
+		if (hasReviewFlag) {
 			return exitWithError('--reviewer, --reviewer-can-overrule and --review-window need --route reviewed-panel')
 		}
-		return { route: Route.IndependentPanel }
+		return { route: Route.IndependentPanel, panelConfig: getPanelConfig() }
 	}
 	if (route === 'reviewed-panel') {
 		if (reviewer === undefined) {
@@ -129,9 +153,9 @@ const getRouteInput = (): RouteInput => {
 			reviewerCanOverrule,
 			reviewWindow: parseOptionalInteger(reviewWindow) ?? DEFAULT_REVIEW_WINDOW,
 		}
-		return { route: Route.ReviewedPanel, reviewConfig }
+		return { route: Route.ReviewedPanel, panelConfig: getPanelConfig(), reviewConfig }
 	}
-	return exitWithError('--route must be independent-panel or reviewed-panel')
+	return exitWithError('--route must be independent-panel, reviewed-panel or trusted-attester')
 }
 
 /** Uploads the file through Turbo, signed with the private key in `keypair`, and returns its Arweave transaction ID. */
@@ -179,7 +203,6 @@ const ask = async (path: string) => {
 	const file = new Uint8Array(await Bun.file(path).arrayBuffer())
 	const specification = checkFile(file)
 	const routeInput = getRouteInput()
-	const panelConfig = getPanelConfig()
 
 	const keypair = await readKeypair(options.keypair)
 	const integrator = await createKeyPairSignerFromBytes(keypair)
@@ -201,7 +224,6 @@ const ask = async (path: string) => {
 		outcomeCount: specification.outcomes.length,
 		askTime: parseOptionalTime(options['ask-time']) ?? BigInt(Math.floor(Date.now() / 1000)),
 		deadline: parseOptionalTime(options.deadline),
-		panelConfig,
 		...routeInput,
 	})
 	console.log(`Created Question ${question}`)

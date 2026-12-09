@@ -8,7 +8,8 @@ use {
             build_create_question_instruction, build_request_attempt_instruction,
             build_self_paid_create_question_instruction, create_payer, create_question,
             create_yes_no_arguments, create_yes_no_question, get_question_address, reviewed_panel,
-            set_up_with_zero_fees, CreationArguments, RouteWithPanel, ASK_TIME, SPECIFICATION,
+            set_up_with_zero_fees, trusted_attester, CreationArguments, RouteArguments, ASK_TIME,
+            SPECIFICATION,
         },
         TestEnv,
     },
@@ -31,9 +32,9 @@ const DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
     minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
 };
 
-fn both_routes() -> [RouteWithPanel; 2] {
+fn both_routes() -> [RouteArguments; 2] {
     [
-        RouteWithPanel::Independent,
+        RouteArguments::Independent,
         reviewed_panel(SECONDS_PER_HOUR),
     ]
 }
@@ -50,7 +51,7 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_confi
         &creator.pubkey(),
         &payer,
         id,
-        create_yes_no_arguments(RouteWithPanel::Independent),
+        create_yes_no_arguments(RouteArguments::Independent),
     );
     env.send_transaction(&[instruction], &[&payer.keypair, &creator])
         .unwrap();
@@ -73,6 +74,7 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_confi
                 minimum_confidence: 67,
             }),
             review_config: None,
+            attest_config: None,
             counted_attempts: 0,
             request_number: 0,
             requested_at: None,
@@ -99,9 +101,9 @@ fn creation_on_either_route_stores_its_step_configurations_with_or_without_a_pan
         review_window: 2 * SECONDS_PER_HOUR,
     };
     let routes = [
-        (RouteWithPanel::Independent, Route::IndependentPanel, None),
+        (RouteArguments::Independent, Route::IndependentPanel, None),
         (
-            RouteWithPanel::Reviewed(review_config.clone()),
+            RouteArguments::Reviewed(review_config.clone()),
             Route::ReviewedPanel,
             Some(review_config),
         ),
@@ -310,29 +312,43 @@ fn creation_on_either_route_accepts_config_at_every_limit() {
 }
 
 /// The most an Integrator's creation transaction can take, leaving the rest
-/// of a 1,232-byte legacy transaction for its own instructions.
+/// of a 1,232-byte legacy transaction for its own instructions. AGENTS.md
+/// keeps every Route's creation within it, so this test covers every Route.
 const MAXIMUM_CREATION_TRANSACTION_SIZE: usize = 700;
 
 #[test]
-fn creation_on_the_reviewed_panel_fits_in_700_bytes_of_a_legacy_transaction() {
+fn creation_on_every_route_fits_in_700_bytes_of_a_legacy_transaction() {
     let mut env = set_up_with_zero_fees();
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
-    // The Reviewed panel's instruction takes the most configuration fields, and every
-    // optional one is set, so it is the largest creation instruction.
-    let mut arguments = create_yes_no_arguments(reviewed_panel(SECONDS_PER_HOUR));
-    arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
-    arguments.panel_config = Some(PanelConfig {
+    let panel_config = PanelConfig {
         attempt_interval: SECONDS_PER_HOUR,
         minimum_confidence: 90,
-    });
-    let instruction =
-        build_create_question_instruction(&env, &creator.pubkey(), &payer, 1, arguments);
+    };
+    let routes = [
+        RouteArguments::Independent,
+        reviewed_panel(SECONDS_PER_HOUR),
+        trusted_attester(Pubkey::new_unique()),
+    ];
 
-    let transaction = env.build_transaction(&[instruction], &[&payer.keypair, &creator]);
+    for (id, route) in (1..).zip(routes) {
+        // A separate creator and payer, and every optional field set.
+        let mut arguments = create_yes_no_arguments(route.clone());
+        arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
+        if !matches!(route, RouteArguments::TrustedAttester(_)) {
+            arguments.panel_config = Some(panel_config.clone());
+        }
+        let instruction =
+            build_create_question_instruction(&env, &creator.pubkey(), &payer, id, arguments);
 
-    // A one-byte signature count, the signatures, then the message.
-    let size = 1 + 64 * transaction.signatures.len() + transaction.message.serialize().len();
-    assert!(size <= MAXIMUM_CREATION_TRANSACTION_SIZE, "{size} bytes");
-    env.svm.send_transaction(transaction).unwrap();
+        let transaction = env.build_transaction(&[instruction], &[&payer.keypair, &creator]);
+
+        // A one-byte signature count, the signatures, then the message.
+        let size = 1 + 64 * transaction.signatures.len() + transaction.message.serialize().len();
+        assert!(
+            size <= MAXIMUM_CREATION_TRANSACTION_SIZE,
+            "{route:?}: {size} bytes"
+        );
+        env.svm.send_transaction(transaction).unwrap();
+    }
 }
