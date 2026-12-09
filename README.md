@@ -2,7 +2,7 @@
 
 Opal answers Questions on Solana. An Integrator is any program that creates Questions: usually a prediction-market venue that settles its markets on the Answers, but it can also be a DAO or an awards site. Opal holds no market funds.
 
-The website for [opalhq.xyz](https://opalhq.xyz) lives in [`site/`](site/). It is specified in [#60](https://github.com/jewl-labs/opal/issues/60), and its words are in [`site/GLOSSARY.md`](site/GLOSSARY.md).
+The website for [opalhq.xyz](https://opalhq.xyz) lives in [`site/`](site/). Its words are in [`site/GLOSSARY.md`](site/GLOSSARY.md).
 
 ## Docs
 

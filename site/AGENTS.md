@@ -2,11 +2,11 @@
 
 The website for opalhq.xyz: an Astro site with a landing page, docs at `/docs`, a blog at `/blog` and a Contact page at `/contact`.
 
-## Spec and words
+## Tickets and words
 
-[jewl-labs/opal#60](https://github.com/jewl-labs/opal/issues/60) specifies the site, and its sub-issues are the tickets. Read #60 and the ticket before starting work. The program's specs don't apply here.
+Start from the ticket you were given: read it, and if it is a sub-issue, read its parent spec too. A task may have no spec. The program's specs don't apply here.
 
-[`GLOSSARY.md`](GLOSSARY.md) in this folder holds the site's words. Use them as written, and avoid the words it lists under _Avoid_. Product words the program already has, such as Question and Answer, are defined in the root [`GLOSSARY.md`](../GLOSSARY.md). When a change alters a decision, update #60 or this folder's glossary in the same PR.
+[`GLOSSARY.md`](GLOSSARY.md) in this folder holds the site's words. Use them as written, and avoid the words it lists under _Avoid_. Product words the program already has, such as Question and Answer, are defined in the root [`GLOSSARY.md`](../GLOSSARY.md). When a change alters a decision, update the ticket's spec if it has one, or this folder's glossary, in the same PR.
 
 ## Rules
 
@@ -59,4 +59,4 @@ Before opening a PR that changes what a page looks like or says, run the design 
 - **Accessibility:** focus, the skip link, names and contrast, as `consistency.mjs` reports them.
 - **Speed:** `perf.mjs`.
 
-Read the screenshots too, and fix what they show. Where the skill and #60 disagree, #60 wins. The skill's dealt palettes, heroes, photographs and its ban on violet don't apply: the look is Ink and Light, and Light includes lilac.
+Read the screenshots too, and fix what they show. Where the skill disagrees with this file or the ticket's spec, they win. The skill's dealt palettes, heroes, photographs and its ban on violet don't apply: the look is Ink and Light, and Light includes lilac.
