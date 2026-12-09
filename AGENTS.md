@@ -5,7 +5,7 @@
 Each piece of program work has a spec issue: its user stories, then the implementation and testing decisions. Its sub-issues are the tickets, each blocked by the tickets it builds on. Read the spec and the ticket before starting work.
 
 - [jewl-labs/opal#33](https://github.com/jewl-labs/opal/issues/33) specified the devnet prototype. It is done and is no longer updated.
-- [jewl-labs/opal#95](https://github.com/jewl-labs/opal/issues/95) specifies the explicit Panel Routes.
+- [jewl-labs/opal#95](https://github.com/jewl-labs/opal/issues/95) specifies the explicit Routes: the Independent panel, the Reviewed panel and the Trusted attester.
 
 When a change alters a decision, update its spec, `README.md` or `GLOSSARY.md` in the same PR, so they stay true. If it changes how Integrators use Opal, also update the website's docs and landing page in `site/` in the same PR, so opalhq.xyz never describes a program that no longer exists.
 
