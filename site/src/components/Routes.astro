@@ -90,7 +90,7 @@ const next = {
     gap: clamp(2rem, 4vw, 3rem);
     align-content: center;
     min-height: calc(100svh - 4.625rem);
-    padding-block: clamp(4rem, 10vw, 8rem);
+    padding-block: clamp(3rem, 7vw, 6rem);
   }
 
   .intro {
@@ -118,8 +118,8 @@ const next = {
 
   .route {
     display: grid;
-    gap: 1.75rem;
-    padding-block: clamp(1.75rem, 3vw, 2.5rem);
+    gap: 1.5rem;
+    padding-block: clamp(1.25rem, 2.4vw, 2rem);
     border-top: 1px solid var(--hairline);
   }
 
@@ -197,7 +197,7 @@ const next = {
   }
 
   .final {
-    margin-top: 1.5rem;
+    margin-top: 1.25rem;
     font-size: 0.9375rem;
   }
 
@@ -230,11 +230,50 @@ const next = {
     }
   }
 
+  /* On a phone the section is two screens, so no neighbour shows in its second. */
+  @media (max-width: 639px) {
+    .routes {
+      min-height: calc(2 * (100svh - 4.625rem));
+    }
+  }
+
   @media (min-width: 900px) {
     .route {
       grid-template-columns: 5fr 4fr;
       gap: clamp(2rem, 6vw, 6rem);
       align-items: center;
+    }
+  }
+
+  /* Wide enough, the heading sits beside the routes, on the page's 12 columns,
+     and the section fits one screen. */
+  @media (min-width: 1100px) {
+    .routes {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+      align-items: center;
+      padding-block: clamp(3rem, 5vw, 4.5rem);
+    }
+
+    .intro {
+      grid-column: 1 / span 5;
+    }
+
+    .route-list {
+      grid-column: 6 / -1;
+    }
+
+    h2 {
+      font-size: clamp(2rem, 3.4vw, 3rem);
+    }
+
+    .lead {
+      max-width: 40ch;
+    }
+
+    .route {
+      gap: 2rem;
+      padding-block: 1.5rem;
     }
   }
 </style>
