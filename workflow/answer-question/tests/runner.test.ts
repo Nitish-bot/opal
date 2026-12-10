@@ -2,20 +2,9 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert'
 import type { Subprocess } from 'bun'
 import { type Address, some } from '@solana/kit'
-import { fetchSysvarClock } from '@solana/sysvars'
-import devnetConfig from '../config.devnet.json'
-import {
-	describeWithSimulator,
-	type Environment,
-	SPECIFICATION,
-	startEnvironment,
-	storeSpecification,
-	getReviewedPanel,
-} from './environment'
-import { fetchQuestion, getRequestAttemptInstruction, getVetoInstruction, Route } from '../opal-client'
-import { createQuestion, requestAttempts, type RouteInput } from '../devnet/opal'
-import { TARGET, writeConfig } from './simulate'
-import { getChoiceResponse, startArweaveStub, startParallelStub } from './stubs'
+import { fetchQuestion, getRequestAttemptInstruction, getVetoInstruction } from '../opal-client'
+import { TARGET } from './environment'
+import { describeWithSimulator, getReviewedPanel, startWorkflow, type Workflow } from './workflow'
 
 const RUNNER_PATH = new URL('../devnet/runner.ts', import.meta.url).pathname
 
@@ -28,34 +17,21 @@ const POLL_MILLISECONDS = 1000
 const ANSWER_TIMEOUT_MILLISECONDS = 120_000
 
 describeWithSimulator('the devnet runner', () => {
-	let environment: Environment
-	let arweave: ReturnType<typeof startArweaveStub>
-	let parallel: ReturnType<typeof startParallelStub>
-	let configPath: string
+	let workflow: Workflow
 	let runner: Subprocess<'ignore', 'pipe', 'inherit'> | undefined
-	const files = new Map<string, Uint8Array>()
 
 	before(async () => {
-		environment = await startEnvironment()
-		arweave = startArweaveStub(files)
-		parallel = startParallelStub(getChoiceResponse('1', 0.9))
-		configPath = await writeConfig({
-			...devnetConfig,
-			arweaveGateways: [arweave.url.origin],
-			parallelDecisionsUrl: parallel.server.url.href,
-		})
+		workflow = await startWorkflow()
 	})
 
 	after(() => {
 		runner?.kill()
-		environment?.surfpool.stop()
-		arweave?.stop(true)
-		parallel?.server.stop(true)
+		workflow?.stop()
 	})
 
 	/** Starts the runner against the tests' Surfpool validator and waits until it is watching. */
 	const startRunner = async () => {
-		const { surfpool } = environment
+		const { surfpool, defaultConfigPath, parallelApiKey } = workflow
 		const runnerProcess = Bun.spawn(
 			[
 				'bun',
@@ -67,10 +43,10 @@ describeWithSimulator('the devnet runner', () => {
 				'--target',
 				TARGET,
 				'--config',
-				configPath,
+				defaultConfigPath,
 			],
 			{
-				env: { ...Bun.env, SURFPOOL_RPC_URL: surfpool.url, PARALLEL_API_KEY: 'test-key' },
+				env: { ...Bun.env, SURFPOOL_RPC_URL: surfpool.url, PARALLEL_API_KEY: parallelApiKey },
 				stdin: 'ignore',
 				stdout: 'pipe',
 				stderr: 'inherit',
@@ -98,25 +74,14 @@ describeWithSimulator('the devnet runner', () => {
 		await runner?.exited
 	}
 
-	/** Creates a Question asked now: on the Reviewed panel if it has a Reviewer, and on the Independent panel otherwise. */
-	const createAskedQuestion = async (reviewer?: Address) => {
-		const { solana, integrator, treasury } = environment
-		const clock = await fetchSysvarClock(solana.rpc)
-		const routeInput: RouteInput =
-			reviewer === undefined ? { route: Route.IndependentPanel } : getReviewedPanel(reviewer)
-		return createQuestion(solana, integrator, treasury, {
-			specification: storeSpecification(files, new TextEncoder().encode(JSON.stringify(SPECIFICATION))),
-			outcomeCount: SPECIFICATION.outcomes.length,
-			askTime: clock.unixTimestamp,
-			...routeInput,
-		})
-	}
+	/** Asks a Question: on the Reviewed panel if it has a Reviewer, and on the Independent panel otherwise. */
+	const ask = (reviewer?: Address) => workflow.ask({ routeInput: reviewer ? getReviewedPanel(reviewer) : undefined })
 
 	/** Waits until a report has counted an Attempt on the Question, and returns the Question. */
 	const waitForReport = async (question: Address) => {
 		const startedAt = Date.now()
 		while (Date.now() - startedAt < ANSWER_TIMEOUT_MILLISECONDS) {
-			const { data } = await fetchQuestion(environment.solana.rpc, question)
+			const { data } = await fetchQuestion(workflow.solana.rpc, question)
 			if (data.countedAttempts > 0) {
 				return data
 			}
@@ -126,10 +91,10 @@ describeWithSimulator('the devnet runner', () => {
 	}
 
 	test('runs the workflow once for each Attempt request in a transaction, among other Opal events', async () => {
-		const { solana, integrator } = environment
+		const { solana, integrator } = workflow
 		runner = await startRunner()
-		const vetoed = await createAskedQuestion(integrator.address)
-		const questions = [await createAskedQuestion(), await createAskedQuestion()]
+		const vetoed = await ask(integrator.address)
+		const questions = [await ask(), await ask()]
 
 		// The Veto's event comes first, so the requests are the transaction's events 1 and 2.
 		await solana.sendTransaction(integrator, [
@@ -141,19 +106,18 @@ describeWithSimulator('the devnet runner', () => {
 			const data = await waitForReport(question)
 			assert.deepEqual(data.answer, some(1))
 		}
-		assert.equal(parallel.requests.length, questions.length)
+		assert.equal(workflow.parallelRequests.length, questions.length)
 	})
 
 	test('catches up on Attempt requests made while it was stopped, without running handled ones again', async () => {
-		const { solana, integrator } = environment
 		await stopRunner()
-		const requestsBefore = parallel.requests.length
-		const question = await createAskedQuestion()
-		await requestAttempts(solana, integrator, [question])
+		const requestsBefore = workflow.parallelRequests.length
+		const question = await ask()
+		await workflow.requestAttempt(question)
 
 		runner = await startRunner()
 		const data = await waitForReport(question)
 		assert.deepEqual(data.answer, some(1))
-		assert.equal(parallel.requests.length, requestsBefore + 1)
+		assert.equal(workflow.parallelRequests.length, requestsBefore + 1)
 	})
 })

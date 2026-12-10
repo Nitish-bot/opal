@@ -1,17 +1,6 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert'
-import { type Address, getBase58Encoder, isSome, type Signature, some } from '@solana/kit'
-import { fetchSysvarClock } from '@solana/sysvars'
-import devnetConfig from '../config.devnet.json'
-import {
-	describeWithSimulator,
-	type Environment,
-	SPECIFICATION,
-	startEnvironment,
-	storeSpecification,
-	getReviewedPanel,
-	REVIEW_WINDOW_SECONDS,
-} from './environment'
+import { getBase58Encoder, isSome, type Signature, some } from '@solana/kit'
 import {
 	Decider,
 	fetchQuestion,
@@ -21,18 +10,19 @@ import {
 	REQUEST_LIFETIME,
 	Route,
 } from '../opal-client'
-import {
-	createQuestion,
-	encodeWorkflowName,
-	requestAttempts,
-	type RouteInput,
-	SIMULATOR_WORKFLOW_OWNER,
-	type Solana,
-} from '../devnet/opal'
+import { encodeWorkflowName, type RouteInput, SIMULATOR_WORKFLOW_OWNER, type Solana } from '../devnet/opal'
 import { getWorkflowName } from '../devnet/simulator'
-import { simulate, TARGET } from './simulate'
-import { getChoiceResponse, startArweaveStub, startParallelStub } from './stubs'
+import { TARGET } from './environment'
 import { setClock } from './surfpool'
+import {
+	type DecisionsRequestBody,
+	describeWithSimulator,
+	getReviewedPanel,
+	REVIEW_WINDOW_SECONDS,
+	SPECIFICATION,
+	startWorkflow,
+	type Workflow,
+} from './workflow'
 
 // Report metadata: workflow CID (32 bytes), workflow name (10), owner (20), report ID (2).
 const METADATA_NAME = { start: 32, end: 42 }
@@ -57,11 +47,6 @@ const ROUTES = [
 	},
 ]
 
-type DecisionsRequestBody = {
-	state: Record<string, string>
-	questions: { outcome: { instructions: string; criteria: Record<string, string> } }
-}
-
 /** The `on_report` instruction the forwarder sent Opal in a transaction. */
 const getOnReport = async (solana: Solana, signature: Signature) => {
 	const transaction = await solana.rpc
@@ -77,52 +62,25 @@ const getOnReport = async (solana: Solana, signature: Signature) => {
 }
 
 describeWithSimulator('the answer-question workflow in CRE simulator', () => {
-	let environment: Environment
+	let workflow: Workflow
 
 	before(async () => {
-		environment = await startEnvironment()
+		workflow = await startWorkflow()
 	})
 
-	after(() => environment?.surfpool.stop())
+	after(() => workflow?.stop())
 
 	for (const { name, getRouteInput, state, secondsUntilFinal } of ROUTES) {
 		test(`answers a Question on ${name} with the Outcome Parallel picked, for the request that started the run`, async () => {
-			const { surfpool, solana, integrator, treasury } = environment
-			const files = new Map<string, Uint8Array>()
-			const specification = storeSpecification(files, new TextEncoder().encode(JSON.stringify(SPECIFICATION)))
-			const arweave = startArweaveStub(files)
-			const parallel = startParallelStub(getChoiceResponse('1', 0.9))
-			const parallelApiKey = `test-key-${crypto.randomUUID()}`
-
-			const clock = await fetchSysvarClock(solana.rpc)
-			const question = await createQuestion(solana, integrator, treasury, {
-				specification,
-				outcomeCount: SPECIFICATION.outcomes.length,
-				askTime: clock.unixTimestamp,
-				...getRouteInput(integrator.address),
-			})
+			const { surfpool, solana, integrator, parallelApiKey } = workflow
+			const question = await workflow.ask({ routeInput: getRouteInput(integrator.address) })
 			// The first request goes unanswered and is renewed, so the run answers request 2.
-			await requestAttempts(solana, integrator, [question])
+			await workflow.requestAttempt(question)
 			const { data: requested } = await fetchQuestion(solana.rpc, question)
 			assert.ok(isSome(requested.requestedAt))
 			await setClock(surfpool, requested.requestedAt.value + REQUEST_LIFETIME)
-			const signature = await requestAttempts(solana, integrator, [question])
 
-			const simulation = await simulate({
-				rpcUrl: surfpool.url,
-				config: {
-					...devnetConfig,
-					arweaveGateways: [arweave.url.origin],
-					parallelDecisionsUrl: parallel.server.url.href,
-				},
-				parallelApiKey,
-				transactionSignature: signature,
-			})
-			arweave.stop(true)
-			parallel.server.stop(true)
-			assert.equal(simulation.exitCode, 0, simulation.output)
-
-			const { data } = await fetchQuestion(solana.rpc, question)
+			const { question: data, parallelRequests } = await workflow.run(await workflow.requestAttempt(question))
 			assert.equal(data.requestNumber, 2)
 			assert.equal(data.countedAttempts, 1)
 			assert.equal(data.state, state)
@@ -131,8 +89,8 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 			assert.ok(isSome(data.postedAt))
 			assert.deepEqual(data.finalAt, some(data.postedAt.value + secondsUntilFinal))
 
-			assert.equal(parallel.requests.length, 1)
-			const [decisionsRequest] = parallel.requests
+			assert.equal(parallelRequests.length, 1)
+			const [decisionsRequest] = parallelRequests
 			const body = JSON.parse(decisionsRequest.body) as DecisionsRequestBody
 			// Parallel searches from the start of the question, so it opens with the Title, then the rules.
 			const { instructions, criteria } = body.questions.outcome
