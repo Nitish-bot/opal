@@ -53,7 +53,7 @@ At or after the Deadline, anyone can call `void_after_deadline` on a Pending Que
 
 On the Trusted attester, no Attempt runs. The Attester calls `attest`, signing as `attester`, with an Outcome index or `VOID_ANSWER` (255) for Void. The Question becomes Resolved at once, decided by `Attester`, with the current time as the posted time and `final_at`, and `attest` emits `AnswerPosted`. It fails with:
 
-- `NotTrustedAttester` if the Question is on another Route;
+- `NoAttestStep` on the Independent panel and the Reviewed panel, whose Routes have no Attest Step;
 - `NotAttester` for any signer but the Attester;
 - `BeforeAskTime` before the Ask time;
 - `AtOrAfterDeadline` at or after the Deadline, when only `void_after_deadline` can post;
@@ -64,7 +64,7 @@ On the Trusted attester, no Attempt runs. The Attester calls `attest`, signing a
 
 ## 7. Review
 
-Whether the Panel, running out of Attempts or the Deadline posts its Answer, a Question on the Reviewed panel becomes Answered, and its Review window runs from the posted time to `final_at`. Until then, the Reviewer can act, signing as `reviewer`. On the Independent panel and the Trusted attester both actions fail with `NotReviewedPanel`, and on the Reviewed panel any signer but the Reviewer fails with `NotReviewer`. Both actions resolve the Question at once, record the Reviewer as the decider and the current time as the posted time and `final_at`, and close any open Attempt request, so a later report changes nothing.
+Whether the Panel, running out of Attempts or the Deadline posts its Answer, a Question on the Reviewed panel becomes Answered, and its Review window runs from the posted time to `final_at`. Until then, the Reviewer can act, signing as `reviewer`. On the Independent panel and the Trusted attester, whose Routes have no Review Step, both actions fail with `NoReviewStep`, and on the Reviewed panel any signer but the Reviewer fails with `NotReviewer`. Both actions resolve the Question at once, record the Reviewer as the decider and the current time as the posted time and `final_at`, and close any open Attempt request, so a later report changes nothing.
 
 - **`veto`** works while the Question is Pending or Answered. It sets the Answer to Void and emits `Vetoed`.
 - **`overrule`** takes an Outcome index and works only while the Question is Answered. It sets the Answer to that Outcome and emits `Overruled`. It fails with `QuestionNotAnswered` while the Question is Pending, `OverruleNotAllowed` if the Integrator didn't allow the Reviewer to Overrule, and `InvalidOutcome` for an index the Question has no Outcome at. A Void Answer, from Attempts or the Deadline, can be Overruled like any other.
