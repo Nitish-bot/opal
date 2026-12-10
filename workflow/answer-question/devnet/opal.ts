@@ -103,9 +103,10 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
 
 /**
  * Initializes Opal's Config with zero Fees on every Route, naming the upgrade
- * authority as the Admin and its USDC account as the treasury, and trusting
- * the mock forwarder's reports through `forwarderState`, from the simulator,
- * for the named workflow.
+ * authority as the Admin and its USDC account as the treasury. The Config
+ * trusts reports that the mock forwarder delivers through the forwarder state
+ * `forwarderState`, when the simulator's workflow owner and the named workflow
+ * sent them.
  */
 export const initializeConfig = async (
 	solana: Solana,

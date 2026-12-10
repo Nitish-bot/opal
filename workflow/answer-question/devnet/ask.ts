@@ -34,22 +34,13 @@ import {
 } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
-import {
-	exitWithError,
-	getRpcSubscriptionsUrl,
-	readKeypair,
-	readWorkflowConfig,
-	SIGNER_OPTIONS,
-	WORKFLOW_CONFIG_OPTIONS,
-} from './cli'
+import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
 import { connectToSolana, createQuestion, type RouteInput } from './opal'
-import { DEVNET_TARGET, getConfigPath } from './simulator'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
 	options: {
 		...SIGNER_OPTIONS,
-		...WORKFLOW_CONFIG_OPTIONS,
 		route: { type: 'string' },
 		'ask-time': { type: 'string' },
 		deadline: { type: 'string' },
@@ -62,7 +53,7 @@ const { values: options, positionals } = parseArgs({
 	},
 })
 
-const workflowConfig = await readWorkflowConfig(options.config ?? (await getConfigPath(DEVNET_TARGET)))
+const workflowConfig = await readCheckedWorkflowConfig()
 
 // Opal refuses a longer Specification on every Route.
 const MAX_SPECIFICATION_LENGTH = 5000

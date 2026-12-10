@@ -5,20 +5,20 @@
 // to zero.
 // Run it from workflow/answer-question with `bun run initialize-config`.
 import { parseArgs } from 'node:util'
-import { address, createKeyPairSignerFromBytes } from '@solana/kit'
+import { createKeyPairSignerFromBytes } from '@solana/kit'
 import {
 	getRpcSubscriptionsUrl,
 	readKeypair,
-	readWorkflowConfig,
+	readCheckedWorkflowConfig,
 	SIGNER_OPTIONS,
 	WORKFLOW_CONFIG_OPTIONS,
 } from './cli'
 import { connectToSolana, initializeConfig } from './opal'
-import { DEVNET_TARGET, getConfigPath, getWorkflowName } from './simulator'
+import { DEVNET_TARGET, getWorkflowName } from './simulator'
 
 const { values: options } = parseArgs({ options: { ...SIGNER_OPTIONS, ...WORKFLOW_CONFIG_OPTIONS } })
 
-const workflowConfig = await readWorkflowConfig(options.config ?? (await getConfigPath(DEVNET_TARGET)))
+const workflowConfig = await readCheckedWorkflowConfig(DEVNET_TARGET, options.config)
 
 const upgradeAuthority = await createKeyPairSignerFromBytes(await readKeypair(options.keypair))
 const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
@@ -26,7 +26,7 @@ const treasury = await initializeConfig(
 	solana,
 	upgradeAuthority,
 	await getWorkflowName(DEVNET_TARGET),
-	address(workflowConfig.forwarderState),
+	workflowConfig.forwarderState,
 )
 console.log(
 	`Initialized Opal's Config at ${workflowConfig.opalConfig}, with ${upgradeAuthority.address} as Admin and ${treasury} as treasury`,

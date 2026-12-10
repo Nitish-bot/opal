@@ -5,7 +5,7 @@ import { writeConfig } from './simulate'
 
 const INITIALIZE_CONFIG_PATH = new URL('../devnet/initialize-config.ts', import.meta.url).pathname
 
-// The forwarder's authority for Opal under another program ID.
+// Any address other than the forwarder's authority for Opal.
 const STALE_FORWARDER_AUTHORITY = '11111111111111111111111111111111'
 
 test('the devnet tooling refuses a workflow config whose forwarder authority is stale', async () => {

@@ -1,10 +1,13 @@
-// Derives every address that depends on Opal's program ID. The workflow can't
+// Derives every address that depends on Opal's program ID, and names the
+// mock forwarder program that one of them is derived under. The workflow can't
 // derive them itself, since `@solana/addresses` derives PDAs with
 // `crypto.subtle`, which CRE's QuickJS runtime lacks, so its config holds the
 // ones it needs and the devnet tools check them against these.
 import { type Address, address, getAddressEncoder, getProgramDerivedAddress } from '@solana/kit'
 import { FORWARDER_AUTHORITY_SEED, findConfigPda, OPAL_PROGRAM_ADDRESS } from '../opal-client'
 
+// Every target in workflow.yaml delivers reports through Chainlink's mock
+// forwarder, and `initialize-config` has Opal's Config trust it.
 export const MOCK_FORWARDER_PROGRAM = address('7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK')
 
 const BPF_LOADER_UPGRADEABLE = address('BPFLoaderUpgradeab1e11111111111111111111111')

@@ -25,10 +25,10 @@ import {
 	CONNECTION_OPTIONS,
 	getRpcSubscriptionsUrl,
 	hideApiKey,
-	readWorkflowConfig,
+	readCheckedWorkflowConfig,
 	WORKFLOW_CONFIG_OPTIONS,
 } from './cli'
-import { DEVNET_TARGET, getConfigPath, simulate } from './simulator'
+import { DEVNET_TARGET, simulate } from './simulator'
 
 const { values: options } = parseArgs({
 	options: {
@@ -39,8 +39,7 @@ const { values: options } = parseArgs({
 	},
 })
 
-const configPath = options.config ?? (await getConfigPath(options.target))
-await readWorkflowConfig(configPath)
+await readCheckedWorkflowConfig(options.target, options.config)
 
 const rpc = createSolanaRpc(options.rpc)
 const rpcSubscriptionsUrl = getRpcSubscriptionsUrl(options)
@@ -132,7 +131,7 @@ const runWorkflow = async (signature: Signature, { eventIndex, event }: AttemptR
 		target: options.target,
 		transactionSignature: signature,
 		eventIndex,
-		configPath,
+		configPath: options.config,
 	})
 	console.log(hideApiKey(output))
 	if (exitCode !== 0) {
