@@ -7,6 +7,7 @@ use {
         prelude::Pubkey, solana_program::instruction::Instruction, InstructionData, ToAccountMetas,
     },
     common::{
+        assert_refused,
         attempt::{
             count_attempt, request_attempt, send_report, ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
         },
@@ -224,8 +225,8 @@ fn overrule_fails_without_permission_for_a_missing_outcome_and_while_pending() {
 fn only_the_reviewer_vetoes_or_overrules_on_every_route_with_a_review_step() {
     let mut env = set_up_with_zero_fees();
     let impostor = env.create_funded_keypair();
-    let not_reviewer = u32::from(OpalError::NotReviewer);
-    for test_route in split_test_routes_by_step(Step::Review).0 {
+    let (with_review_step, _) = split_test_routes_by_step(Step::Review);
+    for test_route in with_review_step {
         let reviewer = env.create_funded_keypair();
         let mut arguments = test_route.default_arguments;
         arguments.route.review_config_mut().unwrap().reviewer = reviewer.pubkey();
@@ -233,19 +234,9 @@ fn only_the_reviewer_vetoes_or_overrules_on_every_route_with_a_review_step() {
         env.set_unix_timestamp(ASK_TIME);
 
         let result = veto(&mut env, &question, &impostor);
-        assert_eq!(
-            get_error_code(result),
-            not_reviewer,
-            "{:?}",
-            test_route.route
-        );
+        assert_refused(result, OpalError::NotReviewer, test_route.route);
         let result = overrule(&mut env, &question, &impostor, NO);
-        assert_eq!(
-            get_error_code(result),
-            not_reviewer,
-            "{:?}",
-            test_route.route
-        );
+        assert_refused(result, OpalError::NotReviewer, test_route.route);
         veto(&mut env, &question, &reviewer).unwrap();
         assert_answer(&env, &question, reviewer_answer(VOID_ANSWER, ASK_TIME));
     }
@@ -255,24 +246,14 @@ fn only_the_reviewer_vetoes_or_overrules_on_every_route_with_a_review_step() {
 fn veto_and_overrule_fail_on_every_route_without_a_review_step() {
     let mut env = set_up_with_zero_fees();
     let anyone = env.create_funded_keypair();
-    let no_review_step = u32::from(OpalError::NoReviewStep);
-    for test_route in split_test_routes_by_step(Step::Review).1 {
+    let (_, without_review_step) = split_test_routes_by_step(Step::Review);
+    for test_route in without_review_step {
         let question = create_question(&mut env, 1, test_route.default_arguments);
 
         let result = veto(&mut env, &question, &anyone);
-        assert_eq!(
-            get_error_code(result),
-            no_review_step,
-            "{:?}",
-            test_route.route
-        );
+        assert_refused(result, OpalError::NoReviewStep, test_route.route);
         let result = overrule(&mut env, &question, &anyone, NO);
-        assert_eq!(
-            get_error_code(result),
-            no_review_step,
-            "{:?}",
-            test_route.route
-        );
+        assert_refused(result, OpalError::NoReviewStep, test_route.route);
     }
 }
 

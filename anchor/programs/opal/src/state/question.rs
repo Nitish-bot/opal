@@ -62,7 +62,7 @@ impl Question {
         decided_by: Decider,
         now: i64,
     ) -> Result<()> {
-        let (state, final_at) = match self.get_review_config().ok() {
+        let (state, final_at) = match &self.review_config {
             Some(review_config) => (QuestionState::Answered, review_config.get_final_at(now)?),
             None => (QuestionState::Resolved, now),
         };

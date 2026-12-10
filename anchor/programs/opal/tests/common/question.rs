@@ -64,6 +64,13 @@ pub fn create_yes_no_arguments(route: RouteArguments) -> CreationArguments {
 }
 
 impl RouteArguments {
+    pub fn review_config(&self) -> Option<&ReviewConfig> {
+        match self {
+            RouteArguments::Reviewed(review_config) => Some(review_config),
+            _ => None,
+        }
+    }
+
     pub fn review_config_mut(&mut self) -> Option<&mut ReviewConfig> {
         match self {
             RouteArguments::Reviewed(review_config) => Some(review_config),

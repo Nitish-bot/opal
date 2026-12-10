@@ -63,10 +63,10 @@ fn a_void_at_the_deadline_is_final_when_the_review_window_ends_or_at_once_withou
     let mut env = set_up_with_zero_fees();
     let anyone = env.create_funded_keypair();
     for test_route in get_test_routes() {
-        let mut arguments = test_route.default_arguments;
+        let arguments = test_route.default_arguments;
         let review_window = arguments
             .route
-            .review_config_mut()
+            .review_config()
             .map(|review_config| review_config.review_window);
         let question = create_question(&mut env, 1, arguments);
 

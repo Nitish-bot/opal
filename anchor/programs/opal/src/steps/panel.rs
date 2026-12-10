@@ -2,7 +2,9 @@
 //! Attempt request. A Question has Attempts only if its Route has a Panel Step.
 
 use {
-    crate::{error::OpalError, SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE},
+    crate::{
+        error::OpalError, time::add_seconds, SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE,
+    },
     anchor_lang::prelude::*,
 };
 
@@ -31,14 +33,18 @@ pub struct PanelConfig {
     pub minimum_confidence: u8,
 }
 
-impl PanelConfig {
-    /// The Panel configuration a Question stores: the defaults if the
-    /// Integrator gives none, or the one it gives if it is in range.
-    pub fn new_checked(panel_config: Option<PanelConfig>) -> Result<Self> {
-        let panel_config = panel_config.unwrap_or(PanelConfig {
+impl Default for PanelConfig {
+    fn default() -> Self {
+        PanelConfig {
             attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
             minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
-        });
+        }
+    }
+}
+
+impl PanelConfig {
+    /// The Panel configuration a Question stores, if it is in range.
+    pub fn new_checked(panel_config: PanelConfig) -> Result<Self> {
         require!(
             ATTEMPT_INTERVAL_RANGE.contains(&panel_config.attempt_interval),
             OpalError::InvalidAttemptInterval
@@ -53,11 +59,6 @@ impl PanelConfig {
     /// When an Attempt can next be requested, after one counted at
     /// `last_counted_attempt_at`.
     pub fn get_next_attempt_at(&self, last_counted_attempt_at: i64) -> Result<i64> {
-        let attempt_interval =
-            i64::try_from(self.attempt_interval).map_err(|_| OpalError::Overflow)?;
-        let next_attempt_at = last_counted_attempt_at
-            .checked_add(attempt_interval)
-            .ok_or(OpalError::Overflow)?;
-        Ok(next_attempt_at)
+        add_seconds(last_counted_attempt_at, self.attempt_interval)
     }
 }

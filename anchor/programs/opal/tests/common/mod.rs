@@ -22,7 +22,7 @@ use {
         types::{TransactionMetadata, TransactionResult},
         LiteSVM,
     },
-    opal::{Config, ConfigParams},
+    opal::{error::OpalError, Config, ConfigParams, Route},
     solana_keypair::Keypair,
     solana_message::{Message, VersionedMessage},
     solana_signer::Signer,
@@ -199,6 +199,11 @@ pub fn get_error_code(result: TransactionResult) -> u32 {
         TransactionError::InstructionError(_, InstructionError::Custom(code)) => code,
         other => panic!("expected a program error, got {other:?}"),
     }
+}
+
+/// Asserts that a transaction on a Question on `route` failed with `error`.
+pub fn assert_refused(result: TransactionResult, error: OpalError, route: Route) {
+    assert_eq!(get_error_code(result), u32::from(error), "{route:?}");
 }
 
 pub fn get_config_address() -> Pubkey {

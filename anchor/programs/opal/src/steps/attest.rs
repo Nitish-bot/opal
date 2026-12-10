@@ -1,5 +1,5 @@
-//! Attest: the Attester the Integrator names posts the Answer. Attest has no
-//! range to check, so its configuration has no checked constructor.
+//! Attest: the Attester the Integrator names posts the Answer, an Outcome or
+//! Void. Any address can be the Attester, so there is no range to check.
 
 use anchor_lang::prelude::*;
 

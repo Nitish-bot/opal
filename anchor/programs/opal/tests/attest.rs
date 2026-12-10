@@ -7,6 +7,7 @@ use {
         prelude::Pubkey, solana_program::instruction::Instruction, InstructionData, ToAccountMetas,
     },
     common::{
+        assert_refused,
         attempt::DEADLINE,
         get_error_code, get_events,
         question::{
@@ -125,19 +126,15 @@ fn the_attester_posts_an_outcome_or_void_final_at_once() {
 fn only_the_attester_posts_on_every_route_with_an_attest_step() {
     let mut env = set_up_with_zero_fees();
     let impostor = env.create_funded_keypair();
-    for test_route in split_test_routes_by_step(Step::Attest).0 {
+    let (with_attest_step, _) = split_test_routes_by_step(Step::Attest);
+    for test_route in with_attest_step {
         let attester = env.create_funded_keypair();
         let mut arguments = test_route.default_arguments;
         arguments.route.attest_config_mut().unwrap().attester = attester.pubkey();
         let question = create_question(&mut env, 1, arguments);
 
         let result = attest(&mut env, &question, &impostor, YES, ASK_TIME);
-        assert_eq!(
-            get_error_code(result),
-            u32::from(OpalError::NotAttester),
-            "{:?}",
-            test_route.route
-        );
+        assert_refused(result, OpalError::NotAttester, test_route.route);
         attest(&mut env, &question, &attester, YES, ASK_TIME).unwrap();
         let stored = env.read_account::<Question>(&question);
         assert_eq!(stored.decided_by, Some(Decider::Attester));
@@ -148,17 +145,13 @@ fn only_the_attester_posts_on_every_route_with_an_attest_step() {
 fn attest_fails_on_every_route_without_an_attest_step() {
     let mut env = set_up_with_zero_fees();
     let anyone = env.create_funded_keypair();
-    for test_route in split_test_routes_by_step(Step::Attest).1 {
+    let (_, without_attest_step) = split_test_routes_by_step(Step::Attest);
+    for test_route in without_attest_step {
         let question = create_question(&mut env, 1, test_route.default_arguments);
 
         let result = attest(&mut env, &question, &anyone, YES, ASK_TIME);
 
-        assert_eq!(
-            get_error_code(result),
-            u32::from(OpalError::NoAttestStep),
-            "{:?}",
-            test_route.route
-        );
+        assert_refused(result, OpalError::NoAttestStep, test_route.route);
     }
 }
 

@@ -17,7 +17,7 @@ pub fn handle_create_reviewed_panel_question(
     review_config: ReviewConfig,
 ) -> Result<()> {
     let route_config = RouteConfig::ReviewedPanel {
-        panel: PanelConfig::new_checked(panel_config)?,
+        panel: PanelConfig::new_checked(panel_config.unwrap_or_default())?,
         review: ReviewConfig::new_checked(review_config)?,
     };
     create_question(context, id, question_config, route_config)

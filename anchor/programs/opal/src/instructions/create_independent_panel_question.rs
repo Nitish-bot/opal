@@ -14,7 +14,7 @@ pub fn handle_create_independent_panel_question(
     panel_config: Option<PanelConfig>,
 ) -> Result<()> {
     let route_config = RouteConfig::IndependentPanel {
-        panel: PanelConfig::new_checked(panel_config)?,
+        panel: PanelConfig::new_checked(panel_config.unwrap_or_default())?,
     };
     create_question(context, id, question_config, route_config)
 }
