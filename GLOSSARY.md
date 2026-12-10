@@ -62,6 +62,10 @@ _Avoid_: Bond, reward
 How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel**, the **Reviewed panel** or the **Trusted attester** when creating a Question. The Route and its **Step configuration** are fixed for that Question.
 _Avoid_: Path, strategy, pipeline, flow, mode
 
+**Route account**:
+The account that holds what applies to every **Question** on one **Route**: its **Fee**. The **Admin** creates and updates it, and a Question is created on a Route only once the Route has one. In the program it is `RouteSettings`, at a PDA with seeds `"route"` and the Route's one-byte index.
+_Avoid_: Route config, which reads as the **Step configuration** an Integrator picks
+
 **Step**:
 One part of a **Route**. The first Step posts an **Answer**, and a later Step can still change it during its own window.
 _Avoid_: Stage, block, module, node, hop

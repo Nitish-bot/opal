@@ -210,12 +210,19 @@ pub fn set_up_with_zero_fees() -> TestEnv {
     set_up_with_fees(|_| 0)
 }
 
-/// Sets up a Config and every Route's account, whose Fee is `get_fee` of
-/// that Route.
-pub fn set_up_with_fees(get_fee: impl Fn(&TestRoute) -> u64) -> TestEnv {
+/// Sets up a Config whose Admin is the upgrade authority, and no Route
+/// accounts.
+pub fn set_up_without_route_settings() -> TestEnv {
     let mut env = TestEnv::new();
     let params = create_mock_forwarder_config_params(&mut env);
     env.initialize_config(params);
+    env
+}
+
+/// Sets up a Config and every Route's account, whose Fee is `get_fee` of
+/// that Route.
+pub fn set_up_with_fees(get_fee: impl Fn(&TestRoute) -> u64) -> TestEnv {
+    let mut env = set_up_without_route_settings();
     for test_route in get_test_routes() {
         env.initialize_route_settings(test_route.route, get_fee(&test_route));
     }

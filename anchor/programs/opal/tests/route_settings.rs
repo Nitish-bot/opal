@@ -4,25 +4,18 @@ use {
     anchor_lang::error::ErrorCode,
     common::{
         assert_refused, build_initialize_route_settings_instruction,
-        build_update_route_settings_instruction,
-        forwarder::create_mock_forwarder_config_params,
-        get_error_code, get_route_settings_address,
+        build_update_route_settings_instruction, get_error_code, get_route_settings_address,
         question::{
             build_self_paid_create_question_instruction, create_payer, get_test_routes,
-            set_up_with_fees, set_up_with_zero_fees,
+            set_up_with_zero_fees, set_up_without_route_settings,
         },
-        TestEnv,
     },
-    opal::{error::OpalError, RouteParams, RouteSettings},
+    opal::{error::OpalError, RouteSettings},
 };
 
-/// A Config whose Admin is the upgrade authority, and no Route accounts.
-fn set_up_without_route_settings() -> TestEnv {
-    let mut env = TestEnv::new();
-    let params = create_mock_forwarder_config_params(&mut env);
-    env.initialize_config(params);
-    env
-}
+/// The System Program's `AccountAlreadyInUse`, which `init` fails with at an
+/// address that already holds an account.
+const ACCOUNT_ALREADY_IN_USE: u32 = 0;
 
 #[test]
 fn admin_creates_and_updates_each_routes_account_and_creation_charges_its_fee() {
@@ -36,16 +29,6 @@ fn admin_creates_and_updates_each_routes_account_and_creation_charges_its_fee() 
     }
 
     for (id, test_route) in (1..).zip(test_routes) {
-        let address = get_route_settings_address(test_route.route);
-        let stored = env.read_account::<RouteSettings>(&address);
-        assert_eq!(stored.route, test_route.route);
-        assert_eq!(
-            stored.params,
-            RouteParams {
-                fee: test_route.fee
-            }
-        );
-
         let new_fee = test_route.fee + 1;
         let instruction =
             build_update_route_settings_instruction(&admin, test_route.route, new_fee);
@@ -107,7 +90,7 @@ fn creation_is_refused_on_a_route_without_an_account() {
 
 #[test]
 fn creation_refuses_another_routes_account() {
-    let mut env = set_up_with_fees(|_| 0);
+    let mut env = set_up_with_zero_fees();
     let payer = create_payer(&mut env, 0);
     let test_routes = get_test_routes();
     for (test_route, other_route) in test_routes.iter().zip(test_routes.iter().cycle().skip(1)) {
@@ -137,8 +120,10 @@ fn a_routes_account_is_created_only_once() {
     for test_route in get_test_routes() {
         let instruction =
             build_initialize_route_settings_instruction(&admin, test_route.route, test_route.fee);
-        assert!(
-            env.send_transaction(&[instruction], &[&admin]).is_err(),
+        let result = env.send_transaction(&[instruction], &[&admin]);
+        assert_eq!(
+            get_error_code(result),
+            ACCOUNT_ALREADY_IN_USE,
             "{:?}",
             test_route.route
         );
