@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import Prism from "../components/Prism.astro";
+import Routes from "../components/Routes.astro";
 
 const explorer =
   "https://explorer.solana.com/address/9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji?cluster=devnet";
@@ -160,12 +161,7 @@ const faq = [
     </ol>
   </section>
 
-  <section class="section wrap" id="routes" aria-labelledby="routes-heading">
-    <div class="gap">
-      <p class="mono">routes · to come</p>
-      <h2 id="routes-heading">Start with a trusted attester, grow into what your market needs</h2>
-    </div>
-  </section>
+  <Routes />
 
   <section class="band" aria-labelledby="integrators">
     <div class="band-inner wrap">
@@ -368,17 +364,6 @@ const faq = [
   .points p,
   .trust p {
     max-width: 46ch;
-  }
-
-  /* Routes is built next; until then the gap is marked. */
-  .gap {
-    display: grid;
-    gap: 1rem;
-    align-content: center;
-    min-height: 60svh;
-    padding: clamp(2rem, 5vw, 4rem);
-    border: 1px dashed rgb(12 12 16 / 0.25);
-    border-radius: 1.5rem;
   }
 
   .band {
