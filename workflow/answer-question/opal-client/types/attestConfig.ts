@@ -19,7 +19,7 @@ import {
   type HasAddress,
 } from "@solana/kit";
 
-/** The Attest configuration on the Trusted attester. */
+/** The Attest configuration on a Route with an Attest Step. */
 export type AttestConfig = {
   /**
    * The address that posts the Answer, signing directly or through a CPI.

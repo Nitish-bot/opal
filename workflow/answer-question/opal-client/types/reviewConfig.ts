@@ -23,7 +23,7 @@ import {
   type HasAddress,
 } from "@solana/kit";
 
-/** The Review configuration on the Reviewed panel. */
+/** The Review configuration on a Route with a Review Step. */
 export type ReviewConfig = {
   reviewer: Address;
   reviewerCanOverrule: boolean;

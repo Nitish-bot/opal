@@ -63,6 +63,29 @@ pub fn create_yes_no_arguments(route: RouteArguments) -> CreationArguments {
     }
 }
 
+impl RouteArguments {
+    pub fn review_config(&self) -> Option<&ReviewConfig> {
+        match self {
+            RouteArguments::Reviewed(review_config) => Some(review_config),
+            _ => None,
+        }
+    }
+
+    pub fn review_config_mut(&mut self) -> Option<&mut ReviewConfig> {
+        match self {
+            RouteArguments::Reviewed(review_config) => Some(review_config),
+            _ => None,
+        }
+    }
+
+    pub fn attest_config_mut(&mut self) -> Option<&mut AttestConfig> {
+        match self {
+            RouteArguments::TrustedAttester(attest_config) => Some(attest_config),
+            _ => None,
+        }
+    }
+}
+
 pub fn reviewed_panel(review_window: u64) -> RouteArguments {
     RouteArguments::Reviewed(ReviewConfig {
         reviewer: Pubkey::new_unique(),
@@ -89,11 +112,18 @@ const NON_DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
     minimum_confidence: 90,
 };
 
-/// A Route, with creation arguments for it and a Fee to charge on it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Step {
+    Panel,
+    Review,
+    Attest,
+}
+
+/// A Route, with its Steps, creation arguments for it and a Fee to charge on it.
 #[derive(Clone, Debug)]
 pub struct TestRoute {
     pub route: Route,
-    pub has_panel_step: bool,
+    pub steps: &'static [Step],
     /// Every optional field left to its default.
     pub default_arguments: CreationArguments,
     /// Every optional field set, which makes the creation instruction largest.
@@ -116,21 +146,29 @@ pub fn get_test_routes() -> Vec<TestRoute> {
         .filter_map(|byte| Route::try_from_slice(&[byte]).ok())
         .map(|route| {
             // 1.25, 2 and 0.5 USDC.
-            let (route_arguments, has_panel_step, fee) = match route {
-                Route::IndependentPanel => (RouteArguments::Independent, true, 1_250_000),
-                Route::ReviewedPanel => (reviewed_panel(SECONDS_PER_HOUR), true, 2_000_000),
-                Route::TrustedAttester => (trusted_attester(Pubkey::new_unique()), false, 500_000),
+            let (route_arguments, steps, fee): (_, &[Step], _) = match route {
+                Route::IndependentPanel => (RouteArguments::Independent, &[Step::Panel], 1_250_000),
+                Route::ReviewedPanel => (
+                    reviewed_panel(SECONDS_PER_HOUR),
+                    &[Step::Panel, Step::Review],
+                    2_000_000,
+                ),
+                Route::TrustedAttester => (
+                    trusted_attester(Pubkey::new_unique()),
+                    &[Step::Attest],
+                    500_000,
+                ),
             };
             let default_arguments = create_yes_no_arguments(route_arguments);
             let mut largest_arguments = default_arguments.clone();
             largest_arguments.question_config.deadline =
                 Some(add_seconds(ASK_TIME, SECONDS_PER_DAY));
-            if has_panel_step {
+            if steps.contains(&Step::Panel) {
                 largest_arguments.panel_config = Some(NON_DEFAULT_PANEL_CONFIG);
             }
             TestRoute {
                 route,
-                has_panel_step,
+                steps,
                 default_arguments,
                 largest_arguments,
                 fee,
@@ -139,11 +177,17 @@ pub fn get_test_routes() -> Vec<TestRoute> {
         .collect()
 }
 
-pub fn get_test_routes_with_a_panel_step() -> Vec<TestRoute> {
+impl TestRoute {
+    pub fn has_step(&self, step: Step) -> bool {
+        self.steps.contains(&step)
+    }
+}
+
+/// Every Route with `step`, then every Route without it.
+pub fn split_test_routes_by_step(step: Step) -> (Vec<TestRoute>, Vec<TestRoute>) {
     get_test_routes()
         .into_iter()
-        .filter(|test_route| test_route.has_panel_step)
-        .collect()
+        .partition(|test_route| test_route.has_step(step))
 }
 
 pub fn get_test_route(route: Route) -> TestRoute {

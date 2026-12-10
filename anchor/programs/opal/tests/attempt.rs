@@ -5,10 +5,34 @@ use {
         attempt::{
             count_attempt, request_attempt, set_up_question, ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
         },
-        question::ASK_TIME,
+        question::{
+            create_question, set_up_with_zero_fees, split_test_routes_by_step, Step, ASK_TIME,
+        },
     },
     opal::{error::OpalError, Question, MAX_COUNTED_ATTEMPTS, REQUEST_LIFETIME},
 };
+
+#[test]
+fn attempts_are_requested_on_every_route_with_a_panel_step_and_refused_on_every_other() {
+    let mut env = set_up_with_zero_fees();
+    let anyone = env.create_funded_keypair();
+    let (with_panel_step, without_panel_step) = split_test_routes_by_step(Step::Panel);
+    for test_route in with_panel_step {
+        let question = create_question(&mut env, 1, test_route.default_arguments);
+        let result = request_attempt(&mut env, &question, &anyone, ASK_TIME);
+        assert_eq!(result, Ok(1), "{:?}", test_route.route);
+    }
+    for test_route in without_panel_step {
+        let question = create_question(&mut env, 1, test_route.default_arguments);
+        let result = request_attempt(&mut env, &question, &anyone, ASK_TIME);
+        assert_eq!(
+            result,
+            Err(u32::from(OpalError::NoPanelStep)),
+            "{:?}",
+            test_route.route
+        );
+    }
+}
 
 #[test]
 fn requests_fail_at_or_after_the_deadline() {

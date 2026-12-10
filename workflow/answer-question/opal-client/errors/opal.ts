@@ -57,8 +57,8 @@ export const OPAL_ERROR__INVALID_ATTEMPT_INTERVAL = 0x1782; // 6018
 export const OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE = 0x1783; // 6019
 /** InvalidReviewWindow: The Review window is out of range */
 export const OPAL_ERROR__INVALID_REVIEW_WINDOW = 0x1784; // 6020
-/** NotReviewedPanel: The Question isn't on the Reviewed panel */
-export const OPAL_ERROR__NOT_REVIEWED_PANEL = 0x1785; // 6021
+/** NoReviewStep: The Question's Route has no Review Step */
+export const OPAL_ERROR__NO_REVIEW_STEP = 0x1785; // 6021
 /** NoPanelStep: The Question's Route has no Panel Step */
 export const OPAL_ERROR__NO_PANEL_STEP = 0x1786; // 6022
 /** NotReviewer: Only the Question's Reviewer can Veto or Overrule it */
@@ -73,8 +73,8 @@ export const OPAL_ERROR__OVERRULE_NOT_ALLOWED = 0x178a; // 6026
 export const OPAL_ERROR__INVALID_OUTCOME = 0x178b; // 6027
 /** ReviewWindowOpen: The Question's Review window hasn't ended */
 export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x178c; // 6028
-/** NotTrustedAttester: The Question isn't on the Trusted attester */
-export const OPAL_ERROR__NOT_TRUSTED_ATTESTER = 0x178d; // 6029
+/** NoAttestStep: The Question's Route has no Attest Step */
+export const OPAL_ERROR__NO_ATTEST_STEP = 0x178d; // 6029
 /** NotAttester: Only the Question's Attester can post its Answer */
 export const OPAL_ERROR__NOT_ATTESTER = 0x178e; // 6030
 
@@ -93,12 +93,12 @@ export type OpalError =
   | typeof OPAL_ERROR__INVALID_REPORT_PAYLOAD
   | typeof OPAL_ERROR__INVALID_REVIEW_WINDOW
   | typeof OPAL_ERROR__INVALID_SPECIFICATION_LENGTH
+  | typeof OPAL_ERROR__NO_ATTEST_STEP
   | typeof OPAL_ERROR__NO_PANEL_STEP
+  | typeof OPAL_ERROR__NO_REVIEW_STEP
   | typeof OPAL_ERROR__NOT_ADMIN
   | typeof OPAL_ERROR__NOT_ATTESTER
-  | typeof OPAL_ERROR__NOT_REVIEWED_PANEL
   | typeof OPAL_ERROR__NOT_REVIEWER
-  | typeof OPAL_ERROR__NOT_TRUSTED_ATTESTER
   | typeof OPAL_ERROR__NOT_UPGRADE_AUTHORITY
   | typeof OPAL_ERROR__OVERFLOW
   | typeof OPAL_ERROR__OVERRULE_NOT_ALLOWED
@@ -128,12 +128,12 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__INVALID_REPORT_PAYLOAD]: `The report's payload isn't 5 bytes: a request number, then an Answer`,
     [OPAL_ERROR__INVALID_REVIEW_WINDOW]: `The Review window is out of range`,
     [OPAL_ERROR__INVALID_SPECIFICATION_LENGTH]: `The Specification's byte length is out of range`,
+    [OPAL_ERROR__NO_ATTEST_STEP]: `The Question's Route has no Attest Step`,
     [OPAL_ERROR__NO_PANEL_STEP]: `The Question's Route has no Panel Step`,
+    [OPAL_ERROR__NO_REVIEW_STEP]: `The Question's Route has no Review Step`,
     [OPAL_ERROR__NOT_ADMIN]: `Only the Admin can update the Config`,
     [OPAL_ERROR__NOT_ATTESTER]: `Only the Question's Attester can post its Answer`,
-    [OPAL_ERROR__NOT_REVIEWED_PANEL]: `The Question isn't on the Reviewed panel`,
     [OPAL_ERROR__NOT_REVIEWER]: `Only the Question's Reviewer can Veto or Overrule it`,
-    [OPAL_ERROR__NOT_TRUSTED_ATTESTER]: `The Question isn't on the Trusted attester`,
     [OPAL_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority can initialize the Config`,
     [OPAL_ERROR__OVERFLOW]: `A time, duration or count is too large`,
     [OPAL_ERROR__OVERRULE_NOT_ALLOWED]: `The Question's Reviewer isn't allowed to Overrule`,

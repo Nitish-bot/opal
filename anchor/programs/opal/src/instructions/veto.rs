@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Question, Route, Vetoed, VOID_ANSWER},
+    crate::{error::OpalError, Question, Vetoed, VOID_ANSWER},
     anchor_lang::prelude::*,
 };
 
@@ -9,7 +9,6 @@ pub struct VetoAccountConstraints<'info> {
 
     #[account(
         mut,
-        constraint = question.route == Route::ReviewedPanel @ OpalError::NotReviewedPanel,
         constraint = question.get_review_config()?.reviewer == reviewer.key()
             @ OpalError::NotReviewer
     )]

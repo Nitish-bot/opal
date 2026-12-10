@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Decider, Question, Route, VOID_ANSWER},
+    crate::{error::OpalError, Decider, Question, VOID_ANSWER},
     anchor_lang::prelude::*,
 };
 
@@ -10,7 +10,6 @@ pub struct AttestAccountConstraints<'info> {
 
     #[account(
         mut,
-        constraint = question.route == Route::TrustedAttester @ OpalError::NotTrustedAttester,
         constraint = question.get_attest_config()?.attester == attester.key()
             @ OpalError::NotAttester
     )]

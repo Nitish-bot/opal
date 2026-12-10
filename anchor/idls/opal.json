@@ -886,8 +886,8 @@
     },
     {
       "code": 6021,
-      "name": "NotReviewedPanel",
-      "msg": "The Question isn't on the Reviewed panel"
+      "name": "NoReviewStep",
+      "msg": "The Question's Route has no Review Step"
     },
     {
       "code": 6022,
@@ -926,8 +926,8 @@
     },
     {
       "code": 6029,
-      "name": "NotTrustedAttester",
-      "msg": "The Question isn't on the Trusted attester"
+      "name": "NoAttestStep",
+      "msg": "The Question's Route has no Attest Step"
     },
     {
       "code": 6030,
@@ -986,7 +986,7 @@
     {
       "name": "AttestConfig",
       "docs": [
-        "The Attest configuration on the Trusted attester."
+        "The Attest configuration on a Route with an Attest Step."
       ],
       "type": {
         "kind": "struct",
@@ -1226,7 +1226,7 @@
           {
             "name": "panel_config",
             "docs": [
-              "`Some` on every Route with a Panel Step."
+              "`Some` if the Route has a Panel Step."
             ],
             "type": {
               "option": {
@@ -1239,7 +1239,7 @@
           {
             "name": "review_config",
             "docs": [
-              "`Some` only on the Reviewed panel."
+              "`Some` if the Route has a Review Step."
             ],
             "type": {
               "option": {
@@ -1252,7 +1252,7 @@
           {
             "name": "attest_config",
             "docs": [
-              "`Some` only on the Trusted attester."
+              "`Some` if the Route has an Attest Step."
             ],
             "type": {
               "option": {
@@ -1387,7 +1387,7 @@
     {
       "name": "ReviewConfig",
       "docs": [
-        "The Review configuration on the Reviewed panel."
+        "The Review configuration on a Route with a Review Step."
       ],
       "type": {
         "kind": "struct",

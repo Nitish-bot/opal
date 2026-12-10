@@ -23,7 +23,7 @@ The Attester signs as `attester` and passes the Question. `answer` is an Outcome
 
 The Attester can post from the Ask time until just before the Deadline, while the Question is Pending. `attest` fails with:
 
-- `NotTrustedAttester` if the Question is on another Route;
+- `NoAttestStep` if the Question is on another Route, which has no Attest Step;
 - `NotAttester` for any signer but the Question's Attester;
 - `BeforeAskTime` before the Ask time;
 - `AtOrAfterDeadline` at or after the Deadline;
@@ -34,7 +34,7 @@ The Attester can post from the Ask time until just before the Deadline, while th
 
 Opal checks nothing about the Attester's Answer against the Specification. It checks only that the Answer is one of the Question's Outcomes or Void. It's up to the Attester to check the Specification's rules and decide.
 
-Nobody else can change the Answer: the Trusted attester has no Review, so `veto` and `overrule` fail with `NotReviewedPanel`, and `request_attempt` fails with `NoPanelStep`.
+Nobody else can change the Answer: the Trusted attester has no Review Step, so `veto` and `overrule` fail with `NoReviewStep`, and `request_attempt` fails with `NoPanelStep`.
 
 ## If the Attester never posts
 

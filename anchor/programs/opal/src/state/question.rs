@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, AnswerPosted},
+    crate::{error::OpalError, AnswerPosted, AttestConfig, PanelConfig, ReviewConfig, Route},
     anchor_lang::prelude::*,
 };
 
@@ -21,12 +21,12 @@ pub struct Question {
     // variants carry their Steps' configurations, but `cre generate-bindings
     // solana` refuses an IDL with an enum whose variants carry data:
     // smartcontractkit/cre-cli#649. Until it doesn't, each Step's
-    // configuration is an `Option` that only Opal writes, to match the Route.
-    /// `Some` on every Route with a Panel Step.
+    // configuration is an `Option` that only Opal writes, from `RouteConfig`.
+    /// `Some` if the Route has a Panel Step.
     pub panel_config: Option<PanelConfig>,
-    /// `Some` only on the Reviewed panel.
+    /// `Some` if the Route has a Review Step.
     pub review_config: Option<ReviewConfig>,
-    /// `Some` only on the Trusted attester.
+    /// `Some` if the Route has an Attest Step.
     pub attest_config: Option<AttestConfig>,
     pub counted_attempts: u8,
     /// The number of the latest Attempt request, or 0 before the first.
@@ -52,9 +52,9 @@ pub struct Question {
 
 impl Question {
     /// Posts a Pending Question's Answer at `now` and emits `AnswerPosted`. On
-    /// the Independent panel and the Trusted attester the Question becomes
-    /// Resolved, final at once. On the Reviewed panel it becomes Answered,
-    /// final when the Review window that starts now ends.
+    /// a Route with a Review Step the Question becomes Answered, final when
+    /// the Review window that starts now ends. On any other it becomes
+    /// Resolved, final at once.
     pub fn post_answer(
         &mut self,
         address: Pubkey,
@@ -62,15 +62,9 @@ impl Question {
         decided_by: Decider,
         now: i64,
     ) -> Result<()> {
-        let (state, final_at) = match self.route {
-            Route::IndependentPanel | Route::TrustedAttester => (QuestionState::Resolved, now),
-            Route::ReviewedPanel => {
-                let review_window = i64::try_from(self.get_review_config()?.review_window)
-                    .map_err(|_| OpalError::Overflow)?;
-                let review_window_end =
-                    now.checked_add(review_window).ok_or(OpalError::Overflow)?;
-                (QuestionState::Answered, review_window_end)
-            }
+        let (state, final_at) = match &self.review_config {
+            Some(review_config) => (QuestionState::Answered, review_config.get_final_at(now)?),
+            None => (QuestionState::Resolved, now),
         };
         self.answer = Some(answer);
         self.decided_by = Some(decided_by);
@@ -116,27 +110,28 @@ impl Question {
         self.final_at.is_some_and(|final_at| now >= final_at)
     }
 
-    /// The Panel configuration, which only a Question on a Route with a Panel
-    /// Step has.
+    /// The Panel configuration, which a Question has if its Route has a Panel
+    /// Step.
     pub fn get_panel_config(&self) -> Result<&PanelConfig> {
         self.panel_config
             .as_ref()
             .ok_or_else(|| OpalError::NoPanelStep.into())
     }
 
-    /// The Review configuration, which only a Question on the Reviewed panel has.
+    /// The Review configuration, which a Question has if its Route has a
+    /// Review Step.
     pub fn get_review_config(&self) -> Result<&ReviewConfig> {
         self.review_config
             .as_ref()
-            .ok_or_else(|| OpalError::NotReviewedPanel.into())
+            .ok_or_else(|| OpalError::NoReviewStep.into())
     }
 
-    /// The Attest configuration, which only a Question on the Trusted attester
-    /// has.
+    /// The Attest configuration, which a Question has if its Route has an
+    /// Attest Step.
     pub fn get_attest_config(&self) -> Result<&AttestConfig> {
         self.attest_config
             .as_ref()
-            .ok_or_else(|| OpalError::NotTrustedAttester.into())
+            .ok_or_else(|| OpalError::NoAttestStep.into())
     }
 }
 
@@ -145,19 +140,6 @@ pub enum QuestionState {
     Pending,
     Answered,
     Resolved,
-}
-
-/// How a Question gets its Answer. The Integrator picks it by calling that
-/// Route's creation instruction, and it never changes.
-#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Route {
-    /// The Panel alone: its Answer is final as soon as it is posted.
-    IndependentPanel,
-    /// The Panel, then Review.
-    ReviewedPanel,
-    /// Attest alone: the Attester the Integrator names posts the Answer, final
-    /// at once.
-    TrustedAttester,
 }
 
 /// The Question's Specification file on Arweave.
@@ -189,33 +171,4 @@ pub struct QuestionConfig {
     pub ask_time: i64,
     /// Defaults to 7 days after the Ask time.
     pub deadline: Option<i64>,
-}
-
-/// The Panel configuration on a Route with a Panel Step. An Integrator that
-/// gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
-#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
-pub struct PanelConfig {
-    /// Seconds between counted Attempts, from 15 minutes to 10 days.
-    pub attempt_interval: u64,
-    /// Whole percent, from 51 to 100.
-    pub minimum_confidence: u8,
-}
-
-/// The Review configuration on the Reviewed panel.
-#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
-pub struct ReviewConfig {
-    pub reviewer: Pubkey,
-    pub reviewer_can_overrule: bool,
-    /// Seconds after the Answer is posted during which the Reviewer can act,
-    /// from 1 second to 10 days.
-    pub review_window: u64,
-}
-
-/// The Attest configuration on the Trusted attester.
-#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
-pub struct AttestConfig {
-    /// The address that posts the Answer, signing directly or through a CPI.
-    /// Opal checks nothing about its Answer but that it names an Outcome or
-    /// Void: checking the Specification's rules is up to the Attester.
-    pub attester: Pubkey,
 }

@@ -3,11 +3,9 @@
 
 use {
     crate::{
-        error::OpalError, AttestConfig, Config, PanelConfig, Question, QuestionConfig,
-        QuestionState, ReviewConfig, Route, ATTEMPT_INTERVAL_RANGE, CONFIG_SEED,
-        DEADLINE_AFTER_ASK_TIME_RANGE, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME,
-        DEFAULT_MINIMUM_CONFIDENCE, MINIMUM_CONFIDENCE_RANGE, OUTCOME_COUNT_RANGE, QUESTION_SEED,
-        SPECIFICATION_LENGTH_RANGE,
+        error::OpalError, Config, Question, QuestionConfig, QuestionState, RouteConfig,
+        CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE, DEFAULT_DEADLINE_AFTER_ASK_TIME,
+        OUTCOME_COUNT_RANGE, QUESTION_SEED, SPECIFICATION_LENGTH_RANGE,
     },
     anchor_lang::prelude::*,
     anchor_spl::token_interface::{
@@ -59,34 +57,6 @@ pub struct CreateQuestionAccountConstraints<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// A Route with its Steps' configurations, as its creation instruction checked
-/// them. It stays out of the IDL, so its variants can carry data: see
-/// smartcontractkit/cre-cli#649.
-pub enum RouteConfig {
-    IndependentPanel(PanelConfig),
-    ReviewedPanel(PanelConfig, ReviewConfig),
-    TrustedAttester(AttestConfig),
-}
-
-/// The Panel configuration a Question on a Route with a Panel Step stores: the
-/// defaults if the Integrator gives none, or the ones it gives if they are in
-/// range.
-pub fn get_checked_panel_config(panel_config: Option<PanelConfig>) -> Result<PanelConfig> {
-    let panel_config = panel_config.unwrap_or(PanelConfig {
-        attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
-        minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
-    });
-    require!(
-        ATTEMPT_INTERVAL_RANGE.contains(&panel_config.attempt_interval),
-        OpalError::InvalidAttemptInterval
-    );
-    require!(
-        MINIMUM_CONFIDENCE_RANGE.contains(&panel_config.minimum_confidence),
-        OpalError::InvalidMinimumConfidence
-    );
-    Ok(panel_config)
-}
-
 /// Checks the Question configuration, creates a Pending Question on the Route
 /// in `route_config` and charges the Fee.
 pub fn create_question(
@@ -119,30 +89,9 @@ pub fn create_question(
         OpalError::InvalidDeadline
     );
 
-    let params = &context.accounts.config.params;
-    let (route, fee, panel_config, review_config, attest_config) = match route_config {
-        RouteConfig::IndependentPanel(panel_config) => (
-            Route::IndependentPanel,
-            params.independent_panel_fee,
-            Some(panel_config),
-            None,
-            None,
-        ),
-        RouteConfig::ReviewedPanel(panel_config, review_config) => (
-            Route::ReviewedPanel,
-            params.reviewed_panel_fee,
-            Some(panel_config),
-            Some(review_config),
-            None,
-        ),
-        RouteConfig::TrustedAttester(attest_config) => (
-            Route::TrustedAttester,
-            params.trusted_attester_fee,
-            None,
-            None,
-            Some(attest_config),
-        ),
-    };
+    let route = route_config.get_route();
+    let fee = context.accounts.config.params.get_fee(route);
+    let step_configs = route_config.into_step_configs();
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),
         state: QuestionState::Pending,
@@ -152,9 +101,9 @@ pub fn create_question(
         outcome_count: question_config.outcome_count,
         ask_time: question_config.ask_time,
         deadline,
-        panel_config,
-        review_config,
-        attest_config,
+        panel_config: step_configs.panel,
+        review_config: step_configs.review,
+        attest_config: step_configs.attest,
         counted_attempts: 0,
         request_number: 0,
         requested_at: None,

@@ -7,15 +7,15 @@ use {
         prelude::Pubkey, solana_program::instruction::Instruction, InstructionData, ToAccountMetas,
     },
     common::{
+        assert_refused,
         attempt::{
-            count_attempt, request_attempt, send_report, set_up_question, ATTEMPT_INTERVAL,
-            DEADLINE, NO_ANSWER,
+            count_attempt, request_attempt, send_report, ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
         },
         get_error_code, get_events,
         question::{
             add_seconds, build_void_after_deadline_instruction, create_question,
-            create_yes_no_arguments, set_up_with_zero_fees, RouteArguments, ASK_TIME,
-            SECONDS_PER_DAY,
+            create_yes_no_arguments, set_up_with_zero_fees, split_test_routes_by_step,
+            RouteArguments, Step, ASK_TIME, SECONDS_PER_DAY,
         },
         review::{overrule, veto},
         TestEnv,
@@ -139,21 +139,6 @@ fn every_posted_answer_moves_a_reviewed_panel_question_to_answered_until_its_win
             final_at: add_seconds(third_attempt_time, REVIEW_WINDOW),
         },
     );
-
-    let (mut env, question, _, anyone) = set_up_reviewed_question();
-    request_attempt(&mut env, &question, &anyone, ASK_TIME).unwrap();
-    void_after_deadline(&mut env, &question, &anyone);
-    assert_answer(
-        &env,
-        &question,
-        ExpectedAnswer {
-            state: QuestionState::Answered,
-            answer: VOID_ANSWER,
-            decided_by: Decider::DeadlineExceeded,
-            posted_at: DEADLINE,
-            final_at: add_seconds(DEADLINE, REVIEW_WINDOW),
-        },
-    );
 }
 
 #[test]
@@ -237,17 +222,45 @@ fn overrule_fails_without_permission_for_a_missing_outcome_and_while_pending() {
 }
 
 #[test]
-fn veto_and_overrule_fail_for_anyone_but_the_reviewer_and_once_final_at_has_passed() {
+fn only_the_reviewer_vetoes_or_overrules_on_every_route_with_a_review_step() {
+    let mut env = set_up_with_zero_fees();
+    let impostor = env.create_funded_keypair();
+    let (with_review_step, _) = split_test_routes_by_step(Step::Review);
+    for test_route in with_review_step {
+        let reviewer = env.create_funded_keypair();
+        let mut arguments = test_route.default_arguments;
+        arguments.route.review_config_mut().unwrap().reviewer = reviewer.pubkey();
+        let question = create_question(&mut env, 1, arguments);
+        env.set_unix_timestamp(ASK_TIME);
+
+        let result = veto(&mut env, &question, &impostor);
+        assert_refused(result, OpalError::NotReviewer, test_route.route);
+        let result = overrule(&mut env, &question, &impostor, NO);
+        assert_refused(result, OpalError::NotReviewer, test_route.route);
+        veto(&mut env, &question, &reviewer).unwrap();
+        assert_answer(&env, &question, reviewer_answer(VOID_ANSWER, ASK_TIME));
+    }
+}
+
+#[test]
+fn veto_and_overrule_fail_on_every_route_without_a_review_step() {
+    let mut env = set_up_with_zero_fees();
+    let anyone = env.create_funded_keypair();
+    let (_, without_review_step) = split_test_routes_by_step(Step::Review);
+    for test_route in without_review_step {
+        let question = create_question(&mut env, 1, test_route.default_arguments);
+
+        let result = veto(&mut env, &question, &anyone);
+        assert_refused(result, OpalError::NoReviewStep, test_route.route);
+        let result = overrule(&mut env, &question, &anyone, NO);
+        assert_refused(result, OpalError::NoReviewStep, test_route.route);
+    }
+}
+
+#[test]
+fn veto_and_overrule_fail_once_final_at_has_passed() {
     let (mut env, question, reviewer, anyone) = set_up_reviewed_question();
     count_attempt(&mut env, &question, &anyone, ASK_TIME, YES);
-    let impostor = env.create_funded_keypair();
-    let not_reviewer = u32::from(OpalError::NotReviewer);
-    assert_eq!(
-        get_error_code(veto(&mut env, &question, &impostor)),
-        not_reviewer
-    );
-    let result = overrule(&mut env, &question, &impostor, NO);
-    assert_eq!(get_error_code(result), not_reviewer);
 
     // The stored state still says Answered, but `final_at` has passed.
     env.set_unix_timestamp(REVIEW_WINDOW_END);
@@ -262,20 +275,6 @@ fn veto_and_overrule_fail_for_anyone_but_the_reviewer_and_once_final_at_has_pass
         env.read_account::<Question>(&question).state,
         QuestionState::Answered
     );
-}
-
-#[test]
-fn veto_and_overrule_fail_on_the_independent_panel() {
-    let (mut env, question, anyone) = set_up_question();
-    let not_reviewed_panel = u32::from(OpalError::NotReviewedPanel);
-    let result = veto(&mut env, &question, &anyone);
-    assert_eq!(get_error_code(result), not_reviewed_panel);
-
-    count_attempt(&mut env, &question, &anyone, ASK_TIME, YES);
-    let result = veto(&mut env, &question, &anyone);
-    assert_eq!(get_error_code(result), not_reviewed_panel);
-    let result = overrule(&mut env, &question, &anyone, NO);
-    assert_eq!(get_error_code(result), not_reviewed_panel);
 }
 
 #[test]

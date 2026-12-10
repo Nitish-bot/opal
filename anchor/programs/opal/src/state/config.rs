@@ -1,5 +1,5 @@
 use {
-    crate::{WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH},
+    crate::{Route, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH},
     anchor_lang::prelude::*,
 };
 
@@ -23,4 +23,14 @@ pub struct ConfigParams {
     pub forwarder_state: Pubkey,
     pub workflow_owner: [u8; WORKFLOW_OWNER_LENGTH],
     pub workflow_name: [u8; WORKFLOW_NAME_LENGTH],
+}
+
+impl ConfigParams {
+    pub fn get_fee(&self, route: Route) -> u64 {
+        match route {
+            Route::IndependentPanel => self.independent_panel_fee,
+            Route::ReviewedPanel => self.reviewed_panel_fee,
+            Route::TrustedAttester => self.trusted_attester_fee,
+        }
+    }
 }

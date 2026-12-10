@@ -2,14 +2,19 @@ pub mod constants;
 pub mod error;
 pub mod events;
 pub mod instructions;
+pub mod route;
 pub mod state;
+pub mod steps;
+mod time;
 
 use anchor_lang::prelude::*;
 
 pub use constants::*;
 pub use events::*;
 pub use instructions::*;
+pub use route::*;
 pub use state::*;
+pub use steps::*;
 
 declare_id!("9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji");
 
