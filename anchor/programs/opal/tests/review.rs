@@ -15,7 +15,7 @@ use {
         question::{
             add_seconds, build_void_after_deadline_instruction, create_question,
             create_yes_no_arguments, set_up_with_zero_fees, split_test_routes_by_step,
-            RouteArguments, Step, ASK_TIME, SECONDS_PER_DAY,
+            RouteArguments, Step, ASK_TIME, SECONDS_PER_DAY, YES,
         },
         review::{overrule, veto},
         TestEnv,
@@ -33,8 +33,6 @@ const REVIEW_WINDOW: u64 = 2 * SECONDS_PER_DAY;
 
 /// When the Review window of a Panel Answer posted at the Ask time ends.
 const REVIEW_WINDOW_END: i64 = add_seconds(ASK_TIME, REVIEW_WINDOW);
-
-const YES: u8 = 0;
 
 const NO: u8 = 1;
 

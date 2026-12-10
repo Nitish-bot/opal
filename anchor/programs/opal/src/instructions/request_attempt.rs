@@ -1,5 +1,5 @@
 use {
-    crate::{AttemptRequest, AttemptRequested, Decider, Question, VOID_ANSWER},
+    crate::{AttemptRequestResult, AttemptRequested, Decider, Question, VOID_ANSWER},
     anchor_lang::prelude::*,
 };
 
@@ -22,11 +22,11 @@ pub fn handle_request_attempt(context: Context<RequestAttemptAccountConstraints>
 
     let address = question.key();
     match question.attempts.request(&panel_config, now)? {
-        AttemptRequest::Opened(request_number) => emit!(AttemptRequested {
+        AttemptRequestResult::Opened(request_number) => emit!(AttemptRequested {
             question: address,
             request_number,
         }),
-        AttemptRequest::LimitReached => {
+        AttemptRequestResult::LimitReached => {
             question.post_answer(address, VOID_ANSWER, Decider::RequestsExceeded, now)?
         }
     }

@@ -13,7 +13,7 @@ use {
         question::{
             build_create_question_instruction, create_payer, create_question,
             create_yes_no_arguments, get_question_address, set_up_with_zero_fees,
-            split_test_routes_by_step, trusted_attester, Step, ASK_TIME, SPECIFICATION,
+            split_test_routes_by_step, trusted_attester, Step, ASK_TIME, SPECIFICATION, YES,
         },
         TestEnv,
     },
@@ -25,8 +25,6 @@ use {
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
-
-const YES: u8 = 0;
 
 /// A Yes/No Question on the Trusted attester with the default Deadline.
 /// Returns its address and its Attester.

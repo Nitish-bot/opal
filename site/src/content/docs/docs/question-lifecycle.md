@@ -20,9 +20,9 @@ Anyone calls `request_attempt` once the Ask time has passed. It numbers the requ
 - `AttemptIntervalNotPassed` until the Attempt interval has passed since the last counted Attempt;
 - `RequestStillOpen` while another request is open and less than 60 seconds old.
 
-A request left 60 seconds without a report is renewed by the next call, with a new number and no Attempt counted. Only a run that fails inside CRE leaves a request without a report. The IDL holds the delay as `RENEWAL_DELAY`.
+A request left 60 seconds without a report is renewed by the next call, with a new number and no Attempt counted. A run that stops before reporting leaves its request without a report. The IDL holds the delay as `RENEWAL_DELAY`.
 
-A Question gets at most 10 Attempt requests, renewals included, which the IDL holds as `MAX_ATTEMPT_REQUESTS`. The call after the tenth request, once a request could otherwise be made, succeeds without opening one: it posts Void, decided by `RequestsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`. This Void is Opal's fault, not the Integrator's or the Panel's. On the Reviewed panel a Reviewer allowed to Overrule can still do so during the Review window.
+A Question gets at most 10 Attempt requests, renewals included, which the IDL holds as `MAX_ATTEMPT_REQUESTS`. The call after the tenth request succeeds without opening one, once the tenth has been answered or has gone 60 seconds without a report, even before the Attempt interval has passed: it posts Void, decided by `RequestsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`. This Void is Opal's fault, not the Integrator's or the Panel's. On the Reviewed panel a Reviewer allowed to Overrule can still do so during the Review window.
 
 ## 3. The Panel answers
 

@@ -16,8 +16,8 @@ pub const MAX_COUNTED_ATTEMPTS: u8 = 3;
 pub const MAX_ATTEMPT_REQUESTS: u32 = 10;
 
 /// Seconds an Attempt request stays open without a report. After that, anyone
-/// can renew it with a new request number, which counts no Attempt. Only a
-/// run that dies inside CRE leaves a request without a report.
+/// can renew it with a new request number, which counts no Attempt. A request
+/// goes without a report when its run stops before reporting.
 #[constant]
 pub const RENEWAL_DELAY: i64 = SECONDS_PER_MINUTE as i64;
 
@@ -32,8 +32,8 @@ pub struct Attempts {
     pub last_counted_at: Option<i64>,
 }
 
-/// What an Attempt request does.
-pub enum AttemptRequest {
+/// What an Attempt request led to.
+pub enum AttemptRequestResult {
     /// It opened the request with this number.
     Opened(u32),
     /// The Question has had every Attempt request it gets, so its Answer is
@@ -43,32 +43,34 @@ pub enum AttemptRequest {
 
 /// Why Opal ignores a report. An ignored report succeeds, so the forwarder
 /// doesn't retry it.
-pub enum IgnoredReport {
+pub enum ReportIgnoreReason {
     NotPending,
     NotForOpenRequest,
     DeadlinePassed,
 }
 
-impl IgnoredReport {
+impl ReportIgnoreReason {
     pub fn get_reason(&self) -> &'static str {
         match self {
-            IgnoredReport::NotPending => "the Question isn't Pending",
-            IgnoredReport::NotForOpenRequest => "it isn't for the open Attempt request",
-            IgnoredReport::DeadlinePassed => "the Question's Deadline has passed",
+            ReportIgnoreReason::NotPending => "the Question isn't Pending",
+            ReportIgnoreReason::NotForOpenRequest => "it isn't for the open Attempt request",
+            ReportIgnoreReason::DeadlinePassed => "the Question's Deadline has passed",
         }
     }
 }
 
 impl Attempts {
     /// Opens an Attempt request at `now`, renewing an open one that has gone
-    /// `RENEWAL_DELAY` without a report, unless the Question has had
-    /// `MAX_ATTEMPT_REQUESTS` already. Refuses until the Attempt interval has
-    /// passed since the last counted Attempt, and while a request is open.
-    pub fn request(&mut self, panel_config: &PanelConfig, now: i64) -> Result<AttemptRequest> {
-        if let Some(last_counted_at) = self.last_counted_at {
-            let next_attempt_at = panel_config.get_next_attempt_at(last_counted_at)?;
-            require!(now >= next_attempt_at, OpalError::AttemptIntervalNotPassed);
-        }
+    /// `RENEWAL_DELAY` without a report. Refuses while a request is open.
+    /// Once the Question has had `MAX_ATTEMPT_REQUESTS`, opens none and
+    /// returns `LimitReached`, without waiting for the Attempt interval, which
+    /// only spaces out Attempts. Otherwise refuses until the Attempt interval
+    /// has passed since the last counted Attempt.
+    pub fn request(
+        &mut self,
+        panel_config: &PanelConfig,
+        now: i64,
+    ) -> Result<AttemptRequestResult> {
         if let Some(requested_at) = self.requested_at {
             let renewable_at = requested_at
                 .checked_add(RENEWAL_DELAY)
@@ -76,14 +78,18 @@ impl Attempts {
             require!(now >= renewable_at, OpalError::RequestStillOpen);
         }
         if self.request_number == MAX_ATTEMPT_REQUESTS {
-            return Ok(AttemptRequest::LimitReached);
+            return Ok(AttemptRequestResult::LimitReached);
+        }
+        if let Some(last_counted_at) = self.last_counted_at {
+            let next_attempt_at = panel_config.get_next_attempt_at(last_counted_at)?;
+            require!(now >= next_attempt_at, OpalError::AttemptIntervalNotPassed);
         }
         self.request_number = self
             .request_number
             .checked_add(1)
             .ok_or(OpalError::Overflow)?;
         self.requested_at = Some(now);
-        Ok(AttemptRequest::Opened(self.request_number))
+        Ok(AttemptRequestResult::Opened(self.request_number))
     }
 
     /// Counts the Attempt for the open request at `now` and closes the
@@ -109,16 +115,16 @@ pub fn judge_report(
     question: &Question,
     request_number: u32,
     now: i64,
-) -> std::result::Result<(), IgnoredReport> {
+) -> std::result::Result<(), ReportIgnoreReason> {
     if question.state != QuestionState::Pending {
-        return Err(IgnoredReport::NotPending);
+        return Err(ReportIgnoreReason::NotPending);
     }
     let attempts = &question.attempts;
     if attempts.requested_at.is_none() || request_number != attempts.request_number {
-        return Err(IgnoredReport::NotForOpenRequest);
+        return Err(ReportIgnoreReason::NotForOpenRequest);
     }
     if now >= question.deadline {
-        return Err(IgnoredReport::DeadlinePassed);
+        return Err(ReportIgnoreReason::DeadlinePassed);
     }
     Ok(())
 }

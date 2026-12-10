@@ -1860,8 +1860,8 @@
       "name": "RENEWAL_DELAY",
       "docs": [
         "Seconds an Attempt request stays open without a report. After that, anyone",
-        "can renew it with a new request number, which counts no Attempt. Only a",
-        "run that dies inside CRE leaves a request without a report."
+        "can renew it with a new request number, which counts no Attempt. A request",
+        "goes without a report when its run stops before reporting."
       ],
       "type": "i64",
       "value": "60"

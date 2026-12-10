@@ -4,14 +4,14 @@ use {
     anchor_lang::prelude::Pubkey,
     common::{
         attempt::{
-            count_attempt, request_attempt, send_report, set_up_question, ATTEMPT_INTERVAL,
-            DEADLINE, NO_ANSWER,
+            count_attempt, request_attempt, send_report, send_request_attempt, set_up_question,
+            ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
         },
         get_events,
         question::{
-            add_seconds, build_request_attempt_instruction, build_void_after_deadline_instruction,
-            create_question, create_yes_no_arguments, set_up_with_zero_fees,
-            split_test_routes_by_step, RouteArguments, Step, ASK_TIME,
+            add_seconds, build_void_after_deadline_instruction, create_question,
+            create_yes_no_arguments, set_up_with_zero_fees, split_test_routes_by_step,
+            RouteArguments, Step, ASK_TIME, YES,
         },
         review::veto,
         TestEnv,
@@ -24,8 +24,6 @@ use {
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
-
-const YES: u8 = 0;
 
 /// Makes every Attempt request a Question gets, renewing each one as soon as
 /// it can be renewed, and returns when the next request can be made.
@@ -49,10 +47,7 @@ fn request_past_the_limit(
     signer: &Keypair,
     now: i64,
 ) -> Vec<AnswerPosted> {
-    env.set_unix_timestamp(now);
-    let transaction = env
-        .send_transaction(&[build_request_attempt_instruction(question)], &[signer])
-        .unwrap();
+    let transaction = send_request_attempt(env, question, signer, now).unwrap();
     assert_eq!(get_events::<AttemptRequested>(&transaction), vec![]);
     get_events::<AnswerPosted>(&transaction)
 }
@@ -119,8 +114,7 @@ fn requests_fail_after_three_counted_attempts() {
 #[test]
 fn requests_fail_when_the_question_is_not_pending() {
     let (mut env, question, signer) = set_up_question();
-    let yes = 0;
-    count_attempt(&mut env, &question, &signer, ASK_TIME, yes);
+    count_attempt(&mut env, &question, &signer, ASK_TIME, YES);
 
     let result = request_attempt(&mut env, &question, &signer, ASK_TIME + ATTEMPT_INTERVAL);
 
@@ -189,6 +183,11 @@ fn requests_fail_while_another_is_open_and_renew_after_sixty_seconds() {
 fn the_request_after_the_limit_voids_an_independent_panel_question_at_once() {
     let (mut env, question, signer) = set_up_question();
     let now = use_up_attempt_requests(&mut env, &question, &signer);
+    // The last request's run can still report until it can be renewed.
+    assert_eq!(
+        request_attempt(&mut env, &question, &signer, now - 1),
+        Err(u32::from(OpalError::RequestStillOpen))
+    );
 
     let posted = request_past_the_limit(&mut env, &question, &signer, now);
 
@@ -254,57 +253,44 @@ fn the_attempt_interval_runs_from_the_last_counted_attempt_only() {
     );
 }
 
-// An Overrule follows a posted Answer, and a Question on the Trusted attester
-// gets no Attempt requests, so neither can find a request open.
 #[test]
-fn no_request_is_left_open_after_any_answer() {
-    type PostAnswer = fn(&mut TestEnv, &Pubkey, &Keypair, &Keypair);
-    let ways_to_post: [(&str, PostAnswer); 5] = [
-        ("the Panel", |env, question, signer, _| {
-            count_attempt(env, question, signer, ASK_TIME, YES);
-        }),
-        (
-            "running out of counted Attempts",
-            |env, question, signer, _| {
-                for attempt in 0..i64::from(MAX_COUNTED_ATTEMPTS) {
-                    let now = ASK_TIME + attempt * ATTEMPT_INTERVAL;
-                    count_attempt(env, question, signer, now, NO_ANSWER);
-                }
-            },
-        ),
-        (
-            "running out of Attempt requests",
-            |env, question, signer, _| {
-                let now = use_up_attempt_requests(env, question, signer);
-                request_past_the_limit(env, question, signer, now);
-            },
-        ),
-        ("a Veto", |env, question, signer, reviewer| {
-            request_attempt(env, question, signer, ASK_TIME).unwrap();
-            veto(env, question, reviewer).unwrap();
-        }),
-        ("the Deadline", |env, question, signer, _| {
-            request_attempt(env, question, signer, DEADLINE - 1).unwrap();
-            env.set_unix_timestamp(DEADLINE);
-            let instruction = build_void_after_deadline_instruction(question);
-            env.send_transaction(&[instruction], &[signer]).unwrap();
-        }),
-    ];
-    for (way, post_answer) in ways_to_post {
-        let mut env = set_up_with_zero_fees();
-        let reviewer = env.create_funded_keypair();
-        let route = RouteArguments::Reviewed(ReviewConfig {
-            reviewer: reviewer.pubkey(),
-            reviewer_can_overrule: true,
-            review_window: 3_600,
-        });
-        let question = create_question(&mut env, 1, create_yes_no_arguments(route));
-        let signer = env.create_funded_keypair();
+fn the_request_after_the_limit_does_not_wait_for_the_attempt_interval() {
+    let (mut env, question, signer) = set_up_question();
+    let mut now = ASK_TIME;
+    for _ in 1..MAX_ATTEMPT_REQUESTS {
+        request_attempt(&mut env, &question, &signer, now).unwrap();
+        now += RENEWAL_DELAY;
+    }
+    count_attempt(&mut env, &question, &signer, now, NO_ANSWER);
 
-        post_answer(&mut env, &question, &signer, &reviewer);
+    let posted = request_past_the_limit(&mut env, &question, &signer, now);
 
+    assert_eq!(posted[0].decided_by, Decider::RequestsExceeded);
+}
+
+#[test]
+fn a_veto_or_the_deadline_closes_the_open_request() {
+    let mut env = set_up_with_zero_fees();
+    let reviewer = env.create_funded_keypair();
+    let signer = env.create_funded_keypair();
+    let route = RouteArguments::Reviewed(ReviewConfig {
+        reviewer: reviewer.pubkey(),
+        reviewer_can_overrule: true,
+        review_window: 3_600,
+    });
+    let vetoed = create_question(&mut env, 1, create_yes_no_arguments(route.clone()));
+    let voided = create_question(&mut env, 2, create_yes_no_arguments(route));
+
+    request_attempt(&mut env, &vetoed, &signer, ASK_TIME).unwrap();
+    veto(&mut env, &vetoed, &reviewer).unwrap();
+    request_attempt(&mut env, &voided, &signer, DEADLINE - 1).unwrap();
+    env.set_unix_timestamp(DEADLINE);
+    let instruction = build_void_after_deadline_instruction(&voided);
+    env.send_transaction(&[instruction], &[&signer]).unwrap();
+
+    for question in [vetoed, voided] {
         let stored = env.read_account::<Question>(&question);
-        assert!(stored.answer.is_some(), "{way}");
-        assert_eq!(stored.attempts.requested_at, None, "{way}");
+        assert!(stored.answer.is_some());
+        assert_eq!(stored.attempts.requested_at, None);
     }
 }

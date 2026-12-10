@@ -62,9 +62,10 @@ fn get_forwarder_authority(params: &ConfigParams) -> Pubkey {
     .0
 }
 
-/// Checks that the report came from the forwarder for the trusted workflow,
-/// decodes it, and posts any Answer it gives once the Attempts module accepts
-/// it.
+/// Checks that the report came from the forwarder for the trusted workflow
+/// and decodes it. Once the Attempts module accepts it, counts the Attempt and
+/// posts the Answer it gives, or a Void Answer if it gives none and the
+/// Question has run out of counted Attempts.
 pub fn handle_on_report(
     context: Context<OnReportAccountConstraints>,
     metadata: Vec<u8>,

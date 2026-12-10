@@ -15,7 +15,7 @@ use {
             WORKFLOW_NAME, WORKFLOW_OWNER,
         },
         get_config_address, get_error_code, get_events,
-        question::ASK_TIME,
+        question::{ASK_TIME, YES},
         TestEnv, MOCK_FORWARDER_STATE,
     },
     opal::{
@@ -27,8 +27,6 @@ use {
 };
 
 const REPORT_TIME: i64 = ASK_TIME + 90;
-
-const YES: u8 = 0;
 
 const NO: u8 = 1;
 
