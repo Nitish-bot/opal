@@ -52,4 +52,8 @@ export const QUESTION_SEED: ReadonlyUint8Array = new Uint8Array([
 
 export const REQUEST_LIFETIME: bigint = 900n;
 
+export const ROUTE_SEED: ReadonlyUint8Array = new Uint8Array([
+  114, 111, 117, 116, 101,
+]);
+
 export const VOID_ANSWER: number = 255;

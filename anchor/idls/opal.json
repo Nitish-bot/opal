@@ -112,6 +112,14 @@
           }
         },
         {
+          "name": "route_settings",
+          "docs": [
+            "The account of the instruction's Route, which holds its Fee. Opal",
+            "creates each at the PDA for its Route, so the handler only checks",
+            "which Route it is for."
+          ]
+        },
+        {
           "name": "fee_mint"
         },
         {
@@ -226,6 +234,14 @@
               }
             ]
           }
+        },
+        {
+          "name": "route_settings",
+          "docs": [
+            "The account of the instruction's Route, which holds its Fee. Opal",
+            "creates each at the PDA for its Route, so the handler only checks",
+            "which Route it is for."
+          ]
         },
         {
           "name": "fee_mint"
@@ -352,6 +368,14 @@
           }
         },
         {
+          "name": "route_settings",
+          "docs": [
+            "The account of the instruction's Route, which holds its Fee. Opal",
+            "creates each at the PDA for its Route, so the handler only checks",
+            "which Route it is for."
+          ]
+        },
+        {
           "name": "fee_mint"
         },
         {
@@ -471,6 +495,70 @@
           "type": {
             "defined": {
               "name": "ConfigParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "initialize_route_settings",
+      "discriminator": [
+        53,
+        26,
+        136,
+        41,
+        146,
+        204,
+        156,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "route_settings",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "route",
+          "type": {
+            "defined": {
+              "name": "Route"
+            }
+          }
+        },
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "RouteParams"
             }
           }
         }
@@ -639,6 +727,57 @@
       ]
     },
     {
+      "name": "update_route_settings",
+      "discriminator": [
+        26,
+        25,
+        82,
+        205,
+        134,
+        86,
+        76,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "route_settings",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "RouteParams"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "veto",
       "discriminator": [
         190,
@@ -708,6 +847,19 @@
         122,
         118,
         127
+      ]
+    },
+    {
+      "name": "RouteSettings",
+      "discriminator": [
+        67,
+        90,
+        251,
+        9,
+        183,
+        196,
+        240,
+        28
       ]
     }
   ],
@@ -787,7 +939,7 @@
     {
       "code": 6001,
       "name": "NotAdmin",
-      "msg": "Only the Admin can update the Config"
+      "msg": "Only the Admin can update the Config or a Route's account"
     },
     {
       "code": 6002,
@@ -938,6 +1090,11 @@
       "code": 6031,
       "name": "AskTimeInPast",
       "msg": "The Ask time is in the past"
+    },
+    {
+      "code": 6032,
+      "name": "WrongRouteSettings",
+      "msg": "The Route account is another Route's"
     }
   ],
   "types": [
@@ -1039,19 +1196,10 @@
           },
           {
             "name": "fee_mint",
+            "docs": [
+              "The mint of every Route's Fee."
+            ],
             "type": "pubkey"
-          },
-          {
-            "name": "independent_panel_fee",
-            "type": "u64"
-          },
-          {
-            "name": "reviewed_panel_fee",
-            "type": "u64"
-          },
-          {
-            "name": "trusted_attester_fee",
-            "type": "u64"
           },
           {
             "name": "treasury",
@@ -1439,6 +1587,58 @@
       }
     },
     {
+      "name": "RouteParams",
+      "docs": [
+        "The settings that apply to every Question on a Route."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "fee",
+            "docs": [
+              "What creating a Question on the Route costs, in the Fee mint's minor",
+              "units."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RouteSettings",
+      "docs": [
+        "A Route's account, at the PDA with seeds `route` and the Route's byte. The",
+        "Admin creates one for each Route, and creation on a Route is refused until",
+        "its account exists."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "route",
+            "type": {
+              "defined": {
+                "name": "Route"
+              }
+            }
+          },
+          {
+            "name": "params",
+            "type": {
+              "defined": {
+                "name": "RouteParams"
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "Specification",
       "docs": [
         "The Question's Specification file on Arweave."
@@ -1633,6 +1833,14 @@
       ],
       "type": "i64",
       "value": "900"
+    },
+    {
+      "name": "ROUTE_SEED",
+      "docs": [
+        "The first seed of a Route's account. The second is the Route's byte."
+      ],
+      "type": "bytes",
+      "value": "[114, 111, 117, 116, 101]"
     },
     {
       "name": "VOID_ANSWER",

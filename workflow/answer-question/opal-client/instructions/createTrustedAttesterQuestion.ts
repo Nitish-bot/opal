@@ -72,6 +72,7 @@ export type CreateTrustedAttesterQuestionInstruction<
   TAccountPayer extends string | AccountMeta<string> = string,
   TAccountQuestion extends string | AccountMeta<string> = string,
   TAccountConfig extends string | AccountMeta<string> = string,
+  TAccountRouteSettings extends string | AccountMeta<string> = string,
   TAccountFeeMint extends string | AccountMeta<string> = string,
   TAccountPayerTokenAccount extends string | AccountMeta<string> = string,
   TAccountTreasury extends string | AccountMeta<string> = string,
@@ -98,6 +99,9 @@ export type CreateTrustedAttesterQuestionInstruction<
       TAccountConfig extends string
         ? ReadonlyAccount<TAccountConfig>
         : TAccountConfig,
+      TAccountRouteSettings extends string
+        ? ReadonlyAccount<TAccountRouteSettings>
+        : TAccountRouteSettings,
       TAccountFeeMint extends string
         ? ReadonlyAccount<TAccountFeeMint>
         : TAccountFeeMint,
@@ -169,6 +173,8 @@ export type CreateTrustedAttesterQuestionAsyncInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput = InstructionAccountInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
+  TAccountRouteSettings extends InstructionAccountInput =
+    InstructionAccountInput,
   TAccountFeeMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountPayerTokenAccount extends InstructionAccountInput =
     InstructionAccountInput,
@@ -183,6 +189,12 @@ export type CreateTrustedAttesterQuestionAsyncInput<
   payer: TAccountPayer;
   question?: TAccountQuestion;
   config?: TAccountConfig;
+  /**
+   * The account of the instruction's Route, which holds its Fee. Opal
+   * creates each at the PDA for its Route, so the handler only checks
+   * which Route it is for.
+   */
+  routeSettings: TAccountRouteSettings;
   feeMint: TAccountFeeMint;
   payerTokenAccount: TAccountPayerTokenAccount;
   treasury: TAccountTreasury;
@@ -198,6 +210,7 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
   TAccountPayer extends InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput,
   TAccountConfig extends InstructionAccountInput,
+  TAccountRouteSettings extends InstructionAccountInput,
   TAccountFeeMint extends InstructionAccountInput,
   TAccountPayerTokenAccount extends InstructionAccountInput,
   TAccountTreasury extends InstructionAccountInput,
@@ -210,6 +223,7 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
     TAccountPayer,
     TAccountQuestion,
     TAccountConfig,
+    TAccountRouteSettings,
     TAccountFeeMint,
     TAccountPayerTokenAccount,
     TAccountTreasury,
@@ -237,6 +251,10 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountConfig,
       InstructionAccountInputAddress<TAccountConfig>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountRouteSettings,
+      InstructionAccountInputAddress<TAccountRouteSettings>
     >,
     ResolvedInstructionAccountMeta<
       TAccountFeeMint,
@@ -284,6 +302,11 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
       isWritable: true,
     },
     config: { value: input.config ?? null, isSigner: false, isWritable: false },
+    routeSettings: {
+      value: input.routeSettings ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
     feeMint: {
       value: input.feeMint ?? null,
       isSigner: false,
@@ -349,6 +372,7 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
       getAccountMeta("payer", accounts.payer),
       getAccountMeta("question", accounts.question),
       getAccountMeta("config", accounts.config),
+      getAccountMeta("routeSettings", accounts.routeSettings),
       getAccountMeta("feeMint", accounts.feeMint),
       getAccountMeta("payerTokenAccount", accounts.payerTokenAccount),
       getAccountMeta("treasury", accounts.treasury),
@@ -378,6 +402,10 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
       InstructionAccountInputAddress<TAccountConfig>
     >,
     ResolvedInstructionAccountMeta<
+      TAccountRouteSettings,
+      InstructionAccountInputAddress<TAccountRouteSettings>
+    >,
+    ResolvedInstructionAccountMeta<
       TAccountFeeMint,
       InstructionAccountInputAddress<TAccountFeeMint>
     >,
@@ -405,6 +433,8 @@ export type CreateTrustedAttesterQuestionInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput = InstructionAccountInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
+  TAccountRouteSettings extends InstructionAccountInput =
+    InstructionAccountInput,
   TAccountFeeMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountPayerTokenAccount extends InstructionAccountInput =
     InstructionAccountInput,
@@ -419,6 +449,12 @@ export type CreateTrustedAttesterQuestionInput<
   payer: TAccountPayer;
   question: TAccountQuestion;
   config: TAccountConfig;
+  /**
+   * The account of the instruction's Route, which holds its Fee. Opal
+   * creates each at the PDA for its Route, so the handler only checks
+   * which Route it is for.
+   */
+  routeSettings: TAccountRouteSettings;
   feeMint: TAccountFeeMint;
   payerTokenAccount: TAccountPayerTokenAccount;
   treasury: TAccountTreasury;
@@ -434,6 +470,7 @@ export function getCreateTrustedAttesterQuestionInstruction<
   TAccountPayer extends InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput,
   TAccountConfig extends InstructionAccountInput,
+  TAccountRouteSettings extends InstructionAccountInput,
   TAccountFeeMint extends InstructionAccountInput,
   TAccountPayerTokenAccount extends InstructionAccountInput,
   TAccountTreasury extends InstructionAccountInput,
@@ -446,6 +483,7 @@ export function getCreateTrustedAttesterQuestionInstruction<
     TAccountPayer,
     TAccountQuestion,
     TAccountConfig,
+    TAccountRouteSettings,
     TAccountFeeMint,
     TAccountPayerTokenAccount,
     TAccountTreasury,
@@ -472,6 +510,10 @@ export function getCreateTrustedAttesterQuestionInstruction<
   ResolvedInstructionAccountMeta<
     TAccountConfig,
     InstructionAccountInputAddress<TAccountConfig>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountRouteSettings,
+    InstructionAccountInputAddress<TAccountRouteSettings>
   >,
   ResolvedInstructionAccountMeta<
     TAccountFeeMint,
@@ -518,6 +560,11 @@ export function getCreateTrustedAttesterQuestionInstruction<
       isWritable: true,
     },
     config: { value: input.config ?? null, isSigner: false, isWritable: false },
+    routeSettings: {
+      value: input.routeSettings ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
     feeMint: {
       value: input.feeMint ?? null,
       isSigner: false,
@@ -568,6 +615,7 @@ export function getCreateTrustedAttesterQuestionInstruction<
       getAccountMeta("payer", accounts.payer),
       getAccountMeta("question", accounts.question),
       getAccountMeta("config", accounts.config),
+      getAccountMeta("routeSettings", accounts.routeSettings),
       getAccountMeta("feeMint", accounts.feeMint),
       getAccountMeta("payerTokenAccount", accounts.payerTokenAccount),
       getAccountMeta("treasury", accounts.treasury),
@@ -595,6 +643,10 @@ export function getCreateTrustedAttesterQuestionInstruction<
     ResolvedInstructionAccountMeta<
       TAccountConfig,
       InstructionAccountInputAddress<TAccountConfig>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountRouteSettings,
+      InstructionAccountInputAddress<TAccountRouteSettings>
     >,
     ResolvedInstructionAccountMeta<
       TAccountFeeMint,
@@ -630,11 +682,17 @@ export type ParsedCreateTrustedAttesterQuestionInstruction<
     payer: TAccountMetas[1];
     question: TAccountMetas[2];
     config: TAccountMetas[3];
-    feeMint: TAccountMetas[4];
-    payerTokenAccount: TAccountMetas[5];
-    treasury: TAccountMetas[6];
-    tokenProgram: TAccountMetas[7];
-    systemProgram: TAccountMetas[8];
+    /**
+     * The account of the instruction's Route, which holds its Fee. Opal
+     * creates each at the PDA for its Route, so the handler only checks
+     * which Route it is for.
+     */
+    routeSettings: TAccountMetas[4];
+    feeMint: TAccountMetas[5];
+    payerTokenAccount: TAccountMetas[6];
+    treasury: TAccountMetas[7];
+    tokenProgram: TAccountMetas[8];
+    systemProgram: TAccountMetas[9];
   };
   data: CreateTrustedAttesterQuestionInstructionData;
 };
@@ -647,12 +705,12 @@ export function parseCreateTrustedAttesterQuestionInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedCreateTrustedAttesterQuestionInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 9) {
+  if (instruction.accounts.length < 10) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 9,
+        expectedAccountMetas: 10,
       },
     );
   }
@@ -669,6 +727,7 @@ export function parseCreateTrustedAttesterQuestionInstruction<
       payer: getNextAccount(),
       question: getNextAccount(),
       config: getNextAccount(),
+      routeSettings: getNextAccount(),
       feeMint: getNextAccount(),
       payerTokenAccount: getNextAccount(),
       treasury: getNextAccount(),

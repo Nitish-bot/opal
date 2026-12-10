@@ -47,6 +47,7 @@ pub mod opal_test_caller {
             payer: accounts.payer.to_account_info(),
             question: accounts.question.to_account_info(),
             config: accounts.config.to_account_info(),
+            route_settings: accounts.route_settings.to_account_info(),
             fee_mint: accounts.fee_mint.to_account_info(),
             payer_token_account: accounts.payer_token_account.to_account_info(),
             treasury: accounts.treasury.to_account_info(),
@@ -99,6 +100,9 @@ pub struct CreateQuestionAccountConstraints<'info> {
 
     /// CHECK: Opal checks it.
     pub config: UncheckedAccount<'info>,
+
+    /// CHECK: Opal checks it.
+    pub route_settings: UncheckedAccount<'info>,
 
     /// CHECK: Opal checks it.
     pub fee_mint: UncheckedAccount<'info>,

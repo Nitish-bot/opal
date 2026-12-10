@@ -8,7 +8,7 @@ use {
     },
     anchor_spl::token::spl_token,
     common::{
-        assert_refused, get_config_address,
+        assert_refused, get_config_address, get_route_settings_address,
         question::{
             build_create_question_instruction, create_payer, create_question,
             create_yes_no_arguments, get_question_address, get_test_routes, set_up_with_zero_fees,
@@ -45,6 +45,7 @@ fn build_forwarded_create_question_instruction(
 ) -> Instruction {
     let (caller_pda, _) = Pubkey::find_program_address(&[CREATOR_SEED], &opal_test_caller::ID);
     let config = env.read_config();
+    let route_settings = get_route_settings_address(arguments.route.get_route());
     let opal_instruction =
         build_create_question_instruction(env, &caller_pda, payer, id, arguments);
     let accounts = opal_test_caller::accounts::CreateQuestionAccountConstraints {
@@ -52,6 +53,7 @@ fn build_forwarded_create_question_instruction(
         payer: payer.keypair.pubkey(),
         question: get_question_address(&caller_pda, id),
         config: get_config_address(),
+        route_settings,
         fee_mint: config.fee_mint,
         payer_token_account: payer.token_account,
         treasury: config.treasury,

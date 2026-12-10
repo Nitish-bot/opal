@@ -38,10 +38,13 @@ import {
 import {
   getConfigCodec,
   getQuestionCodec,
+  getRouteSettingsCodec,
   type Config,
   type ConfigArgs,
   type Question,
   type QuestionArgs,
+  type RouteSettings,
+  type RouteSettingsArgs,
 } from "../accounts";
 import {
   getAttestInstruction,
@@ -50,10 +53,12 @@ import {
   getCreateTrustedAttesterQuestionInstructionAsync,
   getFinalizeInstruction,
   getInitializeConfigInstructionAsync,
+  getInitializeRouteSettingsInstructionAsync,
   getOnReportInstructionAsync,
   getOverruleInstruction,
   getRequestAttemptInstruction,
   getUpdateConfigInstructionAsync,
+  getUpdateRouteSettingsInstructionAsync,
   getVetoInstruction,
   getVoidAfterDeadlineInstruction,
   parseAttestInstruction,
@@ -62,10 +67,12 @@ import {
   parseCreateTrustedAttesterQuestionInstruction,
   parseFinalizeInstruction,
   parseInitializeConfigInstruction,
+  parseInitializeRouteSettingsInstruction,
   parseOnReportInstruction,
   parseOverruleInstruction,
   parseRequestAttemptInstruction,
   parseUpdateConfigInstruction,
+  parseUpdateRouteSettingsInstruction,
   parseVetoInstruction,
   parseVoidAfterDeadlineInstruction,
   type AttestInput,
@@ -74,6 +81,7 @@ import {
   type CreateTrustedAttesterQuestionAsyncInput,
   type FinalizeInput,
   type InitializeConfigAsyncInput,
+  type InitializeRouteSettingsAsyncInput,
   type OnReportAsyncInput,
   type OverruleInput,
   type ParsedAttestInstruction,
@@ -82,14 +90,17 @@ import {
   type ParsedCreateTrustedAttesterQuestionInstruction,
   type ParsedFinalizeInstruction,
   type ParsedInitializeConfigInstruction,
+  type ParsedInitializeRouteSettingsInstruction,
   type ParsedOnReportInstruction,
   type ParsedOverruleInstruction,
   type ParsedRequestAttemptInstruction,
   type ParsedUpdateConfigInstruction,
+  type ParsedUpdateRouteSettingsInstruction,
   type ParsedVetoInstruction,
   type ParsedVoidAfterDeadlineInstruction,
   type RequestAttemptInput,
   type UpdateConfigAsyncInput,
+  type UpdateRouteSettingsAsyncInput,
   type VetoInput,
   type VoidAfterDeadlineInput,
 } from "../instructions";
@@ -101,6 +112,7 @@ export const OPAL_PROGRAM_ADDRESS =
 export enum OpalAccount {
   Config,
   Question,
+  RouteSettings,
 }
 
 export function identifyOpalAccount(
@@ -128,6 +140,17 @@ export function identifyOpalAccount(
     )
   ) {
     return OpalAccount.Question;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([67, 90, 251, 9, 183, 196, 240, 28]),
+      ),
+      0,
+    )
+  ) {
+    return OpalAccount.RouteSettings;
   }
   throw new SolanaError(
     SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT,
@@ -214,10 +237,12 @@ export enum OpalInstruction {
   CreateTrustedAttesterQuestion,
   Finalize,
   InitializeConfig,
+  InitializeRouteSettings,
   OnReport,
   Overrule,
   RequestAttempt,
   UpdateConfig,
+  UpdateRouteSettings,
   Veto,
   VoidAfterDeadline,
 }
@@ -296,6 +321,17 @@ export function identifyOpalInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([53, 26, 136, 41, 146, 204, 156, 46]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.InitializeRouteSettings;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([214, 173, 18, 221, 173, 148, 151, 208]),
       ),
       0,
@@ -335,6 +371,17 @@ export function identifyOpalInstruction(
     )
   ) {
     return OpalInstruction.UpdateConfig;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([26, 25, 82, 205, 134, 86, 76, 237]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.UpdateRouteSettings;
   }
   if (
     containsBytes(
@@ -386,6 +433,9 @@ export type ParsedOpalInstruction<
       instructionType: OpalInstruction.InitializeConfig;
     } & ParsedInitializeConfigInstruction<TProgram>)
   | ({
+      instructionType: OpalInstruction.InitializeRouteSettings;
+    } & ParsedInitializeRouteSettingsInstruction<TProgram>)
+  | ({
       instructionType: OpalInstruction.OnReport;
     } & ParsedOnReportInstruction<TProgram>)
   | ({
@@ -397,6 +447,9 @@ export type ParsedOpalInstruction<
   | ({
       instructionType: OpalInstruction.UpdateConfig;
     } & ParsedUpdateConfigInstruction<TProgram>)
+  | ({
+      instructionType: OpalInstruction.UpdateRouteSettings;
+    } & ParsedUpdateRouteSettingsInstruction<TProgram>)
   | ({
       instructionType: OpalInstruction.Veto;
     } & ParsedVetoInstruction<TProgram>)
@@ -451,6 +504,13 @@ export function parseOpalInstruction<TProgram extends string>(
         ...parseInitializeConfigInstruction(instruction),
       };
     }
+    case OpalInstruction.InitializeRouteSettings: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.InitializeRouteSettings,
+        ...parseInitializeRouteSettingsInstruction(instruction),
+      };
+    }
     case OpalInstruction.OnReport: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -477,6 +537,13 @@ export function parseOpalInstruction<TProgram extends string>(
       return {
         instructionType: OpalInstruction.UpdateConfig,
         ...parseUpdateConfigInstruction(instruction),
+      };
+    }
+    case OpalInstruction.UpdateRouteSettings: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.UpdateRouteSettings,
+        ...parseUpdateRouteSettingsInstruction(instruction),
       };
     }
     case OpalInstruction.Veto: {
@@ -515,6 +582,8 @@ export type OpalPluginAccounts = {
     SelfFetchFunctions<ConfigArgs, Config>;
   question: ReturnType<typeof getQuestionCodec> &
     SelfFetchFunctions<QuestionArgs, Question>;
+  routeSettings: ReturnType<typeof getRouteSettingsCodec> &
+    SelfFetchFunctions<RouteSettingsArgs, RouteSettings>;
 };
 
 export type OpalPluginInstructions = {
@@ -546,6 +615,11 @@ export type OpalPluginInstructions = {
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getInitializeConfigInstructionAsync> &
     SelfPlanAndSendFunctions;
+  initializeRouteSettings: (
+    input: InitializeRouteSettingsAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getInitializeRouteSettingsInstructionAsync> &
+    SelfPlanAndSendFunctions;
   onReport: (
     input: OnReportAsyncInput,
     config?: { programAddress?: Address | HasAddress },
@@ -564,6 +638,11 @@ export type OpalPluginInstructions = {
     input: UpdateConfigAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getUpdateConfigInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  updateRouteSettings: (
+    input: UpdateRouteSettingsAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getUpdateRouteSettingsInstructionAsync> &
     SelfPlanAndSendFunctions;
   veto: (
     input: VetoInput,
@@ -599,6 +678,7 @@ export function opalProgram(
         accounts: {
           config: addSelfFetchFunctions(client, getConfigCodec()),
           question: addSelfFetchFunctions(client, getQuestionCodec()),
+          routeSettings: addSelfFetchFunctions(client, getRouteSettingsCodec()),
         },
         instructions: {
           attest: (input, instructionConfig) =>
@@ -658,6 +738,14 @@ export function opalProgram(
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          initializeRouteSettings: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getInitializeRouteSettingsInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           onReport: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -686,6 +774,14 @@ export function opalProgram(
             addSelfPlanAndSendFunctions(
               client,
               getUpdateConfigInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          updateRouteSettings: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getUpdateRouteSettingsInstructionAsync(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),

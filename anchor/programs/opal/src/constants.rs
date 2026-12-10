@@ -32,6 +32,10 @@ pub const REQUEST_LIFETIME: i64 = 15 * SECONDS_PER_MINUTE as i64;
 #[constant]
 pub const QUESTION_SEED: &[u8] = b"question";
 
+/// The first seed of a Route's account. The second is the Route's byte.
+#[constant]
+pub const ROUTE_SEED: &[u8] = b"route";
+
 pub const DEFAULT_DEADLINE_AFTER_ASK_TIME: i64 = 7 * SECONDS_PER_DAY as i64;
 
 #[constant]
