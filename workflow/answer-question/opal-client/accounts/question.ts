@@ -99,11 +99,11 @@ export type Question = {
   outcomeCount: number;
   askTime: bigint;
   deadline: bigint;
-  /** `Some` on every Route with a Panel Step. */
+  /** `Some` if the Route has a Panel Step. */
   panelConfig: Option<PanelConfig>;
-  /** `Some` only on the Reviewed panel. */
+  /** `Some` if the Route has a Review Step. */
   reviewConfig: Option<ReviewConfig>;
-  /** `Some` only on the Trusted attester. */
+  /** `Some` if the Route has an Attest Step. */
   attestConfig: Option<AttestConfig>;
   countedAttempts: number;
   /** The number of the latest Attempt request, or 0 before the first. */
@@ -135,11 +135,11 @@ export type QuestionArgs = {
   outcomeCount: number;
   askTime: number | bigint;
   deadline: number | bigint;
-  /** `Some` on every Route with a Panel Step. */
+  /** `Some` if the Route has a Panel Step. */
   panelConfig: OptionOrNullable<PanelConfigArgs>;
-  /** `Some` only on the Reviewed panel. */
+  /** `Some` if the Route has a Review Step. */
   reviewConfig: OptionOrNullable<ReviewConfigArgs>;
-  /** `Some` only on the Trusted attester. */
+  /** `Some` if the Route has an Attest Step. */
   attestConfig: OptionOrNullable<AttestConfigArgs>;
   countedAttempts: number;
   /** The number of the latest Attempt request, or 0 before the first. */

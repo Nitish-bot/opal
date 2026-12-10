@@ -7,14 +7,13 @@ use {
         prelude::Pubkey, solana_program::instruction::Instruction, InstructionData, ToAccountMetas,
     },
     common::{
-        attempt::{request_attempt, DEADLINE},
+        attempt::DEADLINE,
         get_error_code, get_events,
         question::{
             build_create_question_instruction, create_payer, create_question,
-            create_yes_no_arguments, get_question_address, get_test_routes_with_a_panel_step,
-            set_up_with_zero_fees, trusted_attester, ASK_TIME, SPECIFICATION,
+            create_yes_no_arguments, get_question_address, set_up_with_zero_fees,
+            split_test_routes_by_step, trusted_attester, Step, ASK_TIME, SPECIFICATION,
         },
-        review::{overrule, veto},
         TestEnv,
     },
     litesvm::types::TransactionResult,
@@ -123,19 +122,58 @@ fn the_attester_posts_an_outcome_or_void_final_at_once() {
 }
 
 #[test]
-fn attest_fails_for_anyone_but_the_attester_outside_its_window_and_for_a_missing_outcome() {
-    let (mut env, question, attester) = set_up_attested_question();
+fn only_the_attester_posts_on_every_route_with_an_attest_step() {
+    let mut env = set_up_with_zero_fees();
     let impostor = env.create_funded_keypair();
+    for test_route in split_test_routes_by_step(Step::Attest).0 {
+        let attester = env.create_funded_keypair();
+        let mut arguments = test_route.default_arguments;
+        arguments.route.attest_config_mut().unwrap().attester = attester.pubkey();
+        let question = create_question(&mut env, 1, arguments);
+
+        let result = attest(&mut env, &question, &impostor, YES, ASK_TIME);
+        assert_eq!(
+            get_error_code(result),
+            u32::from(OpalError::NotAttester),
+            "{:?}",
+            test_route.route
+        );
+        attest(&mut env, &question, &attester, YES, ASK_TIME).unwrap();
+        let stored = env.read_account::<Question>(&question);
+        assert_eq!(stored.decided_by, Some(Decider::Attester));
+    }
+}
+
+#[test]
+fn attest_fails_on_every_route_without_an_attest_step() {
+    let mut env = set_up_with_zero_fees();
+    let anyone = env.create_funded_keypair();
+    for test_route in split_test_routes_by_step(Step::Attest).1 {
+        let question = create_question(&mut env, 1, test_route.default_arguments);
+
+        let result = attest(&mut env, &question, &anyone, YES, ASK_TIME);
+
+        assert_eq!(
+            get_error_code(result),
+            u32::from(OpalError::NoAttestStep),
+            "{:?}",
+            test_route.route
+        );
+    }
+}
+
+#[test]
+fn attest_fails_outside_its_window_and_for_a_missing_outcome() {
+    let (mut env, question, attester) = set_up_attested_question();
     let refusals = [
-        (&impostor, YES, ASK_TIME, OpalError::NotAttester),
-        (&attester, YES, ASK_TIME - 1, OpalError::BeforeAskTime),
-        (&attester, YES, DEADLINE, OpalError::AtOrAfterDeadline),
+        (YES, ASK_TIME - 1, OpalError::BeforeAskTime),
+        (YES, DEADLINE, OpalError::AtOrAfterDeadline),
         // 2 is the first index past a Yes/No Question's Outcomes.
-        (&attester, 2, ASK_TIME, OpalError::InvalidOutcome),
+        (2, ASK_TIME, OpalError::InvalidOutcome),
     ];
 
-    for (signer, answer, now, error) in refusals {
-        let result = attest(&mut env, &question, signer, answer, now);
+    for (answer, now, error) in refusals {
+        let result = attest(&mut env, &question, &attester, answer, now);
         assert_eq!(get_error_code(result), u32::from(error), "{error:?}");
     }
     assert_eq!(
@@ -156,35 +194,4 @@ fn attest_fails_once_the_question_is_not_pending() {
         u32::from(OpalError::QuestionNotPending)
     );
     assert_eq!(env.read_account::<Question>(&question).answer, Some(YES));
-}
-
-#[test]
-fn attest_fails_on_every_route_with_a_panel_step() {
-    let mut env = set_up_with_zero_fees();
-    let anyone = env.create_funded_keypair();
-    for (id, test_route) in (1..).zip(get_test_routes_with_a_panel_step()) {
-        let question = create_question(&mut env, id, test_route.default_arguments);
-
-        let result = attest(&mut env, &question, &anyone, YES, ASK_TIME);
-
-        assert_eq!(
-            get_error_code(result),
-            u32::from(OpalError::NotTrustedAttester)
-        );
-    }
-}
-
-#[test]
-fn attempts_veto_and_overrule_fail_on_the_trusted_attester() {
-    let (mut env, question, attester) = set_up_attested_question();
-
-    let result = request_attempt(&mut env, &question, &attester, ASK_TIME);
-    assert_eq!(result, Err(u32::from(OpalError::NoPanelStep)));
-
-    let not_reviewed_panel = u32::from(OpalError::NotReviewedPanel);
-    let result = veto(&mut env, &question, &attester);
-    assert_eq!(get_error_code(result), not_reviewed_panel);
-    attest(&mut env, &question, &attester, YES, ASK_TIME).unwrap();
-    let result = overrule(&mut env, &question, &attester, 1);
-    assert_eq!(get_error_code(result), not_reviewed_panel);
 }

@@ -44,8 +44,8 @@ pub enum OpalError {
     InvalidMinimumConfidence,
     #[msg("The Review window is out of range")]
     InvalidReviewWindow,
-    #[msg("The Question isn't on the Reviewed panel")]
-    NotReviewedPanel,
+    #[msg("The Question's Route has no Review Step")]
+    NoReviewStep,
     #[msg("The Question's Route has no Panel Step")]
     NoPanelStep,
     #[msg("Only the Question's Reviewer can Veto or Overrule it")]
@@ -60,8 +60,8 @@ pub enum OpalError {
     InvalidOutcome,
     #[msg("The Question's Review window hasn't ended")]
     ReviewWindowOpen,
-    #[msg("The Question isn't on the Trusted attester")]
-    NotTrustedAttester,
+    #[msg("The Question's Route has no Attest Step")]
+    NoAttestStep,
     #[msg("Only the Question's Attester can post its Answer")]
     NotAttester,
 }

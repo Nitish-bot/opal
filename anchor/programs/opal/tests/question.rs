@@ -1,15 +1,15 @@
 mod common;
 
 use {
-    anchor_lang::prelude::Pubkey,
+    anchor_lang::{prelude::Pubkey, AnchorDeserialize, Discriminator, Space},
     common::{
         get_error_code, get_events,
         question::{
             add_seconds, build_create_question_instruction, build_request_attempt_instruction,
             build_self_paid_create_question_instruction, create_payer, create_question,
             create_yes_no_arguments, create_yes_no_question, get_question_address, get_test_routes,
-            reviewed_panel, set_up_with_zero_fees, CreationArguments, RouteArguments, TestRoute,
-            ASK_TIME, SECONDS_PER_DAY, SECONDS_PER_HOUR, SPECIFICATION,
+            set_up_with_zero_fees, CreationArguments, RouteArguments, Step, TestRoute, ASK_TIME,
+            SECONDS_PER_DAY, SECONDS_PER_HOUR, SPECIFICATION,
         },
         TestEnv,
     },
@@ -100,6 +100,14 @@ fn creation_on_every_route_stores_its_step_configurations() {
         let stored = env.read_account::<Question>(&question);
         assert_eq!(stored.state, QuestionState::Pending);
         assert_eq!(stored.route, test_route.route);
+        // Indexers filter Questions by Route at this offset.
+        let data = env.svm.get_account(&question).unwrap().data;
+        let route_offset =
+            Question::DISCRIMINATOR.len() + Pubkey::INIT_SPACE + QuestionState::INIT_SPACE;
+        assert_eq!(
+            Route::try_from_slice(&data[route_offset..route_offset + Route::INIT_SPACE]).unwrap(),
+            test_route.route
+        );
         assert_eq!(Some(stored.deadline), arguments.question_config.deadline);
         assert_eq!(stored.panel_config, arguments.panel_config);
         assert_eq!(stored.review_config, review_config);
@@ -152,18 +160,24 @@ fn get_creation_error(env: &mut TestEnv, arguments: CreationArguments) -> u32 {
 }
 
 /// The changes that apply on `test_route`: those to the Question
-/// configuration on every Route, and those to the Panel configuration on a
-/// Route with a Panel Step.
+/// configuration on every Route, and those to each Step's configuration on a
+/// Route with that Step.
 fn get_changes_for_route<Change: Copy>(
     test_route: &TestRoute,
     question_config_changes: &[Change],
-    panel_config_changes: &[Change],
+    step_config_changes: &[(Step, &[Change])],
 ) -> Vec<Change> {
     let mut changes = question_config_changes.to_vec();
-    if test_route.has_panel_step {
-        changes.extend_from_slice(panel_config_changes);
+    for (step, step_changes) in step_config_changes {
+        if test_route.has_step(*step) {
+            changes.extend_from_slice(step_changes);
+        }
     }
     changes
+}
+
+fn set_review_window(arguments: &mut CreationArguments, review_window: u64) {
+    arguments.route.review_config_mut().unwrap().review_window = review_window;
 }
 
 #[test]
@@ -236,11 +250,24 @@ fn creation_on_every_route_refuses_config_out_of_range() {
             OpalError::InvalidMinimumConfidence,
         ),
     ];
+    let review_config_refusals: [(ChangeArguments, OpalError); 2] = [
+        (
+            |arguments| set_review_window(arguments, 0),
+            OpalError::InvalidReviewWindow,
+        ),
+        (
+            |arguments| set_review_window(arguments, MAX_REVIEW_WINDOW + 1),
+            OpalError::InvalidReviewWindow,
+        ),
+    ];
     for test_route in get_test_routes() {
         let refusals = get_changes_for_route(
             &test_route,
             &question_config_refusals,
-            &panel_config_refusals,
+            &[
+                (Step::Panel, &panel_config_refusals),
+                (Step::Review, &review_config_refusals),
+            ],
         );
         for (change, error) in refusals {
             let mut arguments = test_route.default_arguments.clone();
@@ -248,20 +275,6 @@ fn creation_on_every_route_refuses_config_out_of_range() {
             let code = get_creation_error(&mut env, arguments.clone());
             assert_eq!(code, u32::from(error), "{arguments:?}");
         }
-    }
-}
-
-#[test]
-fn creation_on_the_reviewed_panel_refuses_a_review_window_out_of_range() {
-    let mut env = set_up_with_zero_fees();
-    for review_window in [0, MAX_REVIEW_WINDOW + 1] {
-        let arguments = create_yes_no_arguments(reviewed_panel(review_window));
-        let code = get_creation_error(&mut env, arguments);
-        assert_eq!(
-            code,
-            u32::from(OpalError::InvalidReviewWindow),
-            "{review_window}"
-        );
     }
 }
 
@@ -292,18 +305,25 @@ fn creation_on_every_route_accepts_config_at_every_limit() {
             })
         },
     ];
+    let review_config_limits: [ChangeArguments; 2] = [
+        |arguments| set_review_window(arguments, 1),
+        |arguments| set_review_window(arguments, MAX_REVIEW_WINDOW),
+    ];
     let mut accepted = Vec::new();
     for test_route in get_test_routes() {
-        let limits =
-            get_changes_for_route(&test_route, &question_config_limits, &panel_config_limits);
+        let limits = get_changes_for_route(
+            &test_route,
+            &question_config_limits,
+            &[
+                (Step::Panel, &panel_config_limits),
+                (Step::Review, &review_config_limits),
+            ],
+        );
         for change in limits {
             let mut arguments = test_route.default_arguments.clone();
             change(&mut arguments);
             accepted.push(arguments);
         }
-    }
-    for review_window in [1, MAX_REVIEW_WINDOW] {
-        accepted.push(create_yes_no_arguments(reviewed_panel(review_window)));
     }
 
     for (id, arguments) in (0..).zip(accepted) {

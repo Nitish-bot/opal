@@ -1,13 +1,12 @@
 mod common;
 
 use {
-    anchor_lang::prelude::Pubkey,
     common::{
         attempt::{request_attempt, set_up_question, DEADLINE},
         get_error_code, get_events,
         question::{
-            build_void_after_deadline_instruction, create_question, create_yes_no_arguments,
-            set_up_with_zero_fees, trusted_attester, ASK_TIME,
+            add_seconds, build_void_after_deadline_instruction, create_question, get_test_routes,
+            set_up_with_zero_fees, ASK_TIME,
         },
     },
     opal::{error::OpalError, AnswerPosted, Decider, Question, QuestionState, VOID_ANSWER},
@@ -60,23 +59,36 @@ fn anyone_voids_a_pending_independent_panel_question_at_its_deadline() {
 }
 
 #[test]
-fn anyone_voids_a_pending_trusted_attester_question_at_its_deadline_final_at_once() {
+fn a_void_at_the_deadline_is_final_when_the_review_window_ends_or_at_once_without_a_review_step() {
     let mut env = set_up_with_zero_fees();
-    let arguments = create_yes_no_arguments(trusted_attester(Pubkey::new_unique()));
-    let question = create_question(&mut env, 1, arguments);
     let anyone = env.create_funded_keypair();
+    for test_route in get_test_routes() {
+        let mut arguments = test_route.default_arguments;
+        let review_window = arguments
+            .route
+            .review_config_mut()
+            .map(|review_config| review_config.review_window);
+        let question = create_question(&mut env, 1, arguments);
 
-    env.set_unix_timestamp(DEADLINE);
-    env.send_transaction(
-        &[build_void_after_deadline_instruction(&question)],
-        &[&anyone],
-    )
-    .unwrap();
+        env.set_unix_timestamp(DEADLINE);
+        env.send_transaction(
+            &[build_void_after_deadline_instruction(&question)],
+            &[&anyone],
+        )
+        .unwrap();
 
-    let stored = env.read_account::<Question>(&question);
-    assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(VOID_ANSWER));
-    assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
-    assert_eq!(stored.posted_at, Some(DEADLINE));
-    assert_eq!(stored.final_at, Some(DEADLINE));
+        let (state, final_at) = match review_window {
+            Some(review_window) => (
+                QuestionState::Answered,
+                add_seconds(DEADLINE, review_window),
+            ),
+            None => (QuestionState::Resolved, DEADLINE),
+        };
+        let stored = env.read_account::<Question>(&question);
+        assert_eq!(stored.state, state, "{:?}", test_route.route);
+        assert_eq!(stored.answer, Some(VOID_ANSWER));
+        assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
+        assert_eq!(stored.posted_at, Some(DEADLINE));
+        assert_eq!(stored.final_at, Some(final_at), "{:?}", test_route.route);
+    }
 }

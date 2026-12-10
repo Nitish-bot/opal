@@ -13,15 +13,12 @@ pub fn handle_request_attempt(context: Context<RequestAttemptAccountConstraints>
     let now = Clock::get()?.unix_timestamp;
     let question = &mut context.accounts.question;
     // Only a Route with a Panel Step has Attempts, so this refuses any other.
-    let attempt_interval = i64::try_from(question.get_panel_config()?.attempt_interval)
-        .map_err(|_| OpalError::Overflow)?;
+    let panel_config = question.get_panel_config()?;
     // The third counted Attempt always posts an Answer, so the Pending check
     // also refuses requests after three counted Attempts.
     question.require_open_for_answer(now)?;
     if let Some(last_counted_attempt_at) = question.last_counted_attempt_at {
-        let next_attempt_at = last_counted_attempt_at
-            .checked_add(attempt_interval)
-            .ok_or(OpalError::Overflow)?;
+        let next_attempt_at = panel_config.get_next_attempt_at(last_counted_attempt_at)?;
         require!(now >= next_attempt_at, OpalError::AttemptIntervalNotPassed);
     }
     // A request open for REQUEST_LIFETIME without a report is renewed: it gets

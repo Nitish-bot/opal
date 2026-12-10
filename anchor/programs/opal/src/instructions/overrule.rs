@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Overruled, Question, QuestionState, Route},
+    crate::{error::OpalError, Overruled, Question, QuestionState},
     anchor_lang::prelude::*,
 };
 
@@ -9,7 +9,6 @@ pub struct OverruleAccountConstraints<'info> {
 
     #[account(
         mut,
-        constraint = question.route == Route::ReviewedPanel @ OpalError::NotReviewedPanel,
         constraint = question.get_review_config()?.reviewer == reviewer.key()
             @ OpalError::NotReviewer
     )]

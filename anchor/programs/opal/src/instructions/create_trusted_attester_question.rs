@@ -14,10 +14,8 @@ pub fn handle_create_trusted_attester_question(
     question_config: QuestionConfig,
     attest_config: AttestConfig,
 ) -> Result<()> {
-    create_question(
-        context,
-        id,
-        question_config,
-        RouteConfig::TrustedAttester(attest_config),
-    )
+    let route_config = RouteConfig::TrustedAttester {
+        attest: attest_config,
+    };
+    create_question(context, id, question_config, route_config)
 }

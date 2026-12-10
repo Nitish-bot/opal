@@ -34,14 +34,6 @@ pub const QUESTION_SEED: &[u8] = b"question";
 
 pub const DEFAULT_DEADLINE_AFTER_ASK_TIME: i64 = 7 * SECONDS_PER_DAY as i64;
 
-/// The Attempt interval of a Question created without Panel configuration.
-#[constant]
-pub const DEFAULT_ATTEMPT_INTERVAL: u64 = 12 * SECONDS_PER_HOUR;
-
-/// The minimum confidence of a Question created without Panel configuration.
-#[constant]
-pub const DEFAULT_MINIMUM_CONFIDENCE: u8 = 67;
-
 pub const OUTCOME_COUNT_RANGE: std::ops::RangeInclusive<u8> = 2..=32;
 
 /// Byte lengths of a Specification file. The workflow puts the file's text in
@@ -49,24 +41,14 @@ pub const OUTCOME_COUNT_RANGE: std::ops::RangeInclusive<u8> = 2..=32;
 /// (https://docs.parallel.ai/decisions/question-types).
 pub const SPECIFICATION_LENGTH_RANGE: std::ops::RangeInclusive<u32> = 1..=5_000;
 
-/// Whole percents.
-pub const MINIMUM_CONFIDENCE_RANGE: std::ops::RangeInclusive<u8> = 51..=100;
-
-/// Seconds between counted Attempts.
-pub const ATTEMPT_INTERVAL_RANGE: std::ops::RangeInclusive<u64> =
-    15 * SECONDS_PER_MINUTE..=10 * SECONDS_PER_DAY;
-
-/// Seconds a Reviewer has to act once an Answer is posted.
-pub const REVIEW_WINDOW_RANGE: std::ops::RangeInclusive<u64> = 1..=10 * SECONDS_PER_DAY;
-
 /// Seconds from the Ask time to the Deadline.
 pub const DEADLINE_AFTER_ASK_TIME_RANGE: std::ops::RangeInclusive<i64> =
     1..=100 * SECONDS_PER_YEAR as i64;
 
-const SECONDS_PER_MINUTE: u64 = 60;
+pub(crate) const SECONDS_PER_MINUTE: u64 = 60;
 
-const SECONDS_PER_HOUR: u64 = 60 * SECONDS_PER_MINUTE;
+pub(crate) const SECONDS_PER_HOUR: u64 = 60 * SECONDS_PER_MINUTE;
 
-const SECONDS_PER_DAY: u64 = 24 * SECONDS_PER_HOUR;
+pub(crate) const SECONDS_PER_DAY: u64 = 24 * SECONDS_PER_HOUR;
 
 const SECONDS_PER_YEAR: u64 = 365 * SECONDS_PER_DAY;
