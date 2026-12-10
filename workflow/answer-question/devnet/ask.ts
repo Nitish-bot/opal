@@ -25,7 +25,6 @@ import { TurboFactory } from '@ardrive/turbo-sdk'
 import { CryptoHasher } from 'bun'
 import { address, createKeyPairSignerFromBytes } from '@solana/kit'
 import { getBase58Decoder } from '@solana/codecs'
-import devnetConfig from '../config.devnet.json'
 import {
 	DEFAULT_ATTEMPT_INTERVAL,
 	DEFAULT_MINIMUM_CONFIDENCE,
@@ -35,13 +34,22 @@ import {
 } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
-import { exitWithError, getRpcSubscriptionsUrl, readKeypair, SIGNER_OPTIONS } from './cli'
+import {
+	exitWithError,
+	getRpcSubscriptionsUrl,
+	readKeypair,
+	readWorkflowConfig,
+	SIGNER_OPTIONS,
+	WORKFLOW_CONFIG_OPTIONS,
+} from './cli'
 import { connectToSolana, createQuestion, type RouteInput } from './opal'
+import { DEVNET_TARGET, getConfigPath } from './simulator'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
 	options: {
 		...SIGNER_OPTIONS,
+		...WORKFLOW_CONFIG_OPTIONS,
 		route: { type: 'string' },
 		'ask-time': { type: 'string' },
 		deadline: { type: 'string' },
@@ -53,6 +61,8 @@ const { values: options, positionals } = parseArgs({
 		attester: { type: 'string' },
 	},
 })
+
+const workflowConfig = await readWorkflowConfig(options.config ?? (await getConfigPath(DEVNET_TARGET)))
 
 // Opal refuses a longer Specification on every Route.
 const MAX_SPECIFICATION_LENGTH = 5000
@@ -187,7 +197,7 @@ const isServedBy = async (gateway: string, transactionId: string, file: Uint8Arr
 const waitUntilServed = async (transactionId: string, file: Uint8Array) => {
 	const deadline = Date.now() + GATEWAY_TIMEOUT_MILLISECONDS
 	while (Date.now() < deadline) {
-		for (const gateway of devnetConfig.arweaveGateways) {
+		for (const gateway of workflowConfig.arweaveGateways) {
 			const timeoutMilliseconds = Math.min(GATEWAY_REQUEST_MILLISECONDS, deadline - Date.now())
 			if (timeoutMilliseconds > 0 && (await isServedBy(gateway, transactionId, file, timeoutMilliseconds))) {
 				console.log(`${gateway} serves the Specification`)

@@ -12,8 +12,6 @@ import {
 	createSolanaRpcSubscriptions,
 	createTransactionMessage,
 	generateKeyPairSigner,
-	getAddressEncoder,
-	getProgramDerivedAddress,
 	getSignatureFromTransaction,
 	type Instruction,
 	type KeyPairSigner,
@@ -34,19 +32,14 @@ import {
 	getAttestInstruction,
 	getInitializeConfigInstructionAsync,
 	getRequestAttemptInstruction,
-	OPAL_PROGRAM_ADDRESS,
 	type PanelConfigArgs,
 	type ReviewConfigArgs,
 	Route,
 	type SpecificationArgs,
 } from '../opal-client'
-import devnetConfig from '../config.devnet.json'
+import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
 
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
-
-const MOCK_FORWARDER_PROGRAM = address('7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK')
-
-const BPF_LOADER_UPGRADEABLE = address('BPFLoaderUpgradeab1e11111111111111111111111')
 
 // CRE's simulator always reports this workflow owner.
 export const SIMULATOR_WORKFLOW_OWNER = new Uint8Array(20).fill(0xaa)
@@ -111,17 +104,16 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
 /**
  * Initializes Opal's Config with zero Fees on every Route, naming the upgrade
  * authority as the Admin and its USDC account as the treasury, and trusting
- * the mock forwarder and the simulator's reports for the named workflow.
+ * the mock forwarder's reports through `forwarderState`, from the simulator,
+ * for the named workflow.
  */
 export const initializeConfig = async (
 	solana: Solana,
 	upgradeAuthority: KeyPairSigner,
 	workflowName: string,
+	forwarderState: Address,
 ) => {
-	const [programData] = await getProgramDerivedAddress({
-		programAddress: BPF_LOADER_UPGRADEABLE,
-		seeds: [getAddressEncoder().encode(OPAL_PROGRAM_ADDRESS)],
-	})
+	const programData = await findProgramDataPda()
 	const treasury = await createUsdcAccount(solana, upgradeAuthority, upgradeAuthority.address)
 	await solana.sendTransaction(upgradeAuthority, [
 		await getInitializeConfigInstructionAsync({
@@ -136,7 +128,7 @@ export const initializeConfig = async (
 				trustedAttesterFee: 0n,
 				treasury,
 				forwarderProgram: MOCK_FORWARDER_PROGRAM,
-				forwarderState: address(devnetConfig.forwarderState),
+				forwarderState,
 				workflowOwner: SIMULATOR_WORKFLOW_OWNER,
 				workflowName: encodeWorkflowName(workflowName),
 			},

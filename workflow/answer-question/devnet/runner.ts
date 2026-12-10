@@ -21,18 +21,26 @@ import {
 	QuestionState,
 } from '../opal-client'
 import { ensureError } from '../errors'
-import { CONNECTION_OPTIONS, getRpcSubscriptionsUrl, hideApiKey } from './cli'
-import { simulate } from './simulator'
+import {
+	CONNECTION_OPTIONS,
+	getRpcSubscriptionsUrl,
+	hideApiKey,
+	readWorkflowConfig,
+	WORKFLOW_CONFIG_OPTIONS,
+} from './cli'
+import { DEVNET_TARGET, getConfigPath, simulate } from './simulator'
 
 const { values: options } = parseArgs({
 	options: {
 		...CONNECTION_OPTIONS,
 		// A target in workflow.yaml and project.yaml, whose RPC must be the one above.
-		target: { type: 'string', default: 'devnet-settings' },
-		// Overrides the target's workflow config.
-		config: { type: 'string' },
+		target: { type: 'string', default: DEVNET_TARGET },
+		...WORKFLOW_CONFIG_OPTIONS,
 	},
 })
+
+const configPath = options.config ?? (await getConfigPath(options.target))
+await readWorkflowConfig(configPath)
 
 const rpc = createSolanaRpc(options.rpc)
 const rpcSubscriptionsUrl = getRpcSubscriptionsUrl(options)
@@ -124,7 +132,7 @@ const runWorkflow = async (signature: Signature, { eventIndex, event }: AttemptR
 		target: options.target,
 		transactionSignature: signature,
 		eventIndex,
-		configPath: options.config,
+		configPath,
 	})
 	console.log(hideApiKey(output))
 	if (exitCode !== 0) {

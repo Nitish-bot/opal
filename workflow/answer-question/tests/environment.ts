@@ -3,7 +3,8 @@
 // workflow tests, the simulator's wallet funded to pay for reports.
 import { describe } from 'node:test'
 import { CryptoHasher } from 'bun'
-import { type Address, createKeyPairSignerFromBytes, getBase58Encoder, type KeyPairSigner } from '@solana/kit'
+import { type Address, address, createKeyPairSignerFromBytes, getBase58Encoder, type KeyPairSigner } from '@solana/kit'
+import devnetConfig from '../config.devnet.json'
 import { OPAL_PROGRAM_ADDRESS, Route, type SpecificationArgs } from '../opal-client'
 import { connectToSolana, initializeConfig, type RouteInput, type Solana } from '../devnet/opal'
 import { getMissingPrerequisites, getWorkflowName } from '../devnet/simulator'
@@ -62,7 +63,12 @@ export const startSurfpoolWithOpal = async (): Promise<Environment> => {
 		const solana = connectToSolana(surfpool.url, surfpool.webSocketUrl)
 		const admin = await solana.createFundedSigner()
 		await deployOpal(surfpool, OPAL_PROGRAM_ADDRESS, admin.address)
-		const treasury = await initializeConfig(solana, admin, await getWorkflowName(TARGET))
+		const treasury = await initializeConfig(
+			solana,
+			admin,
+			await getWorkflowName(TARGET),
+			address(devnetConfig.forwarderState),
+		)
 		const integrator = await solana.createFundedSigner()
 		return { surfpool, solana, integrator, treasury }
 	} catch (error) {

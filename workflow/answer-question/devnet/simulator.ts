@@ -14,15 +14,28 @@ const WORKFLOW_FOLDER = 'answer-question'
 // The workflow has one trigger.
 const TRIGGER_INDEX = '0'
 
-type WorkflowTargets = Record<string, { 'user-workflow': { 'workflow-name': string } }>
+// The target in workflow.yaml and project.yaml for Opal on devnet.
+export const DEVNET_TARGET = 'devnet-settings'
 
-/** The workflow name the simulator puts in report metadata when it runs `target`. */
-export const getWorkflowName = async (target: string) => {
+type WorkflowTarget = {
+	'user-workflow': { 'workflow-name': string }
+	'workflow-artifacts': { 'config-path': string }
+}
+
+const readWorkflowTarget = async (target: string) => {
 	const targets = Bun.YAML.parse(
 		await Bun.file(join(PROJECT_ROOT, WORKFLOW_FOLDER, 'workflow.yaml')).text(),
-	) as WorkflowTargets
-	return targets[target]['user-workflow']['workflow-name']
+	) as Record<string, WorkflowTarget>
+	return targets[target]
 }
+
+/** The workflow name the simulator puts in report metadata when it runs `target`. */
+export const getWorkflowName = async (target: string) =>
+	(await readWorkflowTarget(target))['user-workflow']['workflow-name']
+
+/** The path of the workflow config the simulator reads when it runs `target`. */
+export const getConfigPath = async (target: string) =>
+	join(PROJECT_ROOT, WORKFLOW_FOLDER, (await readWorkflowTarget(target))['workflow-artifacts']['config-path'])
 
 /** Why the simulator can't run here, or an empty list if it can. */
 export const getMissingPrerequisites = (): Array<string> => {
