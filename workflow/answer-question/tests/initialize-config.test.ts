@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import devnetConfig from '../config.devnet.json'
-import { writeConfig } from './simulate'
 
 const INITIALIZE_CONFIG_PATH = new URL('../devnet/initialize-config.ts', import.meta.url).pathname
 
@@ -9,7 +11,8 @@ const INITIALIZE_CONFIG_PATH = new URL('../devnet/initialize-config.ts', import.
 const STALE_FORWARDER_AUTHORITY = '11111111111111111111111111111111'
 
 test('the devnet tooling refuses a workflow config whose forwarder authority is stale', async () => {
-	const configPath = await writeConfig({ ...devnetConfig, forwarderAuthority: STALE_FORWARDER_AUTHORITY })
+	const configPath = join(await mkdtemp(join(tmpdir(), 'opal-workflow-')), 'config.json')
+	await Bun.write(configPath, JSON.stringify({ ...devnetConfig, forwarderAuthority: STALE_FORWARDER_AUTHORITY }))
 	// The refusal comes before the tool reads a keypair or connects.
 	const initializeConfig = Bun.spawn(['bun', INITIALIZE_CONFIG_PATH, '--config', configPath], {
 		stdout: 'pipe',

@@ -2,45 +2,36 @@
 // stop before calling Parallel.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert'
-import {
-	type Address,
-	generateKeyPairSigner,
-	type KeyPairSigner,
-	none,
-	type Signature,
-	some,
-} from '@solana/kit'
+import { type Address, generateKeyPairSigner, none, some } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
-import devnetConfig from '../config.devnet.json'
-import { describeWithSimulator, getReviewedPanel, startEnvironment, storeSpecification } from './environment'
 import {
 	DEFAULT_ATTEMPT_INTERVAL,
 	fetchQuestion,
 	getVetoInstruction,
+	type Question,
 	QuestionState,
 	REQUEST_LIFETIME,
 	type SpecificationArgs,
 } from '../opal-client'
-import { createQuestion, requestAttempts, type Solana } from '../devnet/opal'
-import { simulate } from './simulate'
+import { setClock } from './surfpool'
 import {
+	type AttemptRequest,
+	describeWithSimulator,
+	encodeSpecification,
 	ERROR_RESPONSE,
 	getChoiceResponse,
-	type ParallelStubOptions,
+	getReviewedPanel,
 	REFUSAL_RESPONSE,
-	startArweaveStub,
-	startParallelStub,
-} from './stubs'
-import { setClock, type Surfpool } from './surfpool'
+	startWorkflow,
+	type Workflow,
+} from './workflow'
 
-const SPECIFICATION_FILE = new TextEncoder().encode(
-	JSON.stringify({
-		version: 1,
-		title: 'Will it rain in London on 1 January 2027?',
-		outcomes: [{ name: 'Yes' }, { name: 'No' }],
-		rules: 'Yes if the Met Office records any rainfall at Heathrow that day.',
-	}),
-)
+const SPECIFICATION = {
+	version: 1,
+	title: 'Will it rain in London on 1 January 2027?',
+	outcomes: [{ name: 'Yes' }, { name: 'No' }],
+	rules: 'Yes if the Met Office records any rainfall at Heathrow that day.',
+}
 
 // Not Opal's default, so the run must read it from the Question's Panel configuration.
 const MINIMUM_CONFIDENCE = 57
@@ -55,148 +46,113 @@ const DEADLINE_AFTER_NOW_SECONDS = 10n
 const MILLISECONDS_PER_SECOND = 1000
 
 describeWithSimulator("the answer-question workflow's verdicts and run guards", () => {
-	let surfpool: Surfpool
-	let solana: Solana
-	let integrator: KeyPairSigner
-	let treasury: Address
-	let arweave: ReturnType<typeof startArweaveStub>
+	let workflow: Workflow
 	let specification: SpecificationArgs
 
 	before(async () => {
-		({ surfpool, solana, integrator, treasury } = await startEnvironment())
-		const files = new Map<string, Uint8Array>()
-		specification = storeSpecification(files, SPECIFICATION_FILE)
-		arweave = startArweaveStub(files)
+		workflow = await startWorkflow()
+		specification = workflow.storeSpecification(encodeSpecification(SPECIFICATION))
 	})
 
-	after(() => {
-		arweave?.stop(true)
-		surfpool?.stop()
-	})
+	after(() => workflow?.stop())
 
 	/**
 	 * Creates a Yes/No Question asked now on the Reviewed panel, whose Panel
 	 * and Review Steps cover the most configuration, and requests its first
 	 * Attempt. The Integrator is the Reviewer unless `reviewer` is given.
 	 */
-	const createAndRequest = async ({
+	const askAndRequest = async ({
 		deadline,
-		reviewer = integrator.address,
+		reviewer = workflow.integrator.address,
 	}: { deadline?: bigint; reviewer?: Address } = {}) => {
-		const { unixTimestamp } = await fetchSysvarClock(solana.rpc)
-		const question = await createQuestion(solana, integrator, treasury, {
+		const question = await workflow.ask({
 			specification,
-			outcomeCount: 2,
-			askTime: unixTimestamp,
+			outcomeCount: SPECIFICATION.outcomes.length,
 			deadline,
-			panelConfig: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
-			...getReviewedPanel(reviewer),
+			routeInput: {
+				...getReviewedPanel(reviewer),
+				panelConfig: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
+			},
 		})
-		return { question, signature: await requestAttempts(solana, integrator, [question]) }
-	}
-
-	/** Runs the workflow on the request in `signature`, with Parallel's stand-in replying as given. */
-	const runWorkflow = async (signature: Signature, response: unknown, options?: ParallelStubOptions) => {
-		const parallel = startParallelStub(response, options)
-		try {
-			const simulation = await simulate({
-				rpcUrl: surfpool.url,
-				config: {
-					...devnetConfig,
-					arweaveGateways: [arweave.url.origin],
-					parallelDecisionsUrl: parallel.server.url.href,
-				},
-				parallelApiKey: `test-key-${crypto.randomUUID()}`,
-				transactionSignature: signature,
-			})
-			assert.equal(simulation.exitCode, 0, simulation.output)
-			return parallel.requests
-		} finally {
-			parallel.server.stop(true)
-		}
+		return workflow.requestAttempt(question)
 	}
 
 	/** The Question's account and the transactions that touched it. */
 	const getQuestionAndHistory = async (question: Address) => ({
-		account: (await fetchQuestion(solana.rpc, question)).data,
-		signatures: (await solana.rpc.getSignaturesForAddress(question).send()).map(({ signature }) => signature),
+		account: (await fetchQuestion(workflow.solana.rpc, question)).data,
+		signatures: (await workflow.solana.rpc.getSignaturesForAddress(question).send()).map(({ signature }) => signature),
 	})
 
-	/** Checks that a run for the request in `signature` neither calls Parallel nor writes a report. */
-	const assertRunStops = async (question: Address, signature: Signature) => {
-		const beforeRun = await getQuestionAndHistory(question)
-		const requests = await runWorkflow(signature, getChoiceResponse('1', 0.9))
-		assert.equal(requests.length, 0)
-		assert.deepEqual(await getQuestionAndHistory(question), beforeRun)
+	/** Checks that a run for the request neither calls Parallel nor writes a report. */
+	const assertRunStops = async (request: AttemptRequest) => {
+		const beforeRun = await getQuestionAndHistory(request.question)
+		const { parallelRequests } = await workflow.run(request)
+		assert.equal(parallelRequests.length, 0)
+		assert.deepEqual(await getQuestionAndHistory(request.question), beforeRun)
 	}
 
 	/** Checks that the run counted an Attempt with no Answer. */
-	const assertNoAnswer = async (question: Address) => {
-		const { data } = await fetchQuestion(solana.rpc, question)
-		assert.equal(data.countedAttempts, 1)
-		assert.equal(data.state, QuestionState.Pending)
-		assert.deepEqual(data.answer, none())
+	const assertNoAnswer = (question: Question) => {
+		assert.equal(question.countedAttempts, 1)
+		assert.equal(question.state, QuestionState.Pending)
+		assert.deepEqual(question.answer, none())
 	}
 
 	test('reports no Answer when Parallel says it is too early', async () => {
-		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, getChoiceResponse('unknown', 0.9))
-		await assertNoAnswer(question)
+		const request = await askAndRequest()
+		const { question } = await workflow.run(request, { parallel: { body: getChoiceResponse('unknown', 0.9) } })
+		assertNoAnswer(question)
 		// The report closed the request, so a second delivery of its event stops.
-		await assertRunStops(question, signature)
+		await assertRunStops(request)
 	})
 
 	test('reports no Answer when Parallel refuses', async () => {
-		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, REFUSAL_RESPONSE)
-		await assertNoAnswer(question)
+		const { question } = await workflow.run(await askAndRequest(), { parallel: { body: REFUSAL_RESPONSE } })
+		assertNoAnswer(question)
 	})
 
 	test('reports no Answer when Parallel replies with an error status', async () => {
-		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, ERROR_RESPONSE, { status: 500 })
-		await assertNoAnswer(question)
+		const { question } = await workflow.run(await askAndRequest(), { parallel: { body: ERROR_RESPONSE, status: 500 } })
+		assertNoAnswer(question)
 	})
 
 	test('reports no Answer when Parallel replies with an unexpected body', async () => {
-		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, { ...getChoiceResponse('1', 0.9), answers: {} })
-		await assertNoAnswer(question)
+		const { question } = await workflow.run(await askAndRequest(), {
+			parallel: { body: { ...getChoiceResponse('1', 0.9), answers: {} } },
+		})
+		assertNoAnswer(question)
 	})
 
 	// Number() would read "1.0" as Outcome 1, but only "0" and "1" are criteria.
 	test("reports no Answer when Parallel picks a key that isn't a criterion", async () => {
-		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, getChoiceResponse('1.0', 0.9))
-		await assertNoAnswer(question)
+		const { question } = await workflow.run(await askAndRequest(), { parallel: { body: getChoiceResponse('1.0', 0.9) } })
+		assertNoAnswer(question)
 	})
 
 	test('reports no Answer when Parallel replies after the timeout', async () => {
-		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, getChoiceResponse('1', 0.9), { delayMilliseconds: LATE_REPLY_MILLISECONDS })
-		await assertNoAnswer(question)
+		const { question } = await workflow.run(await askAndRequest(), {
+			parallel: { body: getChoiceResponse('1', 0.9), delayMilliseconds: LATE_REPLY_MILLISECONDS },
+		})
+		assertNoAnswer(question)
 	})
 
 	test('answers when Parallel replies slowly but within the timeout', async () => {
-		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, getChoiceResponse('1', 0.9), { delayMilliseconds: SLOW_REPLY_MILLISECONDS })
-		const { data } = await fetchQuestion(solana.rpc, question)
-		assert.deepEqual(data.answer, some(1))
+		const { question } = await workflow.run(await askAndRequest(), {
+			parallel: { body: getChoiceResponse('1', 0.9), delayMilliseconds: SLOW_REPLY_MILLISECONDS },
+		})
+		assert.deepEqual(question.answer, some(1))
 	})
 
 	test('reports no Answer for a pick below the minimum confidence', async () => {
-		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, getChoiceResponse('1', 0.56))
-		await assertNoAnswer(question)
+		const { question } = await workflow.run(await askAndRequest(), { parallel: { body: getChoiceResponse('1', 0.56) } })
+		assertNoAnswer(question)
 	})
 
 	// 0.57 * 100 is 56.99999999999999, so comparing percentages would refuse it.
 	test('answers with a pick exactly at the minimum confidence', async () => {
-		const { question, signature } = await createAndRequest()
-		await runWorkflow(signature, getChoiceResponse('1', 0.57))
-		const { data } = await fetchQuestion(solana.rpc, question)
-		assert.equal(data.state, QuestionState.Answered)
-		assert.deepEqual(data.answer, some(1))
+		const { question } = await workflow.run(await askAndRequest(), { parallel: { body: getChoiceResponse('1', 0.57) } })
+		assert.equal(question.state, QuestionState.Answered)
+		assert.deepEqual(question.answer, some(1))
 	})
 
 	// Opal refuses a request at or after the Deadline, so the test requests an
@@ -205,27 +161,27 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 	// clock follows wall time until a test moves it forward, and can't be moved
 	// back, so this test runs before the one that renews a request.
 	test('stops without calling Parallel or reporting once the Deadline has passed', async () => {
-		const { unixTimestamp } = await fetchSysvarClock(solana.rpc)
+		const { unixTimestamp } = await fetchSysvarClock(workflow.solana.rpc)
 		const deadline = unixTimestamp + DEADLINE_AFTER_NOW_SECONDS
-		const { question, signature } = await createAndRequest({ deadline })
+		const request = await askAndRequest({ deadline })
 		await Bun.sleep(new Date(Number(deadline) * MILLISECONDS_PER_SECOND))
-		await assertRunStops(question, signature)
+		await assertRunStops(request)
 	})
 
 	test("stops without calling Parallel or reporting once the Question isn't Pending", async () => {
 		const reviewer = await generateKeyPairSigner()
-		const { question, signature } = await createAndRequest({ reviewer: reviewer.address })
+		const request = await askAndRequest({ reviewer: reviewer.address })
 		// A Veto also closes the open request, as every way out of Pending does,
 		// so the request check would stop this run too.
-		await solana.sendTransaction(integrator, [getVetoInstruction({ reviewer, question })])
-		await assertRunStops(question, signature)
+		await workflow.solana.sendTransaction(workflow.integrator, [getVetoInstruction({ reviewer, question: request.question })])
+		await assertRunStops(request)
 	})
 
 	test('stops without calling Parallel or reporting for a renewed request', async () => {
-		const { question, signature } = await createAndRequest()
-		const { unixTimestamp } = await fetchSysvarClock(solana.rpc)
-		await setClock(surfpool, unixTimestamp + REQUEST_LIFETIME)
-		await requestAttempts(solana, integrator, [question])
-		await assertRunStops(question, signature)
+		const request = await askAndRequest()
+		const { unixTimestamp } = await fetchSysvarClock(workflow.solana.rpc)
+		await setClock(workflow.surfpool, unixTimestamp + REQUEST_LIFETIME)
+		await workflow.requestAttempt(request.question)
+		await assertRunStops(request)
 	})
 })
