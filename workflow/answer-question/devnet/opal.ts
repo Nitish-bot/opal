@@ -23,6 +23,7 @@ import {
 	type Signature,
 	signTransactionMessageWithSigners,
 } from '@solana/kit'
+import { fetchSysvarClock } from '@solana/sysvars'
 import {
 	type AttestConfigArgs,
 	findQuestionPda,
@@ -141,7 +142,8 @@ export const initializeConfig = async (
 export type QuestionInput = {
 	specification: SpecificationArgs
 	outcomeCount: number
-	askTime: bigint
+	// Asked now when it is left out.
+	askTime?: bigint
 	// Opal's default applies when it is left out.
 	deadline?: bigint
 } & RouteInput
@@ -152,9 +154,20 @@ export type RouteInput =
 	| { route: Route.ReviewedPanel; panelConfig?: PanelConfigArgs; reviewConfig: ReviewConfigArgs }
 	| { route: Route.TrustedAttester; attestConfig: AttestConfigArgs }
 
+// Opal refuses an Ask time in the past, and the cluster's clock moves on while
+// a creation is sent, so a Question asked now takes an Ask time this many
+// seconds after the clock reads just before sending: a few slots.
+const ASK_NOW_MARGIN_SECONDS = 2n
+
+const CLOCK_POLL_MILLISECONDS = 200
+
+const getClusterTime = async (solana: Solana) =>
+	(await fetchSysvarClock(solana.rpc, { commitment: 'processed' })).unixTimestamp
+
 /**
  * Creates a Question on the Route in `input`, as an Integrator paying its own
- * Fee from its USDC account.
+ * Fee from its USDC account. A Question asked now is returned once its Ask
+ * time has come, so Attempts can be requested at once.
  */
 export const createQuestion = async (
 	solana: Solana,
@@ -164,18 +177,20 @@ export const createQuestion = async (
 ) => {
 	const id = BigInt(Date.now())
 	const [question] = await findQuestionPda({ creator: integrator.address, id })
+	const payerTokenAccount = await createUsdcAccount(solana, integrator, integrator.address)
+	const askTime = input.askTime ?? (await getClusterTime(solana)) + ASK_NOW_MARGIN_SECONDS
 	const creation = {
 		creator: integrator,
 		payer: integrator,
 		feeMint: DEVNET_USDC,
-		payerTokenAccount: await createUsdcAccount(solana, integrator, integrator.address),
+		payerTokenAccount,
 		treasury,
 		tokenProgram: TOKEN_PROGRAM_ADDRESS,
 		id,
 		questionConfig: {
 			specification: input.specification,
 			outcomeCount: input.outcomeCount,
-			askTime: input.askTime,
+			askTime,
 			deadline: input.deadline ?? null,
 		},
 	}
@@ -198,6 +213,11 @@ export const createQuestion = async (
 	}
 	const instruction = await getInstruction()
 	await solana.sendTransaction(integrator, [instruction])
+	if (input.askTime === undefined) {
+		while ((await getClusterTime(solana)) < askTime) {
+			await Bun.sleep(CLOCK_POLL_MILLISECONDS)
+		}
+	}
 	return question
 }
 

@@ -49,7 +49,7 @@ The **Reviewer** setting a **Question**'s **Answer** to an **Outcome** it choose
 _Avoid_: Override, flip
 
 **Review window**:
-The period after an **Answer** is posted during which the **Reviewer** can still act. The **Integrator** sets it per **Question** on the **Reviewed panel**, from 1 second to 10 days, and the Answer becomes final as soon as the window ends.
+The period after an **Answer** is posted during which the **Reviewer** can still act. The **Integrator** sets it per **Question** on the **Reviewed panel**, from 0 to 10 days, and the Answer becomes final as soon as the window ends. With a Review window of 0, the Answer is final when it is posted.
 _Avoid_: Veto window, liveness, challenge period, timelock
 
 **Fee**:
@@ -109,7 +109,7 @@ A **Question**'s fixed JSON file on Arweave, up to 5,000 bytes: its **Title**, i
 _Avoid_: Description, metadata
 
 **Ask time**:
-When the first **Attempt** for a **Question** may run. The **Integrator** sets it, usually to when its market closes. On the **Trusted attester**, it is also when the **Attester** may first post the **Answer**.
+When the first **Attempt** for a **Question** may run. The **Integrator** sets it, usually to when its market closes, and Opal refuses one in the past. On the **Trusted attester**, it is also when the **Attester** may first post the **Answer**.
 _Avoid_: End time, expiry
 
 **Attempt**:

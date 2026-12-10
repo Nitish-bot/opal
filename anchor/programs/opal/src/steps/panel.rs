@@ -2,9 +2,7 @@
 //! Attempt request. A Question has Attempts only if its Route has a Panel Step.
 
 use {
-    crate::{
-        error::OpalError, time::add_seconds, SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE,
-    },
+    crate::{error::OpalError, time::add_seconds, SECONDS_PER_DAY, SECONDS_PER_HOUR},
     anchor_lang::prelude::*,
 };
 
@@ -16,20 +14,30 @@ pub const DEFAULT_ATTEMPT_INTERVAL: u64 = 12 * SECONDS_PER_HOUR;
 #[constant]
 pub const DEFAULT_MINIMUM_CONFIDENCE: u8 = 67;
 
-/// Seconds between counted Attempts.
-pub const ATTEMPT_INTERVAL_RANGE: std::ops::RangeInclusive<u64> =
-    15 * SECONDS_PER_MINUTE..=10 * SECONDS_PER_DAY;
+/// The shortest Attempt interval: with it, the next Attempt can be requested
+/// as soon as one is counted.
+#[constant]
+pub const MIN_ATTEMPT_INTERVAL: u64 = 0;
 
-/// Whole percents.
-pub const MINIMUM_CONFIDENCE_RANGE: std::ops::RangeInclusive<u8> = 51..=100;
+#[constant]
+pub const MAX_ATTEMPT_INTERVAL: u64 = 10 * SECONDS_PER_DAY;
+
+/// Whole percent.
+#[constant]
+pub const MIN_MINIMUM_CONFIDENCE: u8 = 51;
+
+/// Whole percent.
+#[constant]
+pub const MAX_MINIMUM_CONFIDENCE: u8 = 100;
 
 /// The Panel configuration on a Route with a Panel Step. An Integrator that
 /// gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
 pub struct PanelConfig {
-    /// Seconds between counted Attempts, from 15 minutes to 10 days.
+    /// Seconds between counted Attempts, from `MIN_ATTEMPT_INTERVAL` to
+    /// `MAX_ATTEMPT_INTERVAL`.
     pub attempt_interval: u64,
-    /// Whole percent, from 51 to 100.
+    /// Whole percent, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`.
     pub minimum_confidence: u8,
 }
 
@@ -46,11 +54,12 @@ impl PanelConfig {
     /// The Panel configuration a Question stores, if it is in range.
     pub fn new_checked(panel_config: PanelConfig) -> Result<Self> {
         require!(
-            ATTEMPT_INTERVAL_RANGE.contains(&panel_config.attempt_interval),
+            (MIN_ATTEMPT_INTERVAL..=MAX_ATTEMPT_INTERVAL).contains(&panel_config.attempt_interval),
             OpalError::InvalidAttemptInterval
         );
         require!(
-            MINIMUM_CONFIDENCE_RANGE.contains(&panel_config.minimum_confidence),
+            (MIN_MINIMUM_CONFIDENCE..=MAX_MINIMUM_CONFIDENCE)
+                .contains(&panel_config.minimum_confidence),
             OpalError::InvalidMinimumConfidence
         );
         Ok(panel_config)

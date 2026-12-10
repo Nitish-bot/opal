@@ -6,10 +6,14 @@ use {
             count_attempt, request_attempt, set_up_question, ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
         },
         question::{
-            create_question, set_up_with_zero_fees, split_test_routes_by_step, Step, ASK_TIME,
+            create_question, create_yes_no_arguments, set_up_with_zero_fees,
+            split_test_routes_by_step, RouteArguments, Step, ASK_TIME,
         },
     },
-    opal::{error::OpalError, Question, MAX_COUNTED_ATTEMPTS, REQUEST_LIFETIME},
+    opal::{
+        error::OpalError, PanelConfig, Question, DEFAULT_MINIMUM_CONFIDENCE, MAX_COUNTED_ATTEMPTS,
+        REQUEST_LIFETIME,
+    },
 };
 
 #[test]
@@ -97,6 +101,26 @@ fn requests_fail_until_the_attempt_interval_has_passed() {
     assert_eq!(result, Err(u32::from(OpalError::AttemptIntervalNotPassed)));
     assert_eq!(
         request_attempt(&mut env, &question, &signer, ASK_TIME + ATTEMPT_INTERVAL),
+        Ok(2)
+    );
+}
+
+#[test]
+fn a_zero_attempt_interval_allows_the_next_request_as_soon_as_an_attempt_is_counted() {
+    let mut env = set_up_with_zero_fees();
+    let mut arguments = create_yes_no_arguments(RouteArguments::Independent);
+    arguments.panel_config = Some(PanelConfig {
+        attempt_interval: 0,
+        minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
+    });
+    let question = create_question(&mut env, 1, arguments);
+    let anyone = env.create_funded_keypair();
+    let counted_at = ASK_TIME + 1;
+
+    count_attempt(&mut env, &question, &anyone, counted_at, NO_ANSWER);
+
+    assert_eq!(
+        request_attempt(&mut env, &question, &anyone, counted_at),
         Ok(2)
     );
 }

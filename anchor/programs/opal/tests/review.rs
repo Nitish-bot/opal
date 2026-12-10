@@ -142,6 +142,39 @@ fn every_posted_answer_moves_a_reviewed_panel_question_to_answered_until_its_win
 }
 
 #[test]
+fn a_zero_review_window_makes_a_panel_answer_final_when_it_is_posted() {
+    let mut env = set_up_with_zero_fees();
+    let reviewer = env.create_funded_keypair();
+    let route = RouteArguments::Reviewed(ReviewConfig {
+        reviewer: reviewer.pubkey(),
+        reviewer_can_overrule: true,
+        review_window: 0,
+    });
+    let question = create_question(&mut env, 1, create_yes_no_arguments(route));
+    let anyone = env.create_funded_keypair();
+    let posted_at = ASK_TIME + 1;
+
+    count_attempt(&mut env, &question, &anyone, posted_at, YES);
+
+    assert_answer(
+        &env,
+        &question,
+        ExpectedAnswer {
+            state: QuestionState::Answered,
+            answer: YES,
+            decided_by: Decider::Panel,
+            posted_at,
+            final_at: posted_at,
+        },
+    );
+    assert_eq!(
+        get_error_code(veto(&mut env, &question, &reviewer)),
+        u32::from(OpalError::AnswerFinal)
+    );
+    finalize(&mut env, &question, &anyone).unwrap();
+}
+
+#[test]
 fn a_veto_of_a_pending_question_is_final_and_a_later_report_changes_nothing() {
     let (mut env, question, reviewer, anyone) = set_up_reviewed_question();
     let request_number = request_attempt(&mut env, &question, &anyone, ASK_TIME).unwrap();

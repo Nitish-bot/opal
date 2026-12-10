@@ -9,7 +9,6 @@ import { join } from 'node:path'
 import { describe } from 'node:test'
 import { CryptoHasher } from 'bun'
 import { type Address, createKeyPairSignerFromBytes, getBase58Encoder, type Signature } from '@solana/kit'
-import { fetchSysvarClock } from '@solana/sysvars'
 import devnetConfig from '../config.devnet.json'
 import { fetchQuestion, type Question, Route, type SpecificationArgs } from '../opal-client'
 import { createQuestion, requestAttempts, type RouteInput } from '../devnet/opal'
@@ -268,21 +267,18 @@ export const startWorkflow = async () => {
 		const defaultConfigPath = await writeConfig(DEFAULT_REPLIES)
 
 		/** Creates a Question asked now. */
-		const ask = async ({
+		const ask = ({
 			routeInput = { route: Route.IndependentPanel },
 			specification = arweaveStandIn.storeSpecification(encodeSpecification(SPECIFICATION)),
 			outcomeCount = SPECIFICATION.outcomes.length,
 			deadline,
-		}: AskInput = {}) => {
-			const { unixTimestamp } = await fetchSysvarClock(solana.rpc)
-			return createQuestion(solana, integrator, treasury, {
+		}: AskInput = {}) =>
+			createQuestion(solana, integrator, treasury, {
 				specification,
 				outcomeCount,
-				askTime: unixTimestamp,
 				deadline,
 				...routeInput,
 			})
-		}
 
 		const requestAttempt = async (question: Address): Promise<AttemptRequest> => ({
 			question,

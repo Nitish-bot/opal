@@ -4,8 +4,9 @@
 use {
     crate::{
         error::OpalError, Config, Question, QuestionConfig, QuestionState, RouteConfig,
-        CONFIG_SEED, DEADLINE_AFTER_ASK_TIME_RANGE, DEFAULT_DEADLINE_AFTER_ASK_TIME,
-        OUTCOME_COUNT_RANGE, QUESTION_SEED, SPECIFICATION_LENGTH_RANGE,
+        CONFIG_SEED, DEFAULT_DEADLINE_AFTER_ASK_TIME, MAX_DEADLINE_AFTER_ASK_TIME,
+        MAX_OUTCOME_COUNT, MAX_SPECIFICATION_LENGTH, MIN_DEADLINE_AFTER_ASK_TIME,
+        MIN_OUTCOME_COUNT, MIN_SPECIFICATION_LENGTH, QUESTION_SEED,
     },
     anchor_lang::prelude::*,
     anchor_spl::token_interface::{
@@ -66,13 +67,16 @@ pub fn create_question(
     route_config: RouteConfig,
 ) -> Result<()> {
     require!(
-        OUTCOME_COUNT_RANGE.contains(&question_config.outcome_count),
+        (MIN_OUTCOME_COUNT..=MAX_OUTCOME_COUNT).contains(&question_config.outcome_count),
         OpalError::InvalidOutcomeCount
     );
     require!(
-        SPECIFICATION_LENGTH_RANGE.contains(&question_config.specification.length),
+        (MIN_SPECIFICATION_LENGTH..=MAX_SPECIFICATION_LENGTH)
+            .contains(&question_config.specification.length),
         OpalError::InvalidSpecificationLength
     );
+    let now = Clock::get()?.unix_timestamp;
+    require!(question_config.ask_time >= now, OpalError::AskTimeInPast);
 
     let deadline = match question_config.deadline {
         Some(deadline) => deadline,
@@ -85,7 +89,8 @@ pub fn create_question(
         .checked_sub(question_config.ask_time)
         .ok_or(OpalError::Overflow)?;
     require!(
-        DEADLINE_AFTER_ASK_TIME_RANGE.contains(&deadline_after_ask_time),
+        (MIN_DEADLINE_AFTER_ASK_TIME..=MAX_DEADLINE_AFTER_ASK_TIME)
+            .contains(&deadline_after_ask_time),
         OpalError::InvalidDeadline
     );
 

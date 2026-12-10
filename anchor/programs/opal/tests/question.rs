@@ -15,15 +15,13 @@ use {
     },
     opal::{
         error::OpalError, AttemptRequested, PanelConfig, Question, QuestionState, ReviewConfig,
-        Route, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
+        Route, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE, MAX_ATTEMPT_INTERVAL,
+        MAX_DEADLINE_AFTER_ASK_TIME, MAX_MINIMUM_CONFIDENCE, MAX_OUTCOME_COUNT, MAX_REVIEW_WINDOW,
+        MAX_SPECIFICATION_LENGTH, MIN_ATTEMPT_INTERVAL, MIN_DEADLINE_AFTER_ASK_TIME,
+        MIN_MINIMUM_CONFIDENCE, MIN_OUTCOME_COUNT, MIN_REVIEW_WINDOW, MIN_SPECIFICATION_LENGTH,
     },
     solana_signer::Signer,
 };
-
-const MIN_ATTEMPT_INTERVAL: u64 = 15 * 60;
-const MAX_ATTEMPT_INTERVAL: u64 = 10 * 24 * SECONDS_PER_HOUR;
-const MAX_REVIEW_WINDOW: u64 = 10 * 24 * SECONDS_PER_HOUR;
-const MAX_DEADLINE_AFTER_ASK_TIME: u64 = 100 * 365 * SECONDS_PER_DAY;
 
 const DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
     attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
@@ -185,43 +183,43 @@ fn creation_on_every_route_refuses_config_out_of_range() {
     let mut env = set_up_with_zero_fees();
     let question_config_refusals: [(ChangeArguments, OpalError); 6] = [
         (
-            |arguments| arguments.question_config.outcome_count = 1,
+            |arguments| arguments.question_config.outcome_count = MIN_OUTCOME_COUNT - 1,
             OpalError::InvalidOutcomeCount,
         ),
         (
-            |arguments| arguments.question_config.outcome_count = 33,
+            |arguments| arguments.question_config.outcome_count = MAX_OUTCOME_COUNT + 1,
             OpalError::InvalidOutcomeCount,
         ),
         (
-            |arguments| arguments.question_config.specification.length = 0,
+            |arguments| {
+                arguments.question_config.specification.length = MIN_SPECIFICATION_LENGTH - 1
+            },
             OpalError::InvalidSpecificationLength,
         ),
         (
-            |arguments| arguments.question_config.specification.length = 5_001,
+            |arguments| {
+                arguments.question_config.specification.length = MAX_SPECIFICATION_LENGTH + 1
+            },
             OpalError::InvalidSpecificationLength,
         ),
         (
-            |arguments| arguments.question_config.deadline = Some(ASK_TIME),
+            |arguments| {
+                arguments.question_config.deadline =
+                    Some(ASK_TIME + MIN_DEADLINE_AFTER_ASK_TIME - 1)
+            },
             OpalError::InvalidDeadline,
         ),
         (
             |arguments| {
                 arguments.question_config.deadline =
-                    Some(add_seconds(ASK_TIME, MAX_DEADLINE_AFTER_ASK_TIME + 1))
+                    Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME + 1)
             },
             OpalError::InvalidDeadline,
         ),
     ];
-    let panel_config_refusals: [(ChangeArguments, OpalError); 4] = [
-        (
-            |arguments| {
-                arguments.panel_config = Some(PanelConfig {
-                    attempt_interval: MIN_ATTEMPT_INTERVAL - 1,
-                    ..DEFAULT_PANEL_CONFIG
-                })
-            },
-            OpalError::InvalidAttemptInterval,
-        ),
+    // Zero is the least Attempt interval a `u64` holds, so only its maximum
+    // can be exceeded.
+    let panel_config_refusals: [(ChangeArguments, OpalError); 3] = [
         (
             |arguments| {
                 arguments.panel_config = Some(PanelConfig {
@@ -234,7 +232,7 @@ fn creation_on_every_route_refuses_config_out_of_range() {
         (
             |arguments| {
                 arguments.panel_config = Some(PanelConfig {
-                    minimum_confidence: 50,
+                    minimum_confidence: MIN_MINIMUM_CONFIDENCE - 1,
                     ..DEFAULT_PANEL_CONFIG
                 })
             },
@@ -243,23 +241,19 @@ fn creation_on_every_route_refuses_config_out_of_range() {
         (
             |arguments| {
                 arguments.panel_config = Some(PanelConfig {
-                    minimum_confidence: 101,
+                    minimum_confidence: MAX_MINIMUM_CONFIDENCE + 1,
                     ..DEFAULT_PANEL_CONFIG
                 })
             },
             OpalError::InvalidMinimumConfidence,
         ),
     ];
-    let review_config_refusals: [(ChangeArguments, OpalError); 2] = [
-        (
-            |arguments| set_review_window(arguments, 0),
-            OpalError::InvalidReviewWindow,
-        ),
-        (
-            |arguments| set_review_window(arguments, MAX_REVIEW_WINDOW + 1),
-            OpalError::InvalidReviewWindow,
-        ),
-    ];
+    // As with the Attempt interval, only the Review window's maximum can be
+    // exceeded.
+    let review_config_refusals: [(ChangeArguments, OpalError); 1] = [(
+        |arguments| set_review_window(arguments, MAX_REVIEW_WINDOW + 1),
+        OpalError::InvalidReviewWindow,
+    )];
     for test_route in get_test_routes() {
         let refusals = get_changes_for_route(
             &test_route,
@@ -282,31 +276,34 @@ fn creation_on_every_route_refuses_config_out_of_range() {
 fn creation_on_every_route_accepts_config_at_every_limit() {
     let mut env = set_up_with_zero_fees();
     let payer = create_payer(&mut env, 0);
-    let question_config_limits: [ChangeArguments; 4] = [
-        |arguments| arguments.question_config.outcome_count = 32,
-        |arguments| arguments.question_config.specification.length = 5_000,
-        |arguments| arguments.question_config.deadline = Some(ASK_TIME + 1),
+    let question_config_limits: [ChangeArguments; 6] = [
+        |arguments| arguments.question_config.outcome_count = MIN_OUTCOME_COUNT,
+        |arguments| arguments.question_config.outcome_count = MAX_OUTCOME_COUNT,
+        |arguments| arguments.question_config.specification.length = MIN_SPECIFICATION_LENGTH,
+        |arguments| arguments.question_config.specification.length = MAX_SPECIFICATION_LENGTH,
         |arguments| {
-            arguments.question_config.deadline =
-                Some(add_seconds(ASK_TIME, MAX_DEADLINE_AFTER_ASK_TIME))
+            arguments.question_config.deadline = Some(ASK_TIME + MIN_DEADLINE_AFTER_ASK_TIME)
+        },
+        |arguments| {
+            arguments.question_config.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME)
         },
     ];
     let panel_config_limits: [ChangeArguments; 2] = [
         |arguments| {
             arguments.panel_config = Some(PanelConfig {
                 attempt_interval: MIN_ATTEMPT_INTERVAL,
-                minimum_confidence: 51,
+                minimum_confidence: MIN_MINIMUM_CONFIDENCE,
             })
         },
         |arguments| {
             arguments.panel_config = Some(PanelConfig {
                 attempt_interval: MAX_ATTEMPT_INTERVAL,
-                minimum_confidence: 100,
+                minimum_confidence: MAX_MINIMUM_CONFIDENCE,
             })
         },
     ];
     let review_config_limits: [ChangeArguments; 2] = [
-        |arguments| set_review_window(arguments, 1),
+        |arguments| set_review_window(arguments, MIN_REVIEW_WINDOW),
         |arguments| set_review_window(arguments, MAX_REVIEW_WINDOW),
     ];
     let mut accepted = Vec::new();
@@ -327,6 +324,30 @@ fn creation_on_every_route_accepts_config_at_every_limit() {
     }
 
     for (id, arguments) in (0..).zip(accepted) {
+        let instruction = build_self_paid_create_question_instruction(&env, &payer, id, arguments);
+        env.send_transaction(&[instruction], &[&payer.keypair])
+            .unwrap();
+    }
+}
+
+#[test]
+fn creation_on_every_route_refuses_an_ask_time_in_the_past() {
+    let mut env = set_up_with_zero_fees();
+    let payer = create_payer(&mut env, 0);
+    env.set_unix_timestamp(ASK_TIME);
+
+    for (id, test_route) in (0..).zip(get_test_routes()) {
+        let mut arguments = test_route.default_arguments;
+        arguments.question_config.ask_time = ASK_TIME - 1;
+        let code = get_creation_error(&mut env, arguments.clone());
+        assert_eq!(
+            code,
+            u32::from(OpalError::AskTimeInPast),
+            "{:?}",
+            test_route.route
+        );
+
+        arguments.question_config.ask_time = ASK_TIME;
         let instruction = build_self_paid_create_question_instruction(&env, &payer, id, arguments);
         env.send_transaction(&[instruction], &[&payer.keypair])
             .unwrap();
