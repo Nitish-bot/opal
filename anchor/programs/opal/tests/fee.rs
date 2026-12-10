@@ -7,62 +7,44 @@ use {
         get_error_code,
         question::{
             build_self_paid_create_question_instruction, build_void_after_deadline_instruction,
-            create_payer, create_yes_no_arguments, get_question_address, reviewed_panel,
-            set_up_with_fees, trusted_attester, Payer, RouteArguments,
+            create_payer, create_yes_no_arguments, get_question_address, get_test_route,
+            get_test_routes, set_up_with_fees, CreationArguments, Payer, RouteArguments,
         },
         TestEnv, DEVNET_USDC,
     },
     litesvm::types::TransactionResult,
-    opal::{Question, VOID_ANSWER},
+    opal::{Question, Route, VOID_ANSWER},
     solana_signer::Signer,
 };
-
-/// 1.25 USDC, in minor units.
-const INDEPENDENT_PANEL_FEE: u64 = 1_250_000;
-const REVIEWED_PANEL_FEE: u64 = 2_000_000;
-const TRUSTED_ATTESTER_FEE: u64 = 500_000;
-const REVIEW_WINDOW: u64 = 60;
 
 #[allow(clippy::result_large_err)]
 fn create_question(
     env: &mut TestEnv,
     payer: &Payer,
     id: u64,
-    route: RouteArguments,
+    arguments: CreationArguments,
 ) -> TransactionResult {
-    let instruction =
-        build_self_paid_create_question_instruction(env, payer, id, create_yes_no_arguments(route));
+    let instruction = build_self_paid_create_question_instruction(env, payer, id, arguments);
     env.send_transaction(&[instruction], &[&payer.keypair])
 }
 
 fn set_up_with_every_fee() -> TestEnv {
-    set_up_with_fees(
-        INDEPENDENT_PANEL_FEE,
-        REVIEWED_PANEL_FEE,
-        TRUSTED_ATTESTER_FEE,
-    )
+    set_up_with_fees(|test_route| test_route.fee)
 }
 
 #[test]
 fn creation_moves_exactly_each_routes_fee_to_the_treasury() {
     let mut env = set_up_with_every_fee();
-    let total = INDEPENDENT_PANEL_FEE + REVIEWED_PANEL_FEE + TRUSTED_ATTESTER_FEE;
+    let test_routes = get_test_routes();
+    let total = test_routes.iter().map(|test_route| test_route.fee).sum();
     let payer = create_payer(&mut env, total);
     let treasury = env.read_config().treasury;
     let mut charged = 0;
 
-    for (id, route, fee) in [
-        (1, RouteArguments::Independent, INDEPENDENT_PANEL_FEE),
-        (2, reviewed_panel(REVIEW_WINDOW), REVIEWED_PANEL_FEE),
-        (
-            3,
-            trusted_attester(Pubkey::new_unique()),
-            TRUSTED_ATTESTER_FEE,
-        ),
-    ] {
-        create_question(&mut env, &payer, id, route).unwrap();
+    for (id, test_route) in (1..).zip(test_routes) {
+        create_question(&mut env, &payer, id, test_route.largest_arguments).unwrap();
 
-        charged += fee;
+        charged += test_route.fee;
         assert_eq!(env.get_token_balance(&treasury), charged);
         assert_eq!(env.get_token_balance(&payer.token_account), total - charged);
     }
@@ -71,35 +53,30 @@ fn creation_moves_exactly_each_routes_fee_to_the_treasury() {
 #[test]
 fn creation_fails_when_the_payer_cannot_pay_the_fee() {
     let mut env = set_up_with_every_fee();
-    let payer = create_payer(&mut env, INDEPENDENT_PANEL_FEE - 1);
+    for test_route in get_test_routes() {
+        let payer = create_payer(&mut env, test_route.fee - 1);
 
-    let result = create_question(&mut env, &payer, 1, RouteArguments::Independent);
+        let result = create_question(&mut env, &payer, 1, test_route.largest_arguments);
 
-    assert_eq!(get_error_code(result), TokenError::InsufficientFunds as u32);
-    let question = get_question_address(&payer.keypair.pubkey(), 1);
-    assert!(env.svm.get_account(&question).is_none());
+        assert_eq!(get_error_code(result), TokenError::InsufficientFunds as u32);
+        let question = get_question_address(&payer.keypair.pubkey(), 1);
+        assert!(env.svm.get_account(&question).is_none());
+    }
 }
 
 #[test]
 fn a_payer_without_usdc_creates_a_question_when_the_fee_is_zero() {
-    for (fees, route) in [
-        (
-            (0, REVIEWED_PANEL_FEE, TRUSTED_ATTESTER_FEE),
-            RouteArguments::Independent,
-        ),
-        (
-            (INDEPENDENT_PANEL_FEE, 0, TRUSTED_ATTESTER_FEE),
-            reviewed_panel(REVIEW_WINDOW),
-        ),
-        (
-            (INDEPENDENT_PANEL_FEE, REVIEWED_PANEL_FEE, 0),
-            trusted_attester(Pubkey::new_unique()),
-        ),
-    ] {
-        let mut env = set_up_with_fees(fees.0, fees.1, fees.2);
+    for free_route in get_test_routes() {
+        let mut env = set_up_with_fees(|test_route| {
+            if test_route.route == free_route.route {
+                0
+            } else {
+                test_route.fee
+            }
+        });
         let payer = create_payer(&mut env, 0);
 
-        create_question(&mut env, &payer, 1, route).unwrap();
+        create_question(&mut env, &payer, 1, free_route.largest_arguments).unwrap();
 
         let question = get_question_address(&payer.keypair.pubkey(), 1);
         assert_eq!(
@@ -113,8 +90,9 @@ fn a_payer_without_usdc_creates_a_question_when_the_fee_is_zero() {
 #[test]
 fn the_treasury_keeps_the_fee_when_the_answer_is_void() {
     let mut env = set_up_with_every_fee();
-    let payer = create_payer(&mut env, REVIEWED_PANEL_FEE);
-    create_question(&mut env, &payer, 1, reviewed_panel(REVIEW_WINDOW)).unwrap();
+    let reviewed_panel = get_test_route(Route::ReviewedPanel);
+    let payer = create_payer(&mut env, reviewed_panel.fee);
+    create_question(&mut env, &payer, 1, reviewed_panel.largest_arguments).unwrap();
     let question = get_question_address(&payer.keypair.pubkey(), 1);
 
     env.set_unix_timestamp(env.read_account::<Question>(&question).deadline);
@@ -131,14 +109,14 @@ fn the_treasury_keeps_the_fee_when_the_answer_is_void() {
     assert_eq!(env.get_token_balance(&payer.token_account), 0);
     assert_eq!(
         env.get_token_balance(&env.read_config().treasury),
-        REVIEWED_PANEL_FEE
+        reviewed_panel.fee
     );
 }
 
 #[test]
 fn creation_refuses_fee_accounts_other_than_the_configs() {
     let mut env = set_up_with_every_fee();
-    let payer = create_payer(&mut env, INDEPENDENT_PANEL_FEE);
+    let payer = create_payer(&mut env, get_test_route(Route::IndependentPanel).fee);
     let config = env.read_config();
     let other_treasury = env.create_token_account(&DEVNET_USDC, &Pubkey::new_unique());
     let wrapped_sol_account = env.create_token_account(&native_mint::ID, &payer.keypair.pubkey());

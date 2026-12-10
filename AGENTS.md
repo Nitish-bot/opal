@@ -25,7 +25,7 @@ Keep what you learn about this project in the repo, not in an agent's private me
 
 Write idiomatic code, following the Solana skill: for example, one file and one handler function per instruction. Remove dead code, but don't compress code at the cost of idiom or clarity. Comment only where the code can't say what it does or why on its own.
 
-Keep creating a Question within 700 bytes of a legacy transaction on every Route, with a separate creator and payer and every optional field set, so an Integrator can create its market in the same transaction. `creation_on_every_route_fits_in_700_bytes_of_a_legacy_transaction` in `anchor/programs/opal/tests/question.rs` checks it. Keep that test whatever spec is open, and add each new Route to it. Changing the budget is a decision: update this rule and `README.md` in the same PR, rather than only the test.
+Keep creating a Question within 700 bytes of a legacy transaction on every Route, with a separate creator and payer and every optional field set, so an Integrator can create its market in the same transaction. `creation_on_every_route_fits_in_700_bytes_of_a_legacy_transaction` in `anchor/programs/opal/tests/question.rs` checks it. Keep that test whatever spec is open. It iterates `get_test_routes` in `anchor/programs/opal/tests/common/question.rs`, the tests' one list of Routes with their largest arguments and Fees, which a new Route variant doesn't compile without. Changing the budget is a decision: update this rule and `README.md` in the same PR, rather than only the test.
 
 Put no enum whose variants carry data into the IDL: `cre generate-bindings solana` refuses such an IDL (smartcontractkit/cre-cli#649). Keep the workarounds, scalar enums and `Option` fields, until jewl-labs/opal#97 is done.
 

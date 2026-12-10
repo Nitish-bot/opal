@@ -3,15 +3,27 @@ use {
     anchor_lang::{
         prelude::Pubkey,
         solana_program::{instruction::Instruction, system_program},
-        InstructionData, ToAccountMetas,
+        AnchorDeserialize, InstructionData, Space, ToAccountMetas,
     },
     anchor_spl::token::spl_token,
-    opal::{AttestConfig, ConfigParams, PanelConfig, QuestionConfig, ReviewConfig, Specification},
+    opal::{
+        AttestConfig, ConfigParams, PanelConfig, QuestionConfig, ReviewConfig, Route, Specification,
+    },
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
 pub const ASK_TIME: i64 = 1_800_000_000;
+
+pub const SECONDS_PER_HOUR: u64 = 60 * 60;
+pub const SECONDS_PER_DAY: u64 = 24 * SECONDS_PER_HOUR;
+
+/// The time `seconds` after `timestamp`. A duration is a `u64` and a
+/// timestamp an `i64`, as in Opal. Every duration in the tests is far below
+/// `i64::MAX`, so the cast keeps its value.
+pub const fn add_seconds(timestamp: i64, seconds: u64) -> i64 {
+    timestamp + seconds as i64
+}
 
 pub const SPECIFICATION: Specification = Specification {
     arweave_transaction_id: [7; 32],
@@ -71,23 +83,96 @@ pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
     .0
 }
 
-pub fn set_up_with_zero_fees() -> TestEnv {
-    set_up_with_fees(0, 0, 0)
+/// A Panel configuration unlike the defaults, so a test can tell it from them.
+const NON_DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
+    attempt_interval: SECONDS_PER_HOUR,
+    minimum_confidence: 90,
+};
+
+/// A Route, with creation arguments for it and a Fee to charge on it.
+#[derive(Clone, Debug)]
+pub struct TestRoute {
+    pub route: Route,
+    pub has_panel_step: bool,
+    /// Every optional field left to its default.
+    pub default_arguments: CreationArguments,
+    /// Every optional field set, which makes the creation instruction largest.
+    pub largest_arguments: CreationArguments,
+    /// In USDC minor units: nonzero, and different on each Route, so a test
+    /// can tell which Route's Fee was charged.
+    pub fee: u64,
 }
 
-pub fn set_up_with_fees(
-    independent_panel_fee: u64,
-    reviewed_panel_fee: u64,
-    trusted_attester_fee: u64,
-) -> TestEnv {
+/// Every Route. The exhaustive match makes a new Route variant fail to compile
+/// until it has its Steps, arguments and Fee here, and every byte that decodes
+/// as a Route puts that Route in the list.
+pub fn get_test_routes() -> Vec<TestRoute> {
+    assert_eq!(
+        Route::INIT_SPACE,
+        1,
+        "a Route variant carries data, so it no longer decodes from one byte"
+    );
+    (0..=u8::MAX)
+        .filter_map(|byte| Route::try_from_slice(&[byte]).ok())
+        .map(|route| {
+            // 1.25, 2 and 0.5 USDC.
+            let (route_arguments, has_panel_step, fee) = match route {
+                Route::IndependentPanel => (RouteArguments::Independent, true, 1_250_000),
+                Route::ReviewedPanel => (reviewed_panel(SECONDS_PER_HOUR), true, 2_000_000),
+                Route::TrustedAttester => (trusted_attester(Pubkey::new_unique()), false, 500_000),
+            };
+            let default_arguments = create_yes_no_arguments(route_arguments);
+            let mut largest_arguments = default_arguments.clone();
+            largest_arguments.question_config.deadline =
+                Some(add_seconds(ASK_TIME, SECONDS_PER_DAY));
+            if has_panel_step {
+                largest_arguments.panel_config = Some(NON_DEFAULT_PANEL_CONFIG);
+            }
+            TestRoute {
+                route,
+                has_panel_step,
+                default_arguments,
+                largest_arguments,
+                fee,
+            }
+        })
+        .collect()
+}
+
+pub fn get_test_routes_with_a_panel_step() -> Vec<TestRoute> {
+    get_test_routes()
+        .into_iter()
+        .filter(|test_route| test_route.has_panel_step)
+        .collect()
+}
+
+pub fn get_test_route(route: Route) -> TestRoute {
+    get_test_routes()
+        .into_iter()
+        .find(|test_route| test_route.route == route)
+        .unwrap()
+}
+
+fn get_fee_mut(params: &mut ConfigParams, route: Route) -> &mut u64 {
+    match route {
+        Route::IndependentPanel => &mut params.independent_panel_fee,
+        Route::ReviewedPanel => &mut params.reviewed_panel_fee,
+        Route::TrustedAttester => &mut params.trusted_attester_fee,
+    }
+}
+
+pub fn set_up_with_zero_fees() -> TestEnv {
+    set_up_with_fees(|_| 0)
+}
+
+/// Sets up a Config whose Fee on each Route is `get_fee` of that Route.
+pub fn set_up_with_fees(get_fee: impl Fn(&TestRoute) -> u64) -> TestEnv {
     let mut env = TestEnv::new();
-    let params = create_mock_forwarder_config_params(&mut env);
-    env.initialize_config(ConfigParams {
-        independent_panel_fee,
-        reviewed_panel_fee,
-        trusted_attester_fee,
-        ..params
-    });
+    let mut params = create_mock_forwarder_config_params(&mut env);
+    for test_route in get_test_routes() {
+        *get_fee_mut(&mut params, test_route.route) = get_fee(&test_route);
+    }
+    env.initialize_config(params);
     env
 }
 

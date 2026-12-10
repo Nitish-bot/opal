@@ -1,16 +1,19 @@
 //! Test-only: stands in for an Integrator's program, creating Opal Questions
-//! on each Route through a CPI that its PDA signs as the creator, and posting
-//! Answers through a CPI that another of its PDAs signs as the Attester.
+//! by forwarding Opal's creation instruction through a CPI that its PDA signs
+//! as the creator, and posting Answers through a CPI that another of its PDAs
+//! signs as the Attester.
 
 use {
-    anchor_lang::prelude::*,
+    anchor_lang::{
+        prelude::*,
+        solana_program::{instruction::Instruction, program::invoke_signed},
+    },
     opal::{
         cpi::accounts::{
             AttestAccountConstraints as OpalAttestAccounts,
             CreateQuestionAccountConstraints as OpalAccounts,
         },
         program::Opal,
-        AttestConfig, PanelConfig, QuestionConfig, ReviewConfig,
     },
 };
 
@@ -26,51 +29,41 @@ pub const ATTESTER_SEED: &[u8] = b"attester";
 pub mod opal_test_caller {
     use super::*;
 
-    pub fn create_independent_panel_question(
+    /// Forwards `instruction_data`, any of Opal's creation instructions,
+    /// unchanged to Opal, with this program's creator PDA signing as the
+    /// Question's creator.
+    // TODO(jewl-labs/opal#51): forwarding whatever instruction the caller
+    // gives, signed by this program's PDA, would let anyone act as that PDA in
+    // a deployed program. It is accepted here only because this program is
+    // never deployed, and goes when the Predict fork replaces this program.
+    pub fn create_question(
         context: Context<CreateQuestionAccountConstraints>,
-        id: u64,
-        question_config: QuestionConfig,
-        panel_config: Option<PanelConfig>,
+        instruction_data: Vec<u8>,
     ) -> Result<()> {
         let signer_seeds: &[&[&[u8]]] = &[&[CREATOR_SEED, &[context.bumps.creator]]];
-        opal::cpi::create_independent_panel_question(
-            build_opal_context(context.accounts, signer_seeds),
-            id,
-            question_config,
-            panel_config,
-        )
-    }
-
-    pub fn create_reviewed_panel_question(
-        context: Context<CreateQuestionAccountConstraints>,
-        id: u64,
-        question_config: QuestionConfig,
-        panel_config: Option<PanelConfig>,
-        review_config: ReviewConfig,
-    ) -> Result<()> {
-        let signer_seeds: &[&[&[u8]]] = &[&[CREATOR_SEED, &[context.bumps.creator]]];
-        opal::cpi::create_reviewed_panel_question(
-            build_opal_context(context.accounts, signer_seeds),
-            id,
-            question_config,
-            panel_config,
-            review_config,
-        )
-    }
-
-    pub fn create_trusted_attester_question(
-        context: Context<CreateQuestionAccountConstraints>,
-        id: u64,
-        question_config: QuestionConfig,
-        attest_config: AttestConfig,
-    ) -> Result<()> {
-        let signer_seeds: &[&[&[u8]]] = &[&[CREATOR_SEED, &[context.bumps.creator]]];
-        opal::cpi::create_trusted_attester_question(
-            build_opal_context(context.accounts, signer_seeds),
-            id,
-            question_config,
-            attest_config,
-        )
+        let accounts = &context.accounts;
+        let opal_accounts = OpalAccounts {
+            creator: accounts.creator.to_account_info(),
+            payer: accounts.payer.to_account_info(),
+            question: accounts.question.to_account_info(),
+            config: accounts.config.to_account_info(),
+            fee_mint: accounts.fee_mint.to_account_info(),
+            payer_token_account: accounts.payer_token_account.to_account_info(),
+            treasury: accounts.treasury.to_account_info(),
+            token_program: accounts.token_program.to_account_info(),
+            system_program: accounts.system_program.to_account_info(),
+        };
+        let instruction = Instruction {
+            program_id: accounts.opal_program.key(),
+            accounts: opal_accounts.to_account_metas(None),
+            data: instruction_data,
+        };
+        invoke_signed(
+            &instruction,
+            &opal_accounts.to_account_infos(),
+            signer_seeds,
+        )?;
+        Ok(())
     }
 
     pub fn attest(context: Context<AttestAccountConstraints>, answer: u8) -> Result<()> {
@@ -88,26 +81,6 @@ pub mod opal_test_caller {
             answer,
         )
     }
-}
-
-/// The CPI context for an Opal creation instruction, passing this
-/// instruction's accounts on and signed by this program's creator PDA.
-fn build_opal_context<'a, 'info>(
-    accounts: &CreateQuestionAccountConstraints<'info>,
-    signer_seeds: &'a [&'a [&'a [u8]]],
-) -> CpiContext<'a, 'a, 'a, 'info, OpalAccounts<'info>> {
-    let opal_accounts = OpalAccounts {
-        creator: accounts.creator.to_account_info(),
-        payer: accounts.payer.to_account_info(),
-        question: accounts.question.to_account_info(),
-        config: accounts.config.to_account_info(),
-        fee_mint: accounts.fee_mint.to_account_info(),
-        payer_token_account: accounts.payer_token_account.to_account_info(),
-        treasury: accounts.treasury.to_account_info(),
-        token_program: accounts.token_program.to_account_info(),
-        system_program: accounts.system_program.to_account_info(),
-    };
-    CpiContext::new_with_signer(accounts.opal_program.key(), opal_accounts, signer_seeds)
 }
 
 /// Opal checks every account but the creator, so they pass through unchecked.
