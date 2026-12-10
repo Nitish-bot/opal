@@ -11,16 +11,18 @@ The Integrator calls the creation instruction of the Route it picks, `create_ind
 
 ## 2. Attempt requests
 
-Anyone calls `request_attempt` once the Ask time has passed. It numbers the request, records when it was made and emits `AttemptRequested` with the Question's address and the request number. It fails with:
+Anyone calls `request_attempt` once the Ask time has passed. It numbers the request, records when it was made in the Question's `attempts` and emits `AttemptRequested` with the Question's address and the request number. It fails with:
 
 - `NoPanelStep` on the Trusted attester, whose Route has no Panel Step;
 - `BeforeAskTime` before the Ask time;
 - `AtOrAfterDeadline` at or after the Deadline;
 - `QuestionNotPending` once the Question isn't Pending, which includes after three counted Attempts;
 - `AttemptIntervalNotPassed` until the Attempt interval has passed since the last counted Attempt;
-- `RequestStillOpen` while another request is open and less than 15 minutes old.
+- `RequestStillOpen` while another request is open and less than 60 seconds old.
 
-A request left 15 minutes without a report is renewed by the next call, with a new number and no Attempt counted.
+A request left 60 seconds without a report is renewed by the next call, with a new number and no Attempt counted. Only a run that fails inside CRE leaves a request without a report. The IDL holds the delay as `RENEWAL_DELAY`.
+
+A Question gets at most 10 Attempt requests, renewals included, which the IDL holds as `MAX_ATTEMPT_REQUESTS`. The call after the tenth request, once a request could otherwise be made, succeeds without opening one: it posts Void, decided by `RequestsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`. This Void is Opal's fault, not the Integrator's or the Panel's. On the Reviewed panel a Reviewer allowed to Overrule can still do so during the Review window.
 
 ## 3. The Panel answers
 
@@ -36,12 +38,12 @@ The workflow delivers its report through Chainlink's forwarder, which calls Opal
 
 ## 4. A report arrives
 
-A report for the open request counts the Attempt and closes the request.
+A report for the open request counts the Attempt and closes the request. Any Answer posted by any means also closes the open request, so no later report changes a decided Question.
 
 - **It names one of the Question's Outcomes.** That Outcome is posted as the Answer, decided by `Panel`, at the current time. On the Independent panel the Question becomes Resolved at once, with `final_at` set to that time. On the Reviewed panel it becomes Answered, with `final_at` set to that time plus the Review window. `on_report` emits `AnswerPosted`.
-- **It says "no Answer"**, or names an index the Question has no Outcome at. The Attempt is counted and the Question stays Pending. The third counted Attempt without an Answer posts Void, decided by `AttemptsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`.
+- **It says "no Answer"**, or names an index the Question has no Outcome at. The Attempt is counted and the Question stays Pending. The third counted Attempt without an Answer, `MAX_COUNTED_ATTEMPTS` in the IDL, posts Void, decided by `AttemptsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`.
 
-An Attempt counts when Opal accepts its report, including a report that says it is too early to answer. Counted Attempts are spaced by the Question's Attempt interval.
+An Attempt counts when Opal accepts its report, including a report that says it is too early to answer. Counted Attempts are spaced by the Question's Attempt interval, which runs from the last counted Attempt only: a renewal doesn't move it.
 
 A report for a Question that isn't Pending, for any request but the open one, or for a Pending Question at or after its Deadline succeeds, logs why and changes nothing, so the forwarder doesn't retry it.
 

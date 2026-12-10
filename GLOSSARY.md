@@ -121,7 +121,7 @@ A run to answer a **Question**, counted when Opal accepts its report, including 
 _Avoid_: Retry, round
 
 **Attempt request**:
-A call asking for an **Attempt**. It has a number, and it can be renewed after 15 minutes without a report. It becomes a counted Attempt only when Opal accepts a report for it.
+A call asking for an **Attempt**. It has a number, and it can be renewed after 60 seconds without a report, which happens only when a run fails inside CRE. It becomes a counted Attempt only when Opal accepts a report for it. A **Question** gets at most 10 Attempt requests, renewals included. The request after the tenth gives it a **Void** **Answer** decided by `RequestsExceeded`, which is Opal's fault, not the **Integrator**'s or the **Panel**'s.
 _Avoid_: Job, trigger
 
 **Deadline**:

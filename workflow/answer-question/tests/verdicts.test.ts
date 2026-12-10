@@ -10,7 +10,7 @@ import {
 	getVetoInstruction,
 	type Question,
 	QuestionState,
-	REQUEST_LIFETIME,
+	RENEWAL_DELAY,
 	type SpecificationArgs,
 } from '../opal-client'
 import { setClock } from './surfpool'
@@ -93,7 +93,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 
 	/** Checks that the run counted an Attempt with no Answer. */
 	const assertNoAnswer = (question: Question) => {
-		assert.equal(question.countedAttempts, 1)
+		assert.equal(question.attempts.counted, 1)
 		assert.equal(question.state, QuestionState.Pending)
 		assert.deepEqual(question.answer, none())
 	}
@@ -180,7 +180,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 	test('stops without calling Parallel or reporting for a renewed request', async () => {
 		const request = await askAndRequest()
 		const { unixTimestamp } = await fetchSysvarClock(workflow.solana.rpc)
-		await setClock(workflow.surfpool, unixTimestamp + REQUEST_LIFETIME)
+		await setClock(workflow.surfpool, unixTimestamp + RENEWAL_DELAY)
 		await workflow.requestAttempt(request.question)
 		await assertRunStops(request)
 	})

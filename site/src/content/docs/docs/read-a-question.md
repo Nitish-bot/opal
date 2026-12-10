@@ -19,12 +19,13 @@ The Question's creator, state and Route come first in the account, so an indexer
 | `state` | `Pending`, `Answered` or `Resolved` |
 | `route` | `IndependentPanel`, `ReviewedPanel` or `TrustedAttester` |
 | `answer` | Empty while Pending. After that, the index of the Outcome that is the Answer, or `VOID_ANSWER` (255) if the Answer is Void |
-| `decided_by` | Who posted the Answer: `Panel`, `Reviewer`, `AttemptsExceeded`, `DeadlineExceeded` or `Attester` |
+| `decided_by` | Who posted the Answer: `Panel`, `Reviewer`, `AttemptsExceeded`, `DeadlineExceeded`, `Attester` or `RequestsExceeded` |
 | `posted_at` | When the Answer was posted, in Unix seconds |
 | `final_at` | Empty while Pending. After that, when the Answer becomes final, in Unix seconds |
 | `panel_config` | The Attempt interval and Minimum confidence; set on the Independent panel and the Reviewed panel |
 | `review_config` | The Reviewer, whether it can Overrule and the Review window; set only on the Reviewed panel |
 | `attest_config` | The Attester; set only on the Trusted attester |
+| `attempts` | Counted Attempts, the latest request number, when the open request was made and when the last Attempt was counted |
 
 A Question has at most 32 Outcomes, so no index reaches 255. The `AnswerPosted` event carries the same `answer` value, with the Question's address and `decided_by`.
 

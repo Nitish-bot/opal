@@ -22,6 +22,8 @@ export const FORWARDER_AUTHORITY_SEED: ReadonlyUint8Array = new Uint8Array([
 
 export const MAX_ATTEMPT_INTERVAL: bigint = 864000n;
 
+export const MAX_ATTEMPT_REQUESTS: number = 10;
+
 export const MAX_COUNTED_ATTEMPTS: number = 3;
 
 export const MAX_DEADLINE_AFTER_ASK_TIME: bigint = 3153600000n;
@@ -50,7 +52,7 @@ export const QUESTION_SEED: ReadonlyUint8Array = new Uint8Array([
   113, 117, 101, 115, 116, 105, 111, 110,
 ]);
 
-export const REQUEST_LIFETIME: bigint = 900n;
+export const RENEWAL_DELAY: bigint = 60n;
 
 export const ROUTE_SEED: ReadonlyUint8Array = new Uint8Array([
   114, 111, 117, 116, 101,

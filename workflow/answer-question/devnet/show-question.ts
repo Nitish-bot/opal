@@ -69,7 +69,7 @@ for (const question of positionals) {
 			`  attest config: ${formatAttestConfig(data.attestConfig)}`,
 			`  state: ${QuestionState[data.state]}`,
 			`  answer: ${formatAnswer(data.answer)}, decided by ${decider === null ? 'nobody' : Decider[decider]}, posted ${formatTime(data.postedAt)}, final at ${formatTime(data.finalAt)}`,
-			`  attempts: ${data.countedAttempts} counted, request ${data.requestNumber} open since ${formatTime(data.requestedAt)}`,
+			`  attempts: ${data.attempts.counted} counted, request ${data.attempts.requestNumber} open since ${formatTime(data.attempts.requestedAt)}`,
 			`  ask time ${formatTime(data.askTime)}, deadline ${formatTime(data.deadline)}`,
 		].join('\n'),
 	)

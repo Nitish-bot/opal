@@ -1,5 +1,7 @@
 use {
-    crate::{error::OpalError, AnswerPosted, AttestConfig, PanelConfig, ReviewConfig, Route},
+    crate::{
+        error::OpalError, AnswerPosted, Attempts, AttestConfig, PanelConfig, ReviewConfig, Route,
+    },
     anchor_lang::prelude::*,
 };
 
@@ -28,12 +30,7 @@ pub struct Question {
     pub review_config: Option<ReviewConfig>,
     /// `Some` if the Route has an Attest Step.
     pub attest_config: Option<AttestConfig>,
-    pub counted_attempts: u8,
-    /// The number of the latest Attempt request, or 0 before the first.
-    pub request_number: u32,
-    /// When the open Attempt request was made, or `None` if no request is open.
-    pub requested_at: Option<i64>,
-    pub last_counted_attempt_at: Option<i64>,
+    pub attempts: Attempts,
     /// The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
     /// `None` while Pending.
     // TODO(jewl-labs/opal#97): this would read better as an enum with an
@@ -51,10 +48,10 @@ pub struct Question {
 }
 
 impl Question {
-    /// Posts a Pending Question's Answer at `now` and emits `AnswerPosted`. On
-    /// a Route with a Review Step the Question becomes Answered, final when
-    /// the Review window that starts now ends. On any other it becomes
-    /// Resolved, final at once.
+    /// Posts a Pending Question's Answer at `now`, closes any open Attempt
+    /// request and emits `AnswerPosted`. On a Route with a Review Step the
+    /// Question becomes Answered, final when the Review window that starts
+    /// now ends. On any other it becomes Resolved, final at once.
     pub fn post_answer(
         &mut self,
         address: Pubkey,
@@ -71,6 +68,7 @@ impl Question {
         self.posted_at = Some(now);
         self.final_at = Some(final_at);
         self.state = state;
+        self.attempts.close_request();
 
         emit!(AnswerPosted {
             question: address,
@@ -80,15 +78,15 @@ impl Question {
         Ok(())
     }
 
-    /// Sets the Answer the Reviewer chose at `now`, final at once. No request
-    /// can be answered any more, so none is open.
+    /// Sets the Answer the Reviewer chose at `now`, final at once, and closes
+    /// any open Attempt request.
     pub fn post_reviewer_answer(&mut self, answer: u8, now: i64) {
         self.answer = Some(answer);
         self.decided_by = Some(Decider::Reviewer);
         self.posted_at = Some(now);
         self.final_at = Some(now);
         self.state = QuestionState::Resolved;
-        self.requested_at = None;
+        self.attempts.close_request();
     }
 
     /// Refuses unless the Question is Pending and `now` is from its Ask time
@@ -156,11 +154,14 @@ pub struct Specification {
 pub enum Decider {
     Panel,
     Reviewer,
-    /// The Question ran out of Attempts.
+    /// The Question ran out of counted Attempts.
     AttemptsExceeded,
     /// The Deadline passed while the Question was Pending.
     DeadlineExceeded,
     Attester,
+    /// The Question ran out of Attempt requests: Opal's fault, not the
+    /// Integrator's or the Panel's.
+    RequestsExceeded,
 }
 
 /// What an Integrator chooses for a Question on every Route.

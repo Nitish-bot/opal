@@ -3,7 +3,7 @@
 
 use {
     crate::{
-        error::OpalError, Config, Question, QuestionConfig, QuestionState, RouteConfig,
+        error::OpalError, Attempts, Config, Question, QuestionConfig, QuestionState, RouteConfig,
         RouteSettings, CONFIG_SEED, DEFAULT_DEADLINE_AFTER_ASK_TIME, MAX_DEADLINE_AFTER_ASK_TIME,
         MAX_OUTCOME_COUNT, MAX_SPECIFICATION_LENGTH, MIN_DEADLINE_AFTER_ASK_TIME,
         MIN_OUTCOME_COUNT, MIN_SPECIFICATION_LENGTH, QUESTION_SEED,
@@ -116,10 +116,7 @@ pub fn create_question(
         panel_config: step_configs.panel,
         review_config: step_configs.review,
         attest_config: step_configs.attest,
-        counted_attempts: 0,
-        request_number: 0,
-        requested_at: None,
-        last_counted_attempt_at: None,
+        attempts: Attempts::default(),
         answer: None,
         decided_by: None,
         posted_at: None,
