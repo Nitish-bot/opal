@@ -1,0 +1,119 @@
+---
+const routes = [
+  { name: "Trusted attester", description: "An address you name posts the answer. It is final as soon as it is posted." },
+  { name: "Independent panel", description: "A panel answers the question. Its answer is final as soon as it is posted." },
+  { name: "Reviewed panel", description: "A panel answers, then your reviewer can veto it or, if you allow, overrule it during the review window." },
+];
+
+const states = [
+  { state: "Pending", answer: "Not posted", decider: "Not decided", detail: "The Question is waiting for the Panel to answer." },
+  { state: "Answered", answer: "Alice", decider: "Panel", detail: "The Panel has posted Alice. The Reviewer can act until the Review window ends." },
+  { state: "Resolved", answer: "Alice", decider: "Panel", detail: "The Review window has ended. Alice is final, and someone has recorded the Question as Resolved." },
+];
+---
+
+<section class="routes wrap" id="routes" aria-labelledby="routes-heading">
+  <div class="routes-inner">
+    <div class="route-copy">
+      <p class="eyebrow">01 / Choose a route</p>
+      <h2 id="routes-heading">Pick how each question gets its answer</h2>
+      <p class="intro">Start with an address you trust, or put a panel to work. Choose the route that fits each question.</p>
+      <ol class="route-list">
+        {routes.map((route, i) => (
+          <li>
+            <span class="route-number">0{i + 1}</span>
+            <div><h3>{route.name}</h3><p>{route.description}</p></div>
+          </li>
+        ))}
+      </ol>
+    </div>
+    <div class="journey" aria-label="Example Question on the Reviewed panel">
+      <div class="journey-heading"><span>Example Question</span><span>Reviewed panel / 03 states</span></div>
+      <p class="journey-intro">Follow one question through the reviewed panel.</p>
+      <div class="state-alternative">
+        <p>The example follows a Question on the Reviewed panel:</p>
+        <ol>{states.map((item) => <li>{item.state}: Answer {item.answer}; decided by {item.decider}. {item.detail}</li>)}</ol>
+      </div>
+      <div class="state-cards">
+        {states.map((item, i) => (
+          <article class="question-card" data-state-card>
+            <div class="card-top"><span>0{i + 1} / 03</span><span>Example</span></div>
+            <h3>Who wins the 2028 US presidential election?</h3>
+            <p class="outcomes">Outcomes <strong>Alice · Bob · Carol · Other</strong></p>
+            <dl>
+              <div><dt>Route</dt><dd>Reviewed panel</dd></div>
+              <div><dt>State</dt><dd>{item.state}</dd></div>
+              <div><dt>Answer</dt><dd>{item.answer}</dd></div>
+              <div><dt>Decided by</dt><dd>{item.decider}</dd></div>
+            </dl>
+            <p class="state-detail">{item.detail}</p>
+          </article>
+        ))}
+      </div>
+      <p class="finality">An Answer is final when the Review window ends, even if the stored state still says Answered. Anyone can then record it as Resolved.</p>
+      <p class="scroll-hint" aria-hidden="true">Scroll to follow the Question ↓</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { gsap } from "gsap";
+  import { ScrollTrigger } from "gsap/ScrollTrigger";
+
+  gsap.registerPlugin(ScrollTrigger);
+  const section = document.querySelector<HTMLElement>(".routes");
+  const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-state-card]"));
+  const media = gsap.matchMedia();
+  media.add("(min-width: 1000px) and (min-height: 800px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)", () => {
+    if (!section || cards.length !== 3) return;
+    section.classList.add("is-pinned");
+    const show = (index: number) => cards.forEach((card, i) => { card.hidden = i !== index; });
+    show(0);
+    ScrollTrigger.create({
+      trigger: section,
+      start: "top top",
+      end: () => `+=${window.innerHeight * 2}`,
+      pin: true,
+      onUpdate: (self) => show(Math.min(2, Math.floor(self.progress * 3))),
+    });
+    return () => {
+      section.classList.remove("is-pinned");
+      cards.forEach((card) => { card.hidden = false; });
+    };
+  });
+</script>
+
+<style>
+  .routes { padding-block: clamp(4rem, 8vw, 7rem); }
+  .routes-inner { display: grid; gap: clamp(3rem, 6vw, 7rem); }
+  .route-copy { display: grid; align-content: start; gap: 1.5rem; }
+  .eyebrow, .route-number, .journey-heading, .card-top, dt, .scroll-hint { font: 500 0.75rem/1.4 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
+  h2 { max-width: 17ch; font-size: clamp(2rem, 4.2vw, 3.25rem); }
+  .intro { max-width: 45ch; font-size: 1.125rem; }
+  .route-list { list-style: none; padding: 0; margin: .5rem 0 0; }
+  .route-list li { display: grid; grid-template-columns: 2.5rem 1fr; gap: 1rem; padding: 1.125rem 0; border-top: 1px solid var(--hairline); }
+  .route-list h3 { font-size: 1.125rem; text-transform: lowercase; }
+  .route-list p { max-width: 45ch; margin-top: .4rem; }
+  .route-number { padding-top: .2rem; }
+  .journey { align-self: center; min-width: 0; }
+  .journey-heading { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--ink); padding-bottom: .75rem; }
+  .journey-intro { margin: 1rem 0; }
+  .state-cards { display: grid; gap: 1rem; }
+  .state-alternative { display: none; }
+  .is-pinned .state-alternative { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .question-card { border: 1px solid var(--hairline); border-radius: 1rem; padding: clamp(1.25rem, 3vw, 2rem); background: var(--paper); }
+  .question-card[hidden] { display: none; }
+  .card-top { display: flex; justify-content: space-between; padding-bottom: 1.5rem; }
+  .question-card h3 { max-width: 23ch; font-size: clamp(1.5rem, 2.5vw, 2rem); }
+  .outcomes { margin-top: 1.25rem; font-size: .875rem; }
+  .outcomes strong { display: block; margin-top: .25rem; font-weight: 600; }
+  dl { margin: 1.5rem 0; border-top: 1px solid var(--hairline); }
+  dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .65rem 0; border-bottom: 1px solid var(--hairline); }
+  dd { margin: 0; text-align: right; font-weight: 600; }
+  .state-detail, .finality { font-size: .875rem; }
+  .finality { margin-top: 1rem; }
+  .scroll-hint { display: none; margin-top: 1rem; }
+  .is-pinned .scroll-hint { display: block; }
+  @media (min-width: 900px) { .routes-inner { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1000px) and (min-height: 800px) { .is-pinned { min-height: 100vh; display: grid; align-items: center; padding-block: 5rem 2rem; } }
+</style>
