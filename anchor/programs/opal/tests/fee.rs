@@ -7,8 +7,8 @@ use {
         get_error_code,
         question::{
             build_self_paid_create_question_instruction, build_void_after_deadline_instruction,
-            create_payer, create_yes_no_arguments, get_question_address, get_test_routes,
-            set_up_with_fees, CreationArguments, Payer, RouteArguments, TestRoute,
+            create_payer, create_yes_no_arguments, get_question_address, get_test_route,
+            get_test_routes, set_up_with_fees, CreationArguments, Payer, RouteArguments,
         },
         TestEnv, DEVNET_USDC,
     },
@@ -30,13 +30,6 @@ fn create_question(
 
 fn set_up_with_every_fee() -> TestEnv {
     set_up_with_fees(|test_route| test_route.fee)
-}
-
-fn get_test_route(route: Route) -> TestRoute {
-    get_test_routes()
-        .into_iter()
-        .find(|test_route| test_route.route == route)
-        .unwrap()
 }
 
 #[test]

@@ -3,7 +3,7 @@ use {
     anchor_lang::{
         prelude::Pubkey,
         solana_program::{instruction::Instruction, system_program},
-        AnchorDeserialize, InstructionData, ToAccountMetas,
+        AnchorDeserialize, InstructionData, Space, ToAccountMetas,
     },
     anchor_spl::token::spl_token,
     opal::{
@@ -76,44 +76,58 @@ pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
     .0
 }
 
+/// A Panel configuration unlike the defaults, so a test can tell it from them.
+const NON_DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
+    attempt_interval: SECONDS_PER_HOUR,
+    minimum_confidence: 90,
+};
+
 /// A Route, with the creation arguments that make its instruction largest and
 /// a Fee to charge on it.
 #[derive(Clone, Debug)]
 pub struct TestRoute {
     pub route: Route,
+    pub has_panel_step: bool,
     /// Every optional field set.
     pub largest_arguments: CreationArguments,
-    /// Nonzero, and different on each Route.
+    /// In USDC minor units: nonzero, and different on each Route, so a test
+    /// can tell which Route's Fee was charged.
     pub fee: u64,
 }
 
+impl TestRoute {
+    /// The creation arguments with every optional field left to its default.
+    pub fn get_default_arguments(&self) -> CreationArguments {
+        create_yes_no_arguments(self.largest_arguments.route.clone())
+    }
+}
+
 /// Every Route. The exhaustive match makes a new Route variant fail to compile
-/// until it has its arguments and its Fee here, and every byte that decodes
+/// until it has its Steps, arguments and Fee here, and every byte that decodes
 /// as a Route puts that Route in the list.
 pub fn get_test_routes() -> Vec<TestRoute> {
-    let panel_config = Some(PanelConfig {
-        attempt_interval: SECONDS_PER_HOUR,
-        minimum_confidence: 90,
-    });
+    assert_eq!(
+        Route::INIT_SPACE,
+        1,
+        "a Route variant carries data, so it no longer decodes from one byte"
+    );
     (0..=u8::MAX)
         .filter_map(|byte| Route::try_from_slice(&[byte]).ok())
         .map(|route| {
-            let (route_arguments, panel_config, fee) = match route {
-                Route::IndependentPanel => {
-                    (RouteArguments::Independent, panel_config.clone(), 1_250_000)
-                }
-                Route::ReviewedPanel => (
-                    reviewed_panel(SECONDS_PER_HOUR),
-                    panel_config.clone(),
-                    2_000_000,
-                ),
-                Route::TrustedAttester => (trusted_attester(Pubkey::new_unique()), None, 500_000),
+            // 1.25, 2 and 0.5 USDC.
+            let (route_arguments, has_panel_step, fee) = match route {
+                Route::IndependentPanel => (RouteArguments::Independent, true, 1_250_000),
+                Route::ReviewedPanel => (reviewed_panel(SECONDS_PER_HOUR), true, 2_000_000),
+                Route::TrustedAttester => (trusted_attester(Pubkey::new_unique()), false, 500_000),
             };
             let mut largest_arguments = create_yes_no_arguments(route_arguments);
             largest_arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
-            largest_arguments.panel_config = panel_config;
+            if has_panel_step {
+                largest_arguments.panel_config = Some(NON_DEFAULT_PANEL_CONFIG);
+            }
             TestRoute {
                 route,
+                has_panel_step,
                 largest_arguments,
                 fee,
             }
@@ -121,13 +135,20 @@ pub fn get_test_routes() -> Vec<TestRoute> {
         .collect()
 }
 
-impl TestRoute {
-    pub fn has_panel_step(&self) -> bool {
-        self.largest_arguments.panel_config.is_some()
-    }
+pub fn get_test_routes_with_a_panel_step() -> Vec<TestRoute> {
+    get_test_routes()
+        .into_iter()
+        .filter(|test_route| test_route.has_panel_step)
+        .collect()
 }
 
-/// The Config's Fee for `route`.
+pub fn get_test_route(route: Route) -> TestRoute {
+    get_test_routes()
+        .into_iter()
+        .find(|test_route| test_route.route == route)
+        .unwrap()
+}
+
 fn get_fee_mut(params: &mut ConfigParams, route: Route) -> &mut u64 {
     match route {
         Route::IndependentPanel => &mut params.independent_panel_fee,

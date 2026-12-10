@@ -1,20 +1,21 @@
 mod common;
 
 use {
+    anchor_lang::prelude::Pubkey,
     common::{
         get_error_code, get_events,
         question::{
             build_create_question_instruction, build_request_attempt_instruction,
             build_self_paid_create_question_instruction, create_payer, create_question,
             create_yes_no_arguments, create_yes_no_question, get_question_address, get_test_routes,
-            reviewed_panel, set_up_with_zero_fees, CreationArguments, RouteArguments, TestRoute,
-            ASK_TIME, SECONDS_PER_DAY, SECONDS_PER_HOUR, SPECIFICATION,
+            reviewed_panel, set_up_with_zero_fees, CreationArguments, RouteArguments, ASK_TIME,
+            SECONDS_PER_DAY, SECONDS_PER_HOUR, SPECIFICATION,
         },
         TestEnv,
     },
     opal::{
-        error::OpalError, AttemptRequested, PanelConfig, Question, QuestionState, Route,
-        DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
+        error::OpalError, AttemptRequested, PanelConfig, Question, QuestionState, ReviewConfig,
+        Route, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
     },
     solana_signer::Signer,
 };
@@ -29,25 +30,24 @@ const DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
     minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
 };
 
-fn get_routes_with_a_panel_step() -> impl Iterator<Item = TestRoute> {
-    get_test_routes()
-        .into_iter()
-        .filter(TestRoute::has_panel_step)
-}
-
 #[test]
-fn integrator_creates_an_independent_panel_question_with_the_default_panel_config() {
+fn integrator_creates_a_reviewed_panel_question_with_the_default_panel_config() {
     let mut env = set_up_with_zero_fees();
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
     let id = 42;
+    let review_config = ReviewConfig {
+        reviewer: Pubkey::new_unique(),
+        reviewer_can_overrule: true,
+        review_window: SECONDS_PER_HOUR,
+    };
 
     let instruction = build_create_question_instruction(
         &env,
         &creator.pubkey(),
         &payer,
         id,
-        create_yes_no_arguments(RouteArguments::Independent),
+        create_yes_no_arguments(RouteArguments::Reviewed(review_config.clone())),
     );
     env.send_transaction(&[instruction], &[&payer.keypair, &creator])
         .unwrap();
@@ -59,7 +59,7 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_confi
         Question {
             creator: creator.pubkey(),
             state: QuestionState::Pending,
-            route: Route::IndependentPanel,
+            route: Route::ReviewedPanel,
             id,
             specification: SPECIFICATION,
             outcome_count: 2,
@@ -69,7 +69,7 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_confi
                 attempt_interval: 12 * SECONDS_PER_HOUR,
                 minimum_confidence: 67,
             }),
-            review_config: None,
+            review_config: Some(review_config),
             attest_config: None,
             counted_attempts: 0,
             request_number: 0,
@@ -105,27 +105,6 @@ fn creation_on_every_route_stores_its_step_configurations() {
         assert_eq!(stored.review_config, review_config);
         assert_eq!(stored.attest_config, attest_config);
         assert_eq!(stored.final_at, None);
-    }
-}
-
-#[test]
-fn creation_on_every_route_with_a_panel_step_stores_the_default_panel_config_if_given_none() {
-    let mut env = set_up_with_zero_fees();
-    for test_route in get_routes_with_a_panel_step() {
-        let arguments = CreationArguments {
-            panel_config: None,
-            ..test_route.largest_arguments
-        };
-
-        let question = create_question(&mut env, 1, arguments);
-
-        let stored = env.read_account::<Question>(&question);
-        assert_eq!(
-            stored.panel_config,
-            Some(DEFAULT_PANEL_CONFIG),
-            "{:?}",
-            test_route.route
-        );
     }
 }
 
@@ -173,9 +152,9 @@ fn get_creation_error(env: &mut TestEnv, arguments: CreationArguments) -> u32 {
 }
 
 #[test]
-fn creation_on_every_route_with_a_panel_step_refuses_invalid_config() {
+fn creation_on_every_route_refuses_config_out_of_range() {
     let mut env = set_up_with_zero_fees();
-    let refusals: [(ChangeArguments, OpalError); 10] = [
+    let question_config_refusals: [(ChangeArguments, OpalError); 6] = [
         (
             |arguments| arguments.question_config.outcome_count = 1,
             OpalError::InvalidOutcomeCount,
@@ -203,6 +182,8 @@ fn creation_on_every_route_with_a_panel_step_refuses_invalid_config() {
             },
             OpalError::InvalidDeadline,
         ),
+    ];
+    let panel_config_refusals: [(ChangeArguments, OpalError); 4] = [
         (
             |arguments| {
                 arguments.panel_config = Some(PanelConfig {
@@ -240,9 +221,13 @@ fn creation_on_every_route_with_a_panel_step_refuses_invalid_config() {
             OpalError::InvalidMinimumConfidence,
         ),
     ];
-    for test_route in get_routes_with_a_panel_step() {
+    for test_route in get_test_routes() {
+        let mut refusals = question_config_refusals.to_vec();
+        if test_route.has_panel_step {
+            refusals.extend(panel_config_refusals);
+        }
         for (change, error) in refusals {
-            let mut arguments = test_route.largest_arguments.clone();
+            let mut arguments = test_route.get_default_arguments();
             change(&mut arguments);
             let code = get_creation_error(&mut env, arguments.clone());
             assert_eq!(code, u32::from(error), "{arguments:?}");
@@ -265,16 +250,18 @@ fn creation_on_the_reviewed_panel_refuses_a_review_window_out_of_range() {
 }
 
 #[test]
-fn creation_on_every_route_with_a_panel_step_accepts_config_at_every_limit() {
+fn creation_on_every_route_accepts_config_at_every_limit() {
     let mut env = set_up_with_zero_fees();
     let payer = create_payer(&mut env, 0);
-    let limits: [ChangeArguments; 6] = [
+    let question_config_limits: [ChangeArguments; 4] = [
         |arguments| arguments.question_config.outcome_count = 32,
         |arguments| arguments.question_config.specification.length = 5_000,
         |arguments| arguments.question_config.deadline = Some(ASK_TIME + 1),
         |arguments| {
             arguments.question_config.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME)
         },
+    ];
+    let panel_config_limits: [ChangeArguments; 2] = [
         |arguments| {
             arguments.panel_config = Some(PanelConfig {
                 attempt_interval: MIN_ATTEMPT_INTERVAL,
@@ -289,9 +276,13 @@ fn creation_on_every_route_with_a_panel_step_accepts_config_at_every_limit() {
         },
     ];
     let mut accepted = Vec::new();
-    for test_route in get_routes_with_a_panel_step() {
+    for test_route in get_test_routes() {
+        let mut limits = question_config_limits.to_vec();
+        if test_route.has_panel_step {
+            limits.extend(panel_config_limits);
+        }
         for change in limits {
-            let mut arguments = test_route.largest_arguments.clone();
+            let mut arguments = test_route.get_default_arguments();
             change(&mut arguments);
             accepted.push(arguments);
         }
