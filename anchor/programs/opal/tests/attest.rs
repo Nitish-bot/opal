@@ -11,8 +11,8 @@ use {
         get_error_code, get_events,
         question::{
             build_create_question_instruction, create_payer, create_question,
-            create_yes_no_arguments, get_question_address, reviewed_panel, set_up_with_zero_fees,
-            trusted_attester, RouteArguments, ASK_TIME, SPECIFICATION,
+            create_yes_no_arguments, get_question_address, get_test_routes_with_a_panel_step,
+            set_up_with_zero_fees, trusted_attester, ASK_TIME, SPECIFICATION,
         },
         review::{overrule, veto},
         TestEnv,
@@ -159,11 +159,11 @@ fn attest_fails_once_the_question_is_not_pending() {
 }
 
 #[test]
-fn attest_fails_on_both_routes_with_a_panel_step() {
+fn attest_fails_on_every_route_with_a_panel_step() {
     let mut env = set_up_with_zero_fees();
     let anyone = env.create_funded_keypair();
-    for (id, route) in [(1, RouteArguments::Independent), (2, reviewed_panel(3600))] {
-        let question = create_question(&mut env, id, create_yes_no_arguments(route));
+    for (id, test_route) in (1..).zip(get_test_routes_with_a_panel_step()) {
+        let question = create_question(&mut env, id, test_route.default_arguments);
 
         let result = attest(&mut env, &question, &anyone, YES, ASK_TIME);
 

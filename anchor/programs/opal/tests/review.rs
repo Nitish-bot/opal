@@ -13,8 +13,9 @@ use {
         },
         get_error_code, get_events,
         question::{
-            build_void_after_deadline_instruction, create_question, create_yes_no_arguments,
-            set_up_with_zero_fees, RouteArguments, ASK_TIME, SECONDS_PER_DAY,
+            add_seconds, build_void_after_deadline_instruction, create_question,
+            create_yes_no_arguments, set_up_with_zero_fees, RouteArguments, ASK_TIME,
+            SECONDS_PER_DAY,
         },
         review::{overrule, veto},
         TestEnv,
@@ -28,10 +29,10 @@ use {
     solana_signer::Signer,
 };
 
-const REVIEW_WINDOW: i64 = 2 * SECONDS_PER_DAY;
+const REVIEW_WINDOW: u64 = 2 * SECONDS_PER_DAY;
 
 /// When the Review window of a Panel Answer posted at the Ask time ends.
-const REVIEW_WINDOW_END: i64 = ASK_TIME + REVIEW_WINDOW;
+const REVIEW_WINDOW_END: i64 = add_seconds(ASK_TIME, REVIEW_WINDOW);
 
 const YES: u8 = 0;
 
@@ -52,7 +53,7 @@ fn set_up_question_with_reviewer(
     let route = RouteArguments::Reviewed(ReviewConfig {
         reviewer: reviewer.pubkey(),
         reviewer_can_overrule,
-        review_window: REVIEW_WINDOW as u64,
+        review_window: REVIEW_WINDOW,
     });
     let question = create_question(&mut env, 1, create_yes_no_arguments(route));
     let anyone = env.create_funded_keypair();
@@ -135,7 +136,7 @@ fn every_posted_answer_moves_a_reviewed_panel_question_to_answered_until_its_win
             answer: VOID_ANSWER,
             decided_by: Decider::AttemptsExceeded,
             posted_at: third_attempt_time,
-            final_at: third_attempt_time + REVIEW_WINDOW,
+            final_at: add_seconds(third_attempt_time, REVIEW_WINDOW),
         },
     );
 
@@ -150,7 +151,7 @@ fn every_posted_answer_moves_a_reviewed_panel_question_to_answered_until_its_win
             answer: VOID_ANSWER,
             decided_by: Decider::DeadlineExceeded,
             posted_at: DEADLINE,
-            final_at: DEADLINE + REVIEW_WINDOW,
+            final_at: add_seconds(DEADLINE, REVIEW_WINDOW),
         },
     );
 }
@@ -318,7 +319,7 @@ fn anyone_finalizes_an_answered_question_once_final_at_has_passed() {
 fn a_void_answer_after_the_deadline_can_be_overruled_in_its_window() {
     let (mut env, question, reviewer, anyone) = set_up_reviewed_question();
     void_after_deadline(&mut env, &question, &anyone);
-    let overrule_time = DEADLINE + REVIEW_WINDOW - 1;
+    let overrule_time = add_seconds(DEADLINE, REVIEW_WINDOW) - 1;
     env.set_unix_timestamp(overrule_time);
 
     overrule(&mut env, &question, &reviewer, YES).unwrap();

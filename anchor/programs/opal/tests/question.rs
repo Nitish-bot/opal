@@ -5,11 +5,11 @@ use {
     common::{
         get_error_code, get_events,
         question::{
-            build_create_question_instruction, build_request_attempt_instruction,
+            add_seconds, build_create_question_instruction, build_request_attempt_instruction,
             build_self_paid_create_question_instruction, create_payer, create_question,
             create_yes_no_arguments, create_yes_no_question, get_question_address, get_test_routes,
-            reviewed_panel, set_up_with_zero_fees, CreationArguments, RouteArguments, ASK_TIME,
-            SECONDS_PER_DAY, SECONDS_PER_HOUR, SPECIFICATION,
+            reviewed_panel, set_up_with_zero_fees, CreationArguments, RouteArguments, TestRoute,
+            ASK_TIME, SECONDS_PER_DAY, SECONDS_PER_HOUR, SPECIFICATION,
         },
         TestEnv,
     },
@@ -23,7 +23,7 @@ use {
 const MIN_ATTEMPT_INTERVAL: u64 = 15 * 60;
 const MAX_ATTEMPT_INTERVAL: u64 = 10 * 24 * SECONDS_PER_HOUR;
 const MAX_REVIEW_WINDOW: u64 = 10 * 24 * SECONDS_PER_HOUR;
-const MAX_DEADLINE_AFTER_ASK_TIME: i64 = 100 * 365 * SECONDS_PER_DAY;
+const MAX_DEADLINE_AFTER_ASK_TIME: u64 = 100 * 365 * SECONDS_PER_DAY;
 
 const DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
     attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
@@ -64,7 +64,7 @@ fn integrator_creates_a_reviewed_panel_question_with_the_default_panel_config() 
             specification: SPECIFICATION,
             outcome_count: 2,
             ask_time: ASK_TIME,
-            deadline: ASK_TIME + 7 * SECONDS_PER_DAY,
+            deadline: add_seconds(ASK_TIME, 7 * SECONDS_PER_DAY),
             panel_config: Some(PanelConfig {
                 attempt_interval: 12 * SECONDS_PER_HOUR,
                 minimum_confidence: 67,
@@ -151,6 +151,21 @@ fn get_creation_error(env: &mut TestEnv, arguments: CreationArguments) -> u32 {
     get_error_code(env.send_transaction(&[instruction], &[&payer.keypair]))
 }
 
+/// The changes that apply on `test_route`: those to the Question
+/// configuration on every Route, and those to the Panel configuration on a
+/// Route with a Panel Step.
+fn get_changes_for_route<Change: Copy>(
+    test_route: &TestRoute,
+    question_config_changes: &[Change],
+    panel_config_changes: &[Change],
+) -> Vec<Change> {
+    let mut changes = question_config_changes.to_vec();
+    if test_route.has_panel_step {
+        changes.extend_from_slice(panel_config_changes);
+    }
+    changes
+}
+
 #[test]
 fn creation_on_every_route_refuses_config_out_of_range() {
     let mut env = set_up_with_zero_fees();
@@ -178,7 +193,7 @@ fn creation_on_every_route_refuses_config_out_of_range() {
         (
             |arguments| {
                 arguments.question_config.deadline =
-                    Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME + 1)
+                    Some(add_seconds(ASK_TIME, MAX_DEADLINE_AFTER_ASK_TIME + 1))
             },
             OpalError::InvalidDeadline,
         ),
@@ -222,12 +237,13 @@ fn creation_on_every_route_refuses_config_out_of_range() {
         ),
     ];
     for test_route in get_test_routes() {
-        let mut refusals = question_config_refusals.to_vec();
-        if test_route.has_panel_step {
-            refusals.extend(panel_config_refusals);
-        }
+        let refusals = get_changes_for_route(
+            &test_route,
+            &question_config_refusals,
+            &panel_config_refusals,
+        );
         for (change, error) in refusals {
-            let mut arguments = test_route.get_default_arguments();
+            let mut arguments = test_route.default_arguments.clone();
             change(&mut arguments);
             let code = get_creation_error(&mut env, arguments.clone());
             assert_eq!(code, u32::from(error), "{arguments:?}");
@@ -258,7 +274,8 @@ fn creation_on_every_route_accepts_config_at_every_limit() {
         |arguments| arguments.question_config.specification.length = 5_000,
         |arguments| arguments.question_config.deadline = Some(ASK_TIME + 1),
         |arguments| {
-            arguments.question_config.deadline = Some(ASK_TIME + MAX_DEADLINE_AFTER_ASK_TIME)
+            arguments.question_config.deadline =
+                Some(add_seconds(ASK_TIME, MAX_DEADLINE_AFTER_ASK_TIME))
         },
     ];
     let panel_config_limits: [ChangeArguments; 2] = [
@@ -277,12 +294,10 @@ fn creation_on_every_route_accepts_config_at_every_limit() {
     ];
     let mut accepted = Vec::new();
     for test_route in get_test_routes() {
-        let mut limits = question_config_limits.to_vec();
-        if test_route.has_panel_step {
-            limits.extend(panel_config_limits);
-        }
+        let limits =
+            get_changes_for_route(&test_route, &question_config_limits, &panel_config_limits);
         for change in limits {
-            let mut arguments = test_route.get_default_arguments();
+            let mut arguments = test_route.default_arguments.clone();
             change(&mut arguments);
             accepted.push(arguments);
         }

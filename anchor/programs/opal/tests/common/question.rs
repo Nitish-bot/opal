@@ -16,7 +16,14 @@ use {
 pub const ASK_TIME: i64 = 1_800_000_000;
 
 pub const SECONDS_PER_HOUR: u64 = 60 * 60;
-pub const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
+pub const SECONDS_PER_DAY: u64 = 24 * SECONDS_PER_HOUR;
+
+/// The time `seconds` after `timestamp`. A duration is a `u64` and a
+/// timestamp an `i64`, as in Opal. Every duration in the tests is far below
+/// `i64::MAX`, so the cast keeps its value.
+pub const fn add_seconds(timestamp: i64, seconds: u64) -> i64 {
+    timestamp + seconds as i64
+}
 
 pub const SPECIFICATION: Specification = Specification {
     arweave_transaction_id: [7; 32],
@@ -82,24 +89,18 @@ const NON_DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
     minimum_confidence: 90,
 };
 
-/// A Route, with the creation arguments that make its instruction largest and
-/// a Fee to charge on it.
+/// A Route, with creation arguments for it and a Fee to charge on it.
 #[derive(Clone, Debug)]
 pub struct TestRoute {
     pub route: Route,
     pub has_panel_step: bool,
-    /// Every optional field set.
+    /// Every optional field left to its default.
+    pub default_arguments: CreationArguments,
+    /// Every optional field set, which makes the creation instruction largest.
     pub largest_arguments: CreationArguments,
     /// In USDC minor units: nonzero, and different on each Route, so a test
     /// can tell which Route's Fee was charged.
     pub fee: u64,
-}
-
-impl TestRoute {
-    /// The creation arguments with every optional field left to its default.
-    pub fn get_default_arguments(&self) -> CreationArguments {
-        create_yes_no_arguments(self.largest_arguments.route.clone())
-    }
 }
 
 /// Every Route. The exhaustive match makes a new Route variant fail to compile
@@ -120,14 +121,17 @@ pub fn get_test_routes() -> Vec<TestRoute> {
                 Route::ReviewedPanel => (reviewed_panel(SECONDS_PER_HOUR), true, 2_000_000),
                 Route::TrustedAttester => (trusted_attester(Pubkey::new_unique()), false, 500_000),
             };
-            let mut largest_arguments = create_yes_no_arguments(route_arguments);
-            largest_arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
+            let default_arguments = create_yes_no_arguments(route_arguments);
+            let mut largest_arguments = default_arguments.clone();
+            largest_arguments.question_config.deadline =
+                Some(add_seconds(ASK_TIME, SECONDS_PER_DAY));
             if has_panel_step {
                 largest_arguments.panel_config = Some(NON_DEFAULT_PANEL_CONFIG);
             }
             TestRoute {
                 route,
                 has_panel_step,
+                default_arguments,
                 largest_arguments,
                 fee,
             }
