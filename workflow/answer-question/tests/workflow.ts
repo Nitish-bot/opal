@@ -75,7 +75,7 @@ export type DecisionsRequestBody = {
 	questions: { outcome: { instructions: string; criteria: Record<string, string> } }
 }
 
-export type ReceivedRequest = {
+type ReceivedRequest = {
 	url: string
 	headers: Headers
 	body: string
@@ -86,9 +86,9 @@ export type ReceivedRequest = {
  * `storeSpecification`, one file for every transaction ID, or nothing, at an
  * address no server listens on.
  */
-export type GatewayReply = 'stored' | { file: Uint8Array } | 'unreachable'
+type GatewayReply = 'stored' | { file: Uint8Array } | 'unreachable'
 
-export type ParallelReply = {
+type ParallelReply = {
 	body: unknown
 	status?: number
 	delayMilliseconds?: number
@@ -162,7 +162,10 @@ const startArweaveStandIn = () => {
 				return file ? new Response(file) : notFound()
 			},
 		},
-		fetch: notFound,
+		fetch: async (request) => {
+			await receive(requests, request)
+			return notFound()
+		},
 	})
 	const unreachableUrl = `http://127.0.0.1:${getFreePort()}`
 
@@ -199,16 +202,19 @@ const startParallelStandIn = () => {
 		idleTimeout: 0,
 		routes: {
 			'/:reply': async (request) => {
+				await receive(requests, request)
 				const reply = replies.get(request.params.reply)
 				if (!reply) {
 					return notFound()
 				}
-				await receive(requests, request)
 				await Bun.sleep(reply.delayMilliseconds ?? 0)
 				return Response.json(reply.body, { status: reply.status ?? 200 })
 			},
 		},
-		fetch: notFound,
+		fetch: async (request) => {
+			await receive(requests, request)
+			return notFound()
+		},
 	})
 
 	const getDecisionsUrl = (reply: ParallelReply) => {
@@ -226,30 +232,34 @@ const startParallelStandIn = () => {
  */
 export const startWorkflow = async () => {
 	const environment = await startSurfpoolWithOpal()
-	const arweave = startArweaveStandIn()
-	const parallel = startParallelStandIn()
-	const stop = () => {
-		environment.surfpool.stop()
-		arweave.server.stop(true)
-		parallel.server.stop(true)
-	}
 	const { surfpool, solana, integrator, treasury } = environment
-
-	/** Writes a workflow config pointing at the stand-ins, replying as given, and returns its path. */
-	const writeConfig = async ({ gateways, parallel: parallelReply }: Required<Replies>) => {
-		const path = join(await mkdtemp(join(tmpdir(), 'opal-workflow-')), 'config.json')
-		await Bun.write(
-			path,
-			JSON.stringify({
-				...devnetConfig,
-				arweaveGateways: gateways.map(arweave.getGatewayUrl),
-				parallelDecisionsUrl: parallel.getDecisionsUrl(parallelReply),
-			}),
-		)
-		return path
+	const stoppers = [() => surfpool.stop()]
+	const stop = () => {
+		for (const stopper of stoppers) {
+			stopper()
+		}
 	}
 
 	try {
+		const arweaveStandIn = startArweaveStandIn()
+		stoppers.push(() => arweaveStandIn.server.stop(true))
+		const parallelStandIn = startParallelStandIn()
+		stoppers.push(() => parallelStandIn.server.stop(true))
+
+		/** Writes a workflow config pointing at the stand-ins, replying as given, and returns its path. */
+		const writeConfig = async ({ gateways, parallel }: Required<Replies>) => {
+			const path = join(await mkdtemp(join(tmpdir(), 'opal-workflow-')), 'config.json')
+			await Bun.write(
+				path,
+				JSON.stringify({
+					...devnetConfig,
+					arweaveGateways: gateways.map(arweaveStandIn.getGatewayUrl),
+					parallelDecisionsUrl: parallelStandIn.getDecisionsUrl(parallel),
+				}),
+			)
+			return path
+		}
+
 		const transmitter = await createKeyPairSignerFromBytes(
 			getBase58Encoder().encode(process.env.CRE_SOLANA_PRIVATE_KEY ?? ''),
 		)
@@ -260,7 +270,7 @@ export const startWorkflow = async () => {
 		/** Creates a Question asked now. */
 		const ask = async ({
 			routeInput = { route: Route.IndependentPanel },
-			specification = arweave.storeSpecification(encodeSpecification(SPECIFICATION)),
+			specification = arweaveStandIn.storeSpecification(encodeSpecification(SPECIFICATION)),
 			outcomeCount = SPECIFICATION.outcomes.length,
 			deadline,
 		}: AskInput = {}) => {
@@ -283,8 +293,8 @@ export const startWorkflow = async () => {
 		const run = async ({ question, signature }: AttemptRequest, replies: Replies = {}): Promise<Run> => {
 			const configPath =
 				replies.gateways || replies.parallel ? await writeConfig({ ...DEFAULT_REPLIES, ...replies }) : defaultConfigPath
-			const arweaveRequestCount = arweave.requests.length
-			const parallelRequestCount = parallel.requests.length
+			const arweaveRequestCount = arweaveStandIn.requests.length
+			const parallelRequestCount = parallelStandIn.requests.length
 			const simulation = await simulate({
 				target: TARGET,
 				transactionSignature: signature,
@@ -295,8 +305,8 @@ export const startWorkflow = async () => {
 			assert.equal(simulation.exitCode, 0, simulation.output)
 			return {
 				question: (await fetchQuestion(solana.rpc, question)).data,
-				arweaveRequests: arweave.requests.slice(arweaveRequestCount),
-				parallelRequests: parallel.requests.slice(parallelRequestCount),
+				arweaveRequests: arweaveStandIn.requests.slice(arweaveRequestCount),
+				parallelRequests: parallelStandIn.requests.slice(parallelRequestCount),
 				logs: simulation.output,
 			}
 		}
@@ -306,8 +316,8 @@ export const startWorkflow = async () => {
 			parallelApiKey,
 			// For processes that run the workflow themselves, with the stand-ins' default replies.
 			defaultConfigPath,
-			parallelRequests: parallel.requests,
-			storeSpecification: arweave.storeSpecification,
+			parallelRequests: parallelStandIn.requests,
+			storeSpecification: arweaveStandIn.storeSpecification,
 			ask,
 			requestAttempt,
 			run,
