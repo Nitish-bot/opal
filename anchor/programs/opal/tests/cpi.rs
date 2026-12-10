@@ -10,12 +10,13 @@ use {
     common::{
         get_config_address,
         question::{
-            create_payer, create_question, create_yes_no_arguments, get_question_address,
-            set_up_with_zero_fees, trusted_attester, CreationArguments, RouteArguments, ASK_TIME,
+            build_create_question_instruction, create_payer, create_question,
+            create_yes_no_arguments, get_question_address, get_test_routes, set_up_with_zero_fees,
+            trusted_attester, ASK_TIME,
         },
         TestEnv,
     },
-    opal::{Decider, Question, QuestionState, ReviewConfig, Route},
+    opal::{Decider, Question, QuestionState},
     opal_test_caller::{ATTESTER_SEED, CREATOR_SEED},
     solana_signer::Signer,
 };
@@ -40,21 +41,15 @@ fn integrator_program_creates_questions_on_every_route_through_a_cpi_signed_by_i
     let payer = create_payer(&mut env, 0);
     let (caller_pda, _) = Pubkey::find_program_address(&[CREATOR_SEED], &opal_test_caller::ID);
     let config = env.read_config();
-    let reviewed_panel = RouteArguments::Reviewed(ReviewConfig {
-        reviewer: Pubkey::new_unique(),
-        reviewer_can_overrule: false,
-        review_window: 60,
-    });
 
-    for (id, route, stored_route) in [
-        (7, RouteArguments::Independent, Route::IndependentPanel),
-        (8, reviewed_panel, Route::ReviewedPanel),
-        (
-            9,
-            trusted_attester(Pubkey::new_unique()),
-            Route::TrustedAttester,
-        ),
-    ] {
+    for (id, test_route) in (1..).zip(get_test_routes()) {
+        let opal_instruction = build_create_question_instruction(
+            &env,
+            &caller_pda,
+            &payer,
+            id,
+            test_route.largest_arguments,
+        );
         let accounts = opal_test_caller::accounts::CreateQuestionAccountConstraints {
             creator: caller_pda,
             payer: payer.keypair.pubkey(),
@@ -67,38 +62,10 @@ fn integrator_program_creates_questions_on_every_route_through_a_cpi_signed_by_i
             system_program: system_program::ID,
             opal_program: opal::ID,
         };
-        let CreationArguments {
-            question_config,
-            panel_config,
-            route,
-        } = create_yes_no_arguments(route);
-        let data = match route {
-            RouteArguments::Independent => {
-                opal_test_caller::instruction::CreateIndependentPanelQuestion {
-                    id,
-                    question_config,
-                    panel_config,
-                }
-                .data()
-            }
-            RouteArguments::Reviewed(review_config) => {
-                opal_test_caller::instruction::CreateReviewedPanelQuestion {
-                    id,
-                    question_config,
-                    panel_config,
-                    review_config,
-                }
-                .data()
-            }
-            RouteArguments::TrustedAttester(attest_config) => {
-                opal_test_caller::instruction::CreateTrustedAttesterQuestion {
-                    id,
-                    question_config,
-                    attest_config,
-                }
-                .data()
-            }
-        };
+        let data = opal_test_caller::instruction::CreateQuestion {
+            instruction_data: opal_instruction.data,
+        }
+        .data();
         let instruction = Instruction::new_with_bytes(
             opal_test_caller::ID,
             &data,
@@ -109,7 +76,7 @@ fn integrator_program_creates_questions_on_every_route_through_a_cpi_signed_by_i
 
         let question = env.read_account::<Question>(&get_question_address(&caller_pda, id));
         assert_eq!(question.creator, caller_pda);
-        assert_eq!(question.route, stored_route);
+        assert_eq!(question.route, test_route.route);
     }
 }
 

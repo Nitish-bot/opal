@@ -1,27 +1,24 @@
 mod common;
 
 use {
-    anchor_lang::prelude::Pubkey,
     common::{
         get_error_code, get_events,
         question::{
             build_create_question_instruction, build_request_attempt_instruction,
             build_self_paid_create_question_instruction, create_payer, create_question,
-            create_yes_no_arguments, create_yes_no_question, get_question_address, reviewed_panel,
-            set_up_with_zero_fees, trusted_attester, CreationArguments, RouteArguments, ASK_TIME,
-            SPECIFICATION,
+            create_yes_no_arguments, create_yes_no_question, get_question_address, get_test_routes,
+            reviewed_panel, set_up_with_zero_fees, CreationArguments, RouteArguments, TestRoute,
+            ASK_TIME, SECONDS_PER_DAY, SECONDS_PER_HOUR, SPECIFICATION,
         },
         TestEnv,
     },
     opal::{
-        error::OpalError, AttemptRequested, PanelConfig, Question, QuestionState, ReviewConfig,
-        Route, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
+        error::OpalError, AttemptRequested, PanelConfig, Question, QuestionState, Route,
+        DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
     },
     solana_signer::Signer,
 };
 
-const SECONDS_PER_HOUR: u64 = 60 * 60;
-const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 const MIN_ATTEMPT_INTERVAL: u64 = 15 * 60;
 const MAX_ATTEMPT_INTERVAL: u64 = 10 * 24 * SECONDS_PER_HOUR;
 const MAX_REVIEW_WINDOW: u64 = 10 * 24 * SECONDS_PER_HOUR;
@@ -32,11 +29,10 @@ const DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
     minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
 };
 
-fn both_routes() -> [RouteArguments; 2] {
-    [
-        RouteArguments::Independent,
-        reviewed_panel(SECONDS_PER_HOUR),
-    ]
+fn get_routes_with_a_panel_step() -> impl Iterator<Item = TestRoute> {
+    get_test_routes()
+        .into_iter()
+        .filter(TestRoute::has_panel_step)
 }
 
 #[test]
@@ -89,47 +85,47 @@ fn integrator_creates_an_independent_panel_question_with_the_default_panel_confi
 }
 
 #[test]
-fn creation_on_either_route_stores_its_step_configurations_with_or_without_a_panel_config() {
+fn creation_on_every_route_stores_its_step_configurations() {
     let mut env = set_up_with_zero_fees();
-    let supplied_panel_config = PanelConfig {
-        attempt_interval: SECONDS_PER_HOUR,
-        minimum_confidence: 90,
-    };
-    let review_config = ReviewConfig {
-        reviewer: Pubkey::new_unique(),
-        reviewer_can_overrule: true,
-        review_window: 2 * SECONDS_PER_HOUR,
-    };
-    let routes = [
-        (RouteArguments::Independent, Route::IndependentPanel, None),
-        (
-            RouteArguments::Reviewed(review_config.clone()),
-            Route::ReviewedPanel,
-            Some(review_config),
-        ),
-    ];
-    for (route, stored_route, stored_review_config) in routes {
-        for (panel_config, stored_panel_config) in [
-            (None, DEFAULT_PANEL_CONFIG),
-            (
-                Some(supplied_panel_config.clone()),
-                supplied_panel_config.clone(),
-            ),
-        ] {
-            let arguments = CreationArguments {
-                panel_config,
-                ..create_yes_no_arguments(route.clone())
-            };
+    for test_route in get_test_routes() {
+        let arguments = test_route.largest_arguments;
+        let (review_config, attest_config) = match arguments.route.clone() {
+            RouteArguments::Independent => (None, None),
+            RouteArguments::Reviewed(review_config) => (Some(review_config), None),
+            RouteArguments::TrustedAttester(attest_config) => (None, Some(attest_config)),
+        };
 
-            let question = create_question(&mut env, 1, arguments);
+        let question = create_question(&mut env, 1, arguments.clone());
 
-            let stored = env.read_account::<Question>(&question);
-            assert_eq!(stored.state, QuestionState::Pending);
-            assert_eq!(stored.route, stored_route);
-            assert_eq!(stored.panel_config, Some(stored_panel_config));
-            assert_eq!(stored.review_config, stored_review_config);
-            assert_eq!(stored.final_at, None);
-        }
+        let stored = env.read_account::<Question>(&question);
+        assert_eq!(stored.state, QuestionState::Pending);
+        assert_eq!(stored.route, test_route.route);
+        assert_eq!(Some(stored.deadline), arguments.question_config.deadline);
+        assert_eq!(stored.panel_config, arguments.panel_config);
+        assert_eq!(stored.review_config, review_config);
+        assert_eq!(stored.attest_config, attest_config);
+        assert_eq!(stored.final_at, None);
+    }
+}
+
+#[test]
+fn creation_on_every_route_with_a_panel_step_stores_the_default_panel_config_if_given_none() {
+    let mut env = set_up_with_zero_fees();
+    for test_route in get_routes_with_a_panel_step() {
+        let arguments = CreationArguments {
+            panel_config: None,
+            ..test_route.largest_arguments
+        };
+
+        let question = create_question(&mut env, 1, arguments);
+
+        let stored = env.read_account::<Question>(&question);
+        assert_eq!(
+            stored.panel_config,
+            Some(DEFAULT_PANEL_CONFIG),
+            "{:?}",
+            test_route.route
+        );
     }
 }
 
@@ -177,7 +173,7 @@ fn get_creation_error(env: &mut TestEnv, arguments: CreationArguments) -> u32 {
 }
 
 #[test]
-fn creation_on_either_route_refuses_invalid_config() {
+fn creation_on_every_route_with_a_panel_step_refuses_invalid_config() {
     let mut env = set_up_with_zero_fees();
     let refusals: [(ChangeArguments, OpalError); 10] = [
         (
@@ -244,9 +240,9 @@ fn creation_on_either_route_refuses_invalid_config() {
             OpalError::InvalidMinimumConfidence,
         ),
     ];
-    for route in both_routes() {
+    for test_route in get_routes_with_a_panel_step() {
         for (change, error) in refusals {
-            let mut arguments = create_yes_no_arguments(route.clone());
+            let mut arguments = test_route.largest_arguments.clone();
             change(&mut arguments);
             let code = get_creation_error(&mut env, arguments.clone());
             assert_eq!(code, u32::from(error), "{arguments:?}");
@@ -269,7 +265,7 @@ fn creation_on_the_reviewed_panel_refuses_a_review_window_out_of_range() {
 }
 
 #[test]
-fn creation_on_either_route_accepts_config_at_every_limit() {
+fn creation_on_every_route_with_a_panel_step_accepts_config_at_every_limit() {
     let mut env = set_up_with_zero_fees();
     let payer = create_payer(&mut env, 0);
     let limits: [ChangeArguments; 6] = [
@@ -293,9 +289,9 @@ fn creation_on_either_route_accepts_config_at_every_limit() {
         },
     ];
     let mut accepted = Vec::new();
-    for route in both_routes() {
+    for test_route in get_routes_with_a_panel_step() {
         for change in limits {
-            let mut arguments = create_yes_no_arguments(route.clone());
+            let mut arguments = test_route.largest_arguments.clone();
             change(&mut arguments);
             accepted.push(arguments);
         }
@@ -321,25 +317,16 @@ fn creation_on_every_route_fits_in_700_bytes_of_a_legacy_transaction() {
     let mut env = set_up_with_zero_fees();
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
-    let panel_config = PanelConfig {
-        attempt_interval: SECONDS_PER_HOUR,
-        minimum_confidence: 90,
-    };
-    let routes = [
-        RouteArguments::Independent,
-        reviewed_panel(SECONDS_PER_HOUR),
-        trusted_attester(Pubkey::new_unique()),
-    ];
 
-    for (id, route) in (1..).zip(routes) {
-        // A separate creator and payer, and every optional field set.
-        let mut arguments = create_yes_no_arguments(route.clone());
-        arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
-        if !matches!(route, RouteArguments::TrustedAttester(_)) {
-            arguments.panel_config = Some(panel_config.clone());
-        }
-        let instruction =
-            build_create_question_instruction(&env, &creator.pubkey(), &payer, id, arguments);
+    // A separate creator and payer, and every optional field set.
+    for (id, test_route) in (1..).zip(get_test_routes()) {
+        let instruction = build_create_question_instruction(
+            &env,
+            &creator.pubkey(),
+            &payer,
+            id,
+            test_route.largest_arguments,
+        );
 
         let transaction = env.build_transaction(&[instruction], &[&payer.keypair, &creator]);
 
@@ -347,7 +334,8 @@ fn creation_on_every_route_fits_in_700_bytes_of_a_legacy_transaction() {
         let size = 1 + 64 * transaction.signatures.len() + transaction.message.serialize().len();
         assert!(
             size <= MAXIMUM_CREATION_TRANSACTION_SIZE,
-            "{route:?}: {size} bytes"
+            "{:?}: {size} bytes",
+            test_route.route
         );
         env.svm.send_transaction(transaction).unwrap();
     }

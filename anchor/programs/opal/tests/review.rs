@@ -14,7 +14,7 @@ use {
         get_error_code, get_events,
         question::{
             build_void_after_deadline_instruction, create_question, create_yes_no_arguments,
-            set_up_with_zero_fees, RouteArguments, ASK_TIME,
+            set_up_with_zero_fees, RouteArguments, ASK_TIME, SECONDS_PER_DAY,
         },
         review::{overrule, veto},
         TestEnv,
@@ -27,8 +27,6 @@ use {
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
-
-const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 
 const REVIEW_WINDOW: i64 = 2 * SECONDS_PER_DAY;
 

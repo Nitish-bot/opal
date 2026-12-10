@@ -3,15 +3,20 @@ use {
     anchor_lang::{
         prelude::Pubkey,
         solana_program::{instruction::Instruction, system_program},
-        InstructionData, ToAccountMetas,
+        AnchorDeserialize, InstructionData, ToAccountMetas,
     },
     anchor_spl::token::spl_token,
-    opal::{AttestConfig, ConfigParams, PanelConfig, QuestionConfig, ReviewConfig, Specification},
+    opal::{
+        AttestConfig, ConfigParams, PanelConfig, QuestionConfig, ReviewConfig, Route, Specification,
+    },
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
 pub const ASK_TIME: i64 = 1_800_000_000;
+
+pub const SECONDS_PER_HOUR: u64 = 60 * 60;
+pub const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 
 pub const SPECIFICATION: Specification = Specification {
     arweave_transaction_id: [7; 32],
@@ -71,23 +76,78 @@ pub fn get_question_address(creator: &Pubkey, id: u64) -> Pubkey {
     .0
 }
 
-pub fn set_up_with_zero_fees() -> TestEnv {
-    set_up_with_fees(0, 0, 0)
+/// A Route, with the creation arguments that make its instruction largest and
+/// a Fee to charge on it.
+#[derive(Clone, Debug)]
+pub struct TestRoute {
+    pub route: Route,
+    /// Every optional field set.
+    pub largest_arguments: CreationArguments,
+    /// Nonzero, and different on each Route.
+    pub fee: u64,
 }
 
-pub fn set_up_with_fees(
-    independent_panel_fee: u64,
-    reviewed_panel_fee: u64,
-    trusted_attester_fee: u64,
-) -> TestEnv {
-    let mut env = TestEnv::new();
-    let params = create_mock_forwarder_config_params(&mut env);
-    env.initialize_config(ConfigParams {
-        independent_panel_fee,
-        reviewed_panel_fee,
-        trusted_attester_fee,
-        ..params
+/// Every Route. The exhaustive match makes a new Route variant fail to compile
+/// until it has its arguments and its Fee here, and every byte that decodes
+/// as a Route puts that Route in the list.
+pub fn get_test_routes() -> Vec<TestRoute> {
+    let panel_config = Some(PanelConfig {
+        attempt_interval: SECONDS_PER_HOUR,
+        minimum_confidence: 90,
     });
+    (0..=u8::MAX)
+        .filter_map(|byte| Route::try_from_slice(&[byte]).ok())
+        .map(|route| {
+            let (route_arguments, panel_config, fee) = match route {
+                Route::IndependentPanel => {
+                    (RouteArguments::Independent, panel_config.clone(), 1_250_000)
+                }
+                Route::ReviewedPanel => (
+                    reviewed_panel(SECONDS_PER_HOUR),
+                    panel_config.clone(),
+                    2_000_000,
+                ),
+                Route::TrustedAttester => (trusted_attester(Pubkey::new_unique()), None, 500_000),
+            };
+            let mut largest_arguments = create_yes_no_arguments(route_arguments);
+            largest_arguments.question_config.deadline = Some(ASK_TIME + SECONDS_PER_DAY);
+            largest_arguments.panel_config = panel_config;
+            TestRoute {
+                route,
+                largest_arguments,
+                fee,
+            }
+        })
+        .collect()
+}
+
+impl TestRoute {
+    pub fn has_panel_step(&self) -> bool {
+        self.largest_arguments.panel_config.is_some()
+    }
+}
+
+/// The Config's Fee for `route`.
+fn get_fee_mut(params: &mut ConfigParams, route: Route) -> &mut u64 {
+    match route {
+        Route::IndependentPanel => &mut params.independent_panel_fee,
+        Route::ReviewedPanel => &mut params.reviewed_panel_fee,
+        Route::TrustedAttester => &mut params.trusted_attester_fee,
+    }
+}
+
+pub fn set_up_with_zero_fees() -> TestEnv {
+    set_up_with_fees(|_| 0)
+}
+
+/// Sets up a Config whose Fee on each Route is `get_fee` of that Route.
+pub fn set_up_with_fees(get_fee: impl Fn(&TestRoute) -> u64) -> TestEnv {
+    let mut env = TestEnv::new();
+    let mut params = create_mock_forwarder_config_params(&mut env);
+    for test_route in get_test_routes() {
+        *get_fee_mut(&mut params, test_route.route) = get_fee(&test_route);
+    }
+    env.initialize_config(params);
     env
 }
 
