@@ -23,7 +23,7 @@ The TypeScript CRE workflow in `workflow/answer-question/` turns each `AttemptRe
 7. If Parallel picks an Outcome's criterion key exactly, with a probability of at least the minimum confidence in the Question's Panel configuration, compared as `probability >= minimum / 100`, the Answer byte is that Outcome's index. `unknown`, any other key, a lower probability or a refusal makes it 255, "no Answer".
 8. It writes the 5-byte report, the request number from the event then the Answer byte, through the forwarder, listing the forwarder state, the forwarder's authority for Opal, the Question and the Config in that order.
 
-The workflow's config, `config.devnet.json` for devnet, names the Config account, the forwarder state, the forwarder's authority for Opal, the Arweave gateways in the order the run tries them, and Parallel's Decisions URL. The forwarder's authority is configured rather than derived: `@solana/addresses` derives PDAs with `crypto.subtle`, which CRE's QuickJS runtime lacks. The workflow's name, `answer-question` in `workflow.yaml`, reaches Opal in each report's metadata as the first 10 hex characters of its SHA-256, so Opal's Config must hold that encoding.
+The workflow's config, `config.devnet.json` for devnet, names the Config account, the forwarder state, the forwarder's authority for Opal, the Arweave gateways in the order the run tries them, and Parallel's Decisions URL. The Config's address and the forwarder's authority are configured rather than derived: `@solana/addresses` derives PDAs with `crypto.subtle`, which CRE's QuickJS runtime lacks. The devnet tools check both against Opal's program ID, as [Running Opal on Devnet](#running-opal-on-devnet) describes. The workflow's name, `answer-question` in `workflow.yaml`, reaches Opal in each report's metadata as the first 10 hex characters of its SHA-256, so Opal's Config must hold that encoding.
 
 ## Building and Testing
 
@@ -90,9 +90,9 @@ Running the workflow on a CRE DON needs Chainlink's Early Access approval. Until
 
 The tools in `workflow/answer-question/devnet/` run from `workflow/answer-question/`. Those that sign use a keypair file in the Solana CLI's format, `~/.config/solana/id.json` unless `--keypair` names another, and all of them use the RPC that `DEVNET_RPC_URL` names in `workflow/.env`, with `ws` in place of `http` for subscriptions. Without it they use devnet's public RPC, but the simulator the runner starts fails. `--rpc` names another RPC for the tools themselves, and their subscriptions follow it, with `ws` in place of `http`, unless `--rpc-subscriptions` names another.
 
-### Deploying Opal and Its Config
+`initialize-config`, `ask` and the runner read the workflow config that `workflow.yaml` names, and `initialize-config` and the runner read the one `--config` names instead. `devnet/addresses.ts` derives the Config's address from Opal's program ID, and the forwarder's authority for Opal from the program ID and the config's forwarder state. If the config holds another value for either, these tools refuse to start, naming the field and the value it should hold, so a redeploy under a new program ID can't leave the workflow reading another account, or naming a forwarder authority for which Opal refuses every report with `WrongForwarderAuthority`. They take the program ID from the generated client, so they also refuse to start until the client and bindings are regenerated for the program ID in `anchor/idls/opal.json`.
 
-The devnet program at `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji` runs an older build, whose Config holds a single Fee that this code can't read. Upgrading that program in place keeps the Config at the same PDA, so `initialize-config` fails. Deploy under a new program ID instead: generate a new `anchor/target/deploy/opal-keypair.json` and run `anchor keys sync`, regenerate the client and bindings as above, and put the new Config's address, which `initialize-config` names, in `config.devnet.json`. #107 deploys Opal there once more, after which releases are in-place upgrades.
+### Deploying Opal and Its Config
 
 From `anchor/`, with the program's private key in `anchor/target/deploy/opal-keypair.json`:
 
@@ -107,7 +107,7 @@ Then, from `workflow/answer-question/`, signed by the program's upgrade authorit
 bun run initialize-config
 ```
 
-It names the upgrade authority as the Admin and its devnet USDC account as the treasury, and sets the Fees of the Independent panel, the Reviewed panel and the Trusted attester to zero. The Config trusts Chainlink's mock forwarder program `7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK` with its state account `5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7`, and reports from the simulator's workflow owner (twenty `0xaa` bytes) for the workflow name in `workflow.yaml`'s `devnet-settings` target. It refuses to start if the Config's address isn't the one `config.devnet.json` names, since the workflow reads the Config from there.
+It names the upgrade authority as the Admin and its devnet USDC account as the treasury, and sets the Fees of the Independent panel, the Reviewed panel and the Trusted attester to zero. The Config trusts Chainlink's mock forwarder program `7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK` with its state account `5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7`, and reports from the simulator's workflow owner (twenty `0xaa` bytes) for the workflow name in `workflow.yaml`'s `devnet-settings` target.
 
 ### Asking a Question on Devnet
 

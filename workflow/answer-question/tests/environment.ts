@@ -1,7 +1,8 @@
 // What the Surfpool test files need: a Surfpool validator with Opal deployed
 // and its Config trusting the simulator's reports, and an Integrator.
 import { describe } from 'node:test'
-import type { Address, KeyPairSigner } from '@solana/kit'
+import { type Address, address, type KeyPairSigner } from '@solana/kit'
+import devnetConfig from '../config.devnet.json'
 import { OPAL_PROGRAM_ADDRESS } from '../opal-client'
 import { connectToSolana, initializeConfig, type Solana } from '../devnet/opal'
 import { getWorkflowName } from '../devnet/simulator'
@@ -34,7 +35,12 @@ export const startSurfpoolWithOpal = async (): Promise<Environment> => {
 		const solana = connectToSolana(surfpool.url, surfpool.webSocketUrl)
 		const admin = await solana.createFundedSigner()
 		await deployOpal(surfpool, OPAL_PROGRAM_ADDRESS, admin.address)
-		const treasury = await initializeConfig(solana, admin, await getWorkflowName(TARGET))
+		const treasury = await initializeConfig(
+			solana,
+			admin,
+			await getWorkflowName(TARGET),
+			address(devnetConfig.forwarderState),
+		)
 		const integrator = await solana.createFundedSigner()
 		return { surfpool, solana, integrator, treasury }
 	} catch (error) {

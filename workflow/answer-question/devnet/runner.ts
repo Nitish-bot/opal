@@ -21,18 +21,25 @@ import {
 	QuestionState,
 } from '../opal-client'
 import { ensureError } from '../errors'
-import { CONNECTION_OPTIONS, getRpcSubscriptionsUrl, hideApiKey } from './cli'
-import { simulate } from './simulator'
+import {
+	CONNECTION_OPTIONS,
+	getRpcSubscriptionsUrl,
+	hideApiKey,
+	readCheckedWorkflowConfig,
+	WORKFLOW_CONFIG_OPTIONS,
+} from './cli'
+import { DEVNET_TARGET, simulate } from './simulator'
 
 const { values: options } = parseArgs({
 	options: {
 		...CONNECTION_OPTIONS,
 		// A target in workflow.yaml and project.yaml, whose RPC must be the one above.
-		target: { type: 'string', default: 'devnet-settings' },
-		// Overrides the target's workflow config.
-		config: { type: 'string' },
+		target: { type: 'string', default: DEVNET_TARGET },
+		...WORKFLOW_CONFIG_OPTIONS,
 	},
 })
+
+await readCheckedWorkflowConfig(options.target, options.config)
 
 const rpc = createSolanaRpc(options.rpc)
 const rpcSubscriptionsUrl = getRpcSubscriptionsUrl(options)

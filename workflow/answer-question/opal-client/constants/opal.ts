@@ -16,6 +16,10 @@ export const DEFAULT_ATTEMPT_INTERVAL: bigint = 43200n;
 
 export const DEFAULT_MINIMUM_CONFIDENCE: number = 67;
 
+export const FORWARDER_AUTHORITY_SEED: ReadonlyUint8Array = new Uint8Array([
+  102, 111, 114, 119, 97, 114, 100, 101, 114,
+]);
+
 export const MAX_COUNTED_ATTEMPTS: number = 3;
 
 export const QUESTION_SEED: ReadonlyUint8Array = new Uint8Array([
