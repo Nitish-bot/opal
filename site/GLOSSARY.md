@@ -28,10 +28,6 @@ _Avoid_: Badge, banner, announcement
 The 2028 US presidential election Question, with Outcomes Alice, Bob, Carol and Other, used wherever the site shows a Question and always labelled as an example.
 _Avoid_: Demo, sample market, mock
 
-**Question card**:
-The panel in **Routes** that shows the **Example Question**'s Route, state, Answer and who decided it, changing as the visitor scrolls.
-_Avoid_: State card, inspector, account view
-
 **Dark band**:
 The **Integrators** section, the only landing-page section set on **Ink**.
 _Avoid_: Dark mode, dark section, Dark theme
@@ -59,7 +55,7 @@ A pulse that enters the **Prism** as a **Question**, Ink while every **Outcome**
 _Avoid_: Ray, laser, signal
 
 **Bead**:
-A small ring of Ink on one of the **Prism**'s **Routes**, where a **Step** shows. It fills with the Route's colour as a Question reaches it, then fades. Lines carry one, two or three, because Routes have different numbers of Steps.
+A small ring of Ink on one of the **Prism**'s **Routes**, where a **Step** shows. It fills with the Route's colour as a Question reaches it, then fades. Lines carry one, two or three, because Routes have different numbers of Steps. **Routes** draws each live Route the same way, and fills its Beads with **Light** when the visitor hovers over it.
 _Avoid_: Pane, Facet, node, block
 
 **Still**:
