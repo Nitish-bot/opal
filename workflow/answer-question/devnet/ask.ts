@@ -35,12 +35,10 @@ import {
 	fetchConfig,
 	findConfigPda,
 	MAX_ATTEMPT_INTERVAL,
-	MAX_DEADLINE_AFTER_ASK_TIME,
 	MAX_MINIMUM_CONFIDENCE,
 	MAX_REVIEW_WINDOW,
 	MAX_SPECIFICATION_LENGTH,
 	MIN_ATTEMPT_INTERVAL,
-	MIN_DEADLINE_AFTER_ASK_TIME,
 	MIN_MINIMUM_CONFIDENCE,
 	MIN_REVIEW_WINDOW,
 	Route,
@@ -48,7 +46,7 @@ import {
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
-import { connectToSolana, createQuestion, type RouteInput } from './opal'
+import { connectToSolana, createQuestion, getDeadlineRefusal, type RouteInput } from './opal'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
@@ -97,8 +95,6 @@ const checkFile = (file: Uint8Array): Specification => {
 
 const MILLISECONDS_PER_SECOND = 1000
 
-const getUnixTimestamp = () => BigInt(Math.floor(Date.now() / MILLISECONDS_PER_SECOND))
-
 /** Returns a time option in Unix seconds, or exits unless it is an ISO 8601 time. */
 const parseOptionalTime = (flag: string, isoTime: string | undefined) => {
 	if (isoTime === undefined) {
@@ -125,21 +121,19 @@ const parseOptionalInteger = (flag: string, value: string | undefined, min: bigi
 
 /**
  * Returns the Ask time and the Deadline, or exits unless Opal would accept
- * them. A Question asked now takes its Ask time when it is created.
+ * them. A Question asked now is checked against the current time here, and
+ * `createQuestion` checks it again against the Ask time it is sent with.
  */
 const getTimes = () => {
+	const now = BigInt(Math.floor(Date.now() / MILLISECONDS_PER_SECOND))
 	const askTime = parseOptionalTime('ask-time', options['ask-time'])
 	const deadline = parseOptionalTime('deadline', options.deadline)
-	if (askTime !== undefined && askTime < getUnixTimestamp()) {
+	if (askTime !== undefined && askTime < now) {
 		return exitWithError('--ask-time is in the past')
 	}
-	if (deadline !== undefined) {
-		const deadlineAfterAskTime = deadline - (askTime ?? getUnixTimestamp())
-		if (deadlineAfterAskTime < MIN_DEADLINE_AFTER_ASK_TIME || deadlineAfterAskTime > MAX_DEADLINE_AFTER_ASK_TIME) {
-			return exitWithError(
-				`--deadline must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME} seconds after the Ask time`,
-			)
-		}
+	const deadlineRefusal = getDeadlineRefusal(askTime ?? now, deadline)
+	if (deadlineRefusal !== undefined) {
+		return exitWithError(`--deadline is out of range: ${deadlineRefusal}`)
 	}
 	return { askTime, deadline }
 }

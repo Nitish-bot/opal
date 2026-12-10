@@ -51,34 +51,34 @@ export const OPAL_ERROR__INVALID_OUTCOME_COUNT = 0x177f; // 6015
 export const OPAL_ERROR__INVALID_SPECIFICATION_LENGTH = 0x1780; // 6016
 /** InvalidDeadline: The Deadline is out of range */
 export const OPAL_ERROR__INVALID_DEADLINE = 0x1781; // 6017
-/** AskTimeInPast: The Ask time is in the past */
-export const OPAL_ERROR__ASK_TIME_IN_PAST = 0x1782; // 6018
 /** InvalidAttemptInterval: The Attempt interval is out of range */
-export const OPAL_ERROR__INVALID_ATTEMPT_INTERVAL = 0x1783; // 6019
+export const OPAL_ERROR__INVALID_ATTEMPT_INTERVAL = 0x1782; // 6018
 /** InvalidMinimumConfidence: The minimum confidence is out of range */
-export const OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE = 0x1784; // 6020
+export const OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE = 0x1783; // 6019
 /** InvalidReviewWindow: The Review window is out of range */
-export const OPAL_ERROR__INVALID_REVIEW_WINDOW = 0x1785; // 6021
+export const OPAL_ERROR__INVALID_REVIEW_WINDOW = 0x1784; // 6020
 /** NoReviewStep: The Question's Route has no Review Step */
-export const OPAL_ERROR__NO_REVIEW_STEP = 0x1786; // 6022
+export const OPAL_ERROR__NO_REVIEW_STEP = 0x1785; // 6021
 /** NoPanelStep: The Question's Route has no Panel Step */
-export const OPAL_ERROR__NO_PANEL_STEP = 0x1787; // 6023
+export const OPAL_ERROR__NO_PANEL_STEP = 0x1786; // 6022
 /** NotReviewer: Only the Question's Reviewer can Veto or Overrule it */
-export const OPAL_ERROR__NOT_REVIEWER = 0x1788; // 6024
+export const OPAL_ERROR__NOT_REVIEWER = 0x1787; // 6023
 /** AnswerFinal: The Question's Answer is final */
-export const OPAL_ERROR__ANSWER_FINAL = 0x1789; // 6025
+export const OPAL_ERROR__ANSWER_FINAL = 0x1788; // 6024
 /** QuestionNotAnswered: The Question isn't Answered */
-export const OPAL_ERROR__QUESTION_NOT_ANSWERED = 0x178a; // 6026
+export const OPAL_ERROR__QUESTION_NOT_ANSWERED = 0x1789; // 6025
 /** OverruleNotAllowed: The Question's Reviewer isn't allowed to Overrule */
-export const OPAL_ERROR__OVERRULE_NOT_ALLOWED = 0x178b; // 6027
+export const OPAL_ERROR__OVERRULE_NOT_ALLOWED = 0x178a; // 6026
 /** InvalidOutcome: The Question has no Outcome at that index */
-export const OPAL_ERROR__INVALID_OUTCOME = 0x178c; // 6028
+export const OPAL_ERROR__INVALID_OUTCOME = 0x178b; // 6027
 /** ReviewWindowOpen: The Question's Review window hasn't ended */
-export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x178d; // 6029
+export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x178c; // 6028
 /** NoAttestStep: The Question's Route has no Attest Step */
-export const OPAL_ERROR__NO_ATTEST_STEP = 0x178e; // 6030
+export const OPAL_ERROR__NO_ATTEST_STEP = 0x178d; // 6029
 /** NotAttester: Only the Question's Attester can post its Answer */
-export const OPAL_ERROR__NOT_ATTESTER = 0x178f; // 6031
+export const OPAL_ERROR__NOT_ATTESTER = 0x178e; // 6030
+/** AskTimeInPast: The Ask time is in the past */
+export const OPAL_ERROR__ASK_TIME_IN_PAST = 0x178f; // 6031
 
 export type OpalError =
   | typeof OPAL_ERROR__ANSWER_FINAL

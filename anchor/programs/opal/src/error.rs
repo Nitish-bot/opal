@@ -38,8 +38,6 @@ pub enum OpalError {
     InvalidSpecificationLength,
     #[msg("The Deadline is out of range")]
     InvalidDeadline,
-    #[msg("The Ask time is in the past")]
-    AskTimeInPast,
     #[msg("The Attempt interval is out of range")]
     InvalidAttemptInterval,
     #[msg("The minimum confidence is out of range")]
@@ -66,4 +64,6 @@ pub enum OpalError {
     NoAttestStep,
     #[msg("Only the Question's Attester can post its Answer")]
     NotAttester,
+    #[msg("The Ask time is in the past")]
+    AskTimeInPast,
 }

@@ -33,6 +33,10 @@ import {
 	getAttestInstruction,
 	getInitializeConfigInstructionAsync,
 	getRequestAttemptInstruction,
+	isOpalError,
+	MAX_DEADLINE_AFTER_ASK_TIME,
+	MIN_DEADLINE_AFTER_ASK_TIME,
+	OPAL_ERROR__ASK_TIME_IN_PAST,
 	type PanelConfigArgs,
 	type ReviewConfigArgs,
 	Route,
@@ -159,15 +163,38 @@ export type RouteInput =
 // seconds after the clock reads just before sending: a few slots.
 const ASK_NOW_MARGIN_SECONDS = 2n
 
+// A slow send can still execute after that Ask time. Each try reads the clock
+// again, so a second try only fails if the cluster is that slow twice more.
+const ASK_NOW_TRIES = 3
+
 const CLOCK_POLL_MILLISECONDS = 200
 
 const getClusterTime = async (solana: Solana) =>
 	(await fetchSysvarClock(solana.rpc, { commitment: 'processed' })).unixTimestamp
 
+/** Returns why Opal would refuse `deadline` for a Question asked at `askTime`, or `undefined` if it wouldn't. */
+export const getDeadlineRefusal = (askTime: bigint, deadline: bigint | undefined) => {
+	if (deadline === undefined) {
+		return undefined
+	}
+	const deadlineAfterAskTime = deadline - askTime
+	if (deadlineAfterAskTime < MIN_DEADLINE_AFTER_ASK_TIME || deadlineAfterAskTime > MAX_DEADLINE_AFTER_ASK_TIME) {
+		return `The Deadline must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME} seconds after the Ask time`
+	}
+	return undefined
+}
+
+// A preflight refusal wraps the program's error, and a refusal on execution is the program's error.
+const isAskTimeInPast = (thrownObject: unknown, instruction: Instruction) =>
+	[thrownObject, thrownObject instanceof Error ? thrownObject.cause : undefined].some((error) =>
+		isOpalError(error, { instructions: [instruction] }, OPAL_ERROR__ASK_TIME_IN_PAST),
+	)
+
 /**
  * Creates a Question on the Route in `input`, as an Integrator paying its own
  * Fee from its USDC account. A Question asked now is returned once its Ask
- * time has come, so Attempts can be requested at once.
+ * time has come, so Attempts can be requested at once. Its Deadline is
+ * checked against the Ask time it is sent with.
  */
 export const createQuestion = async (
 	solana: Solana,
@@ -178,23 +205,22 @@ export const createQuestion = async (
 	const id = BigInt(Date.now())
 	const [question] = await findQuestionPda({ creator: integrator.address, id })
 	const payerTokenAccount = await createUsdcAccount(solana, integrator, integrator.address)
-	const askTime = input.askTime ?? (await getClusterTime(solana)) + ASK_NOW_MARGIN_SECONDS
-	const creation = {
-		creator: integrator,
-		payer: integrator,
-		feeMint: DEVNET_USDC,
-		payerTokenAccount,
-		treasury,
-		tokenProgram: TOKEN_PROGRAM_ADDRESS,
-		id,
-		questionConfig: {
-			specification: input.specification,
-			outcomeCount: input.outcomeCount,
-			askTime,
-			deadline: input.deadline ?? null,
-		},
-	}
-	const getInstruction = () => {
+	const getInstruction = (askTime: bigint) => {
+		const creation = {
+			creator: integrator,
+			payer: integrator,
+			feeMint: DEVNET_USDC,
+			payerTokenAccount,
+			treasury,
+			tokenProgram: TOKEN_PROGRAM_ADDRESS,
+			id,
+			questionConfig: {
+				specification: input.specification,
+				outcomeCount: input.outcomeCount,
+				askTime,
+				deadline: input.deadline ?? null,
+			},
+		}
 		switch (input.route) {
 			case Route.IndependentPanel:
 				return getCreateIndependentPanelQuestionInstructionAsync({
@@ -211,14 +237,30 @@ export const createQuestion = async (
 				return getCreateTrustedAttesterQuestionInstructionAsync({ ...creation, attestConfig: input.attestConfig })
 		}
 	}
-	const instruction = await getInstruction()
-	await solana.sendTransaction(integrator, [instruction])
-	if (input.askTime === undefined) {
+	if (input.askTime !== undefined) {
+		await solana.sendTransaction(integrator, [await getInstruction(input.askTime)])
+		return question
+	}
+	for (let tries = 1; ; tries++) {
+		const askTime = (await getClusterTime(solana)) + ASK_NOW_MARGIN_SECONDS
+		const deadlineRefusal = getDeadlineRefusal(askTime, input.deadline)
+		if (deadlineRefusal !== undefined) {
+			throw new Error(deadlineRefusal)
+		}
+		const instruction = await getInstruction(askTime)
+		try {
+			await solana.sendTransaction(integrator, [instruction])
+		} catch (thrownObject) {
+			if (tries < ASK_NOW_TRIES && isAskTimeInPast(thrownObject, instruction)) {
+				continue
+			}
+			throw thrownObject
+		}
 		while ((await getClusterTime(solana)) < askTime) {
 			await Bun.sleep(CLOCK_POLL_MILLISECONDS)
 		}
+		return question
 	}
-	return question
 }
 
 /** Requests an Attempt for each Question, in one transaction. */

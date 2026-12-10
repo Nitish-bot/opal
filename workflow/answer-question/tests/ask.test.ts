@@ -63,7 +63,7 @@ const refusals: Array<[string, unknown, Array<string>, RegExp]> = [
 		VALID_SPECIFICATION,
 		['--route', 'independent-panel', '--ask-time', '2100-01-01T00:00:00Z', '--deadline', '2100-01-01T00:00:00Z'],
 		new RegExp(
-			`--deadline must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME} seconds after the Ask time`,
+			`The Deadline must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME} seconds after the Ask time`,
 		),
 	],
 	[

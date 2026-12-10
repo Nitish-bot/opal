@@ -3,7 +3,7 @@ mod common;
 use {
     anchor_lang::{prelude::Pubkey, AnchorDeserialize, Discriminator, Space},
     common::{
-        get_error_code, get_events,
+        assert_refused, get_error_code, get_events,
         question::{
             add_seconds, build_create_question_instruction, build_request_attempt_instruction,
             build_self_paid_create_question_instruction, create_payer, create_question,
@@ -339,12 +339,12 @@ fn creation_on_every_route_refuses_an_ask_time_in_the_past() {
     for (id, test_route) in (0..).zip(get_test_routes()) {
         let mut arguments = test_route.default_arguments;
         arguments.question_config.ask_time = ASK_TIME - 1;
-        let code = get_creation_error(&mut env, arguments.clone());
-        assert_eq!(
-            code,
-            u32::from(OpalError::AskTimeInPast),
-            "{:?}",
-            test_route.route
+        let instruction =
+            build_self_paid_create_question_instruction(&env, &payer, id, arguments.clone());
+        assert_refused(
+            env.send_transaction(&[instruction], &[&payer.keypair]),
+            OpalError::AskTimeInPast,
+            test_route.route,
         );
 
         arguments.question_config.ask_time = ASK_TIME;

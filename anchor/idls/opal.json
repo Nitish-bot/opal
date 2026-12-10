@@ -871,73 +871,73 @@
     },
     {
       "code": 6018,
-      "name": "AskTimeInPast",
-      "msg": "The Ask time is in the past"
-    },
-    {
-      "code": 6019,
       "name": "InvalidAttemptInterval",
       "msg": "The Attempt interval is out of range"
     },
     {
-      "code": 6020,
+      "code": 6019,
       "name": "InvalidMinimumConfidence",
       "msg": "The minimum confidence is out of range"
     },
     {
-      "code": 6021,
+      "code": 6020,
       "name": "InvalidReviewWindow",
       "msg": "The Review window is out of range"
     },
     {
-      "code": 6022,
+      "code": 6021,
       "name": "NoReviewStep",
       "msg": "The Question's Route has no Review Step"
     },
     {
-      "code": 6023,
+      "code": 6022,
       "name": "NoPanelStep",
       "msg": "The Question's Route has no Panel Step"
     },
     {
-      "code": 6024,
+      "code": 6023,
       "name": "NotReviewer",
       "msg": "Only the Question's Reviewer can Veto or Overrule it"
     },
     {
-      "code": 6025,
+      "code": 6024,
       "name": "AnswerFinal",
       "msg": "The Question's Answer is final"
     },
     {
-      "code": 6026,
+      "code": 6025,
       "name": "QuestionNotAnswered",
       "msg": "The Question isn't Answered"
     },
     {
-      "code": 6027,
+      "code": 6026,
       "name": "OverruleNotAllowed",
       "msg": "The Question's Reviewer isn't allowed to Overrule"
     },
     {
-      "code": 6028,
+      "code": 6027,
       "name": "InvalidOutcome",
       "msg": "The Question has no Outcome at that index"
     },
     {
-      "code": 6029,
+      "code": 6028,
       "name": "ReviewWindowOpen",
       "msg": "The Question's Review window hasn't ended"
     },
     {
-      "code": 6030,
+      "code": 6029,
       "name": "NoAttestStep",
       "msg": "The Question's Route has no Attest Step"
     },
     {
-      "code": 6031,
+      "code": 6030,
       "name": "NotAttester",
       "msg": "Only the Question's Attester can post its Answer"
+    },
+    {
+      "code": 6031,
+      "name": "AskTimeInPast",
+      "msg": "The Ask time is in the past"
     }
   ],
   "types": [
