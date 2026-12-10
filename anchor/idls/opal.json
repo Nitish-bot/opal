@@ -1510,6 +1510,15 @@
       "value": "67"
     },
     {
+      "name": "FORWARDER_AUTHORITY_SEED",
+      "docs": [
+        "The first seed of the forwarder's authority for Opal, a PDA of Chainlink's",
+        "forwarder program."
+      ],
+      "type": "bytes",
+      "value": "[102, 111, 114, 119, 97, 114, 100, 101, 114]"
+    },
+    {
       "name": "MAX_COUNTED_ATTEMPTS",
       "docs": [
         "Counted Attempts a Question gets before its Answer is Void."
