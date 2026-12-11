@@ -3,45 +3,40 @@ title: Create a Question
 description: Create an Opal Question on a Route alongside your market, configure its Steps and bind your market to one of its Outcomes.
 ---
 
-Create the Question when you create the market. First upload its [Specification](/docs/specification/) to Arweave, tagged `Content-Type: application/json`, and check that a gateway serves the file at its transaction ID. Then call the creation instruction of the Route you pick, in the same transaction as your market, or from your own program through a CPI.
+Create the Question when you create the market. First upload its [Specification](/docs/specification/) to Arweave, tagged `Content-Type: application/json`, and check that a gateway serves the file at its transaction ID. Then call `create_question` with the Route you pick, in the same transaction as your market, or from your own program through a CPI.
 
 ## Pick a Route
 
-The Route is how the Question gets its Answer, and it never changes. Each Route has its own creation instruction:
+The Route is how the Question gets its Answer, and it never changes. You pick it with the `RouteConfig` you pass, whose variant is the Route and whose fields configure its Steps:
 
-- **Independent panel**, `create_independent_panel_question`: the Panel answers, and its Answer is final as soon as it is posted.
-- **Reviewed panel**, `create_reviewed_panel_question`: the Reviewer you name can Veto while the Question is Pending or during the Review window. A Veto makes the Answer Void and final at once. During the Review window, the Reviewer can also Overrule the posted Answer if you allow it.
-- **Trusted attester**, `create_trusted_attester_question`: no Panel runs. The Attester you name, such as your multisig or a PDA of your own program, posts the Answer itself, final at once. See [The Trusted attester](/docs/trusted-attester/).
+- **Independent panel**, `IndependentPanel`: the Panel answers, and its Answer is final as soon as it is posted.
+- **Reviewed panel**, `ReviewedPanel`: the Reviewer you name can Veto while the Question is Pending or during the Review window. A Veto makes the Answer Void and final at once. During the Review window, the Reviewer can also Overrule the posted Answer if you allow it.
+- **Trusted attester**, `TrustedAttester`: no Panel runs. The Attester you name, such as your multisig or a PDA of your own program, posts the Answer itself, final at once. See [The Trusted attester](/docs/trusted-attester/).
 
-## The instructions
+## The instruction
 
 ```rust
-create_independent_panel_question(
+create_question(
     id: u64,
     question_config: QuestionConfig,
-    panel_config: Option<PanelConfig>,
+    route: RouteConfig,
 )
 
-create_reviewed_panel_question(
-    id: u64,
-    question_config: QuestionConfig,
-    panel_config: Option<PanelConfig>,
-    review_config: ReviewConfig,
-)
-
-create_trusted_attester_question(
-    id: u64,
-    question_config: QuestionConfig,
-    attest_config: AttestConfig,
-)
+enum RouteConfig {
+    IndependentPanel { panel: Option<PanelConfig> },
+    ReviewedPanel { panel: Option<PanelConfig>, review: ReviewConfig },
+    TrustedAttester { attest: AttestConfig },
+}
 ```
+
+In the Kit client that Codama generates from the IDL, `getCreateQuestionInstructionAsync` takes the fields of `question_config` on their own, and the `RouteConfig` as an object whose `__kind` names the variant, such as `{ __kind: "IndependentPanel", panel: null }`.
 
 The Question lives at the PDA with seeds `question`, the creator's address and `id` as little-endian bytes. The creator chooses `id`, so one creator can make as many Questions as it needs.
 
-The creator signs: a keypair, or a PDA your program signs for with `invoke_signed`, which is then recorded as the creator. A payer, which may be the same signer, pays the account's rent and the [Fee](/docs/admin-and-fee/). All three instructions take the same accounts. Besides the creator, the payer and the Question, they are:
+The creator signs: a keypair, or a PDA your program signs for with `invoke_signed`, which is then recorded as the creator. A payer, which may be the same signer, pays the account's rent and the [Fee](/docs/admin-and-fee/). Besides the creator, the payer and the Question, `create_question` takes:
 
 - the Config, at the PDA with seed `config`;
-- the chosen Route's account, at the PDA with seeds `route` and the Route's byte, as [the Admin and the Fee](/docs/admin-and-fee/) describes;
+- the chosen Route's account, at the PDA with seeds `route` and the Route's byte, the index of its `RouteConfig` variant, as [the Admin and the Fee](/docs/admin-and-fee/) describes;
 - the Fee mint, as the Config names it;
 - the payer's token account of the Fee mint;
 - the treasury, as the Config names it;
@@ -62,20 +57,20 @@ Creation moves the Fee that the chosen Route's account holds then from the payer
 
 ## Panel configuration
 
-`PanelConfig` applies on the Independent panel and the Reviewed panel, since each starts with the Panel. Pass `None` for the defaults, or `Some` with both fields set.
+`PanelConfig` is the `panel` field of the Independent panel and the Reviewed panel, since each starts with the Panel. Pass `None` for Opal's defaults, or `Some` with both fields set.
 
 | Field | What it sets | Allowed | Default |
 | --- | --- | --- | --- |
 | `attempt_interval` | Seconds between counted Attempts | 0 to 10 days | 12 hours |
 | `minimum_confidence` | The Minimum confidence: how sure the Panel must be, as a whole percent | 51 to 100 | 67 |
 
-The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`. The Question stores the Panel configuration it was created with, the defaults included. With an Attempt interval of 0, the next Attempt can be requested as soon as one is counted, which suits testing and demos.
+The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`. A Question created with `None` stores `None` and gets Opal's defaults whenever they're read, so if an upgrade of Opal changes a default, the Question follows it. Opal changes a default only to fix a bug. Pass `Some` to keep the values you pass whatever the defaults become. With an Attempt interval of 0, the next Attempt can be requested as soon as one is counted, which suits testing and demos.
 
 The Minimum confidence is how sure the Panel must be of its pick before it becomes the Answer. A higher value means fewer wrong Answers but more "no Answer" reports, and so more Questions ending Void.
 
 ## Review configuration
 
-`ReviewConfig` applies only on the Reviewed panel.
+`ReviewConfig` is the `review` field of the Reviewed panel.
 
 | Field | What it sets | Allowed |
 | --- | --- | --- |
@@ -87,7 +82,7 @@ With a Review window of 0, the Panel's Answer is final as soon as it is posted. 
 
 ## Attest configuration
 
-`AttestConfig` applies only on the Trusted attester.
+`AttestConfig` is the `attest` field of the Trusted attester.
 
 | Field | What it sets |
 | --- | --- |

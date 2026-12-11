@@ -10,22 +10,19 @@ Read the Question account with types generated from Opal's IDL, not by byte offs
 - **In an Anchor program,** copy the IDL into an `idls/` folder and use `declare_program!(opal)`. That gives you a typed `Account<'info, opal::accounts::Question>` and checks the account's owner and discriminator.
 - **Anywhere else,** `anchor codama generate` builds JavaScript, Rust or Go clients from the same IDL.
 
-The Question's creator, state and Route come first in the account, so an indexer can filter on them at fixed offsets.
+The Question's creator, state and Route come first in the account, so an indexer can filter on them at fixed offsets: the Route's byte is the first byte of `route`, at offset 41. Nothing after it has a fixed offset.
 
 ## The fields that matter
 
 | Field | What it holds |
 | --- | --- |
 | `state` | `Pending`, `Answered` or `Resolved` |
-| `route` | `IndependentPanel`, `ReviewedPanel` or `TrustedAttester` |
+| `route` | The `RouteConfig` the Question was created with: `IndependentPanel`, `ReviewedPanel` or `TrustedAttester`, with the configuration of each of its Steps. A `panel` of `None` means Opal's current defaults |
 | `answer` | Empty while Pending. After that, `Outcome` with the index of the Outcome that is the Answer, counted from 0 in the Specification's order, or `Void` |
 | `decided_by` | Who posted the Answer: `Panel`, `Reviewer`, `AttemptsExceeded`, `DeadlineExceeded`, `Attester` or `RequestsExceeded` |
 | `posted_at` | When the Answer was posted, in Unix seconds |
 | `final_at` | Empty while Pending. After that, when the Answer becomes final, in Unix seconds |
-| `panel_config` | The Attempt interval and Minimum confidence; set on the Independent panel and the Reviewed panel |
-| `review_config` | The Reviewer, whether it can Overrule and the Review window; set only on the Reviewed panel |
-| `attest_config` | The Attester; set only on the Trusted attester |
-| `attempts` | Counted Attempts, the latest request number, when the open request was made and when the last Attempt was counted |
+| `attempts` | On a Route with the Panel, counted Attempts, the latest request number, when the open request was made and when the last Attempt was counted. Empty on the Trusted attester |
 
 The `AnswerPosted` event carries the same `answer`, with the Question's address and `decided_by`.
 

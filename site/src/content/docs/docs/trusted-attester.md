@@ -9,7 +9,7 @@ Use it when you already have someone you trust to decide, such as your own multi
 
 ## Create the Question
 
-Call `create_trusted_attester_question` with your [Question configuration](/docs/create-a-question/#question-configuration) and an `AttestConfig` naming the Attester. It takes the same accounts as the other creation instructions, works through a CPI the same way, and charges the Trusted attester's own [Fee](/docs/admin-and-fee/). It takes no Panel or Review configuration.
+Call `create_question` with your [Question configuration](/docs/create-a-question/#question-configuration) and `RouteConfig::TrustedAttester`, whose `attest` field is an `AttestConfig` naming the Attester. Pass the Trusted attester's account as the Route's account. Creation works through a CPI as on any Route, and charges the Trusted attester's own [Fee](/docs/admin-and-fee/). The Question has no Panel or Review configuration, and its `attempts` stay empty.
 
 The Attester can be any address that can sign: a wallet, a multisig, or a PDA your program signs for with `invoke_signed`. It never changes once the Question is created.
 

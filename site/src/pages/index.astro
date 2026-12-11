@@ -9,30 +9,32 @@ const github = "https://github.com/jewl-labs/opal";
 
 // Creating the Example Question on the reviewed panel, with the client that
 // `anchor codama generate` builds from Opal's IDL.
-const code = `import { getCreateReviewedPanelQuestionInstructionAsync } from "./opal-client";
+const code = `import { getCreateQuestionInstructionAsync } from "./opal-client";
 
-// The route: the reviewed panel. A panel answers, then
-// your reviewer can veto or overrule it for a day.
 // In the same transaction as your market.
-const createQuestion = await getCreateReviewedPanelQuestionInstructionAsync({
+const createQuestion = await getCreateQuestionInstructionAsync({
   creator,
   payer,
+  routeSettings, // the reviewed panel's account
   feeMint,
   payerTokenAccount,
   treasury,
   tokenProgram,
   id,
-  questionConfig: {
-    specification, // its Arweave address, length and hash
-    outcomeCount: 4, // Alice, Bob, Carol, Other
-    askTime,
-    deadline: null, // 7 days after the ask time
-  },
-  panelConfig: null, // 12 hours between attempts, 67% confidence
-  reviewConfig: {
-    reviewer,
-    reviewerCanOverrule: true,
-    reviewWindow: 86_400n,
+  specification, // its Arweave address, length and hash
+  outcomeCount: 4, // Alice, Bob, Carol, Other
+  askTime,
+  deadline: null, // 7 days after the ask time
+  // The route: the reviewed panel. A panel answers, then
+  // your reviewer can veto or overrule it for a day.
+  route: {
+    __kind: "ReviewedPanel",
+    panel: null, // 12 hours between attempts, 67% confidence
+    review: {
+      reviewer,
+      reviewerCanOverrule: true,
+      reviewWindow: 86_400n,
+    },
   },
 });`;
 
