@@ -6,14 +6,15 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from "./answer";
 export * from "./attempts";
 export * from "./attestConfig";
 export * from "./configParams";
 export * from "./decider";
 export * from "./panelConfig";
-export * from "./questionConfig";
 export * from "./questionState";
 export * from "./reviewConfig";
 export * from "./route";
+export * from "./routeConfig";
 export * from "./routeParams";
 export * from "./specification";

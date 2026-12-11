@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Decider, Question, QuestionState, VOID_ANSWER},
+    crate::{error::OpalError, Answer, Decider, Question, QuestionState},
     anchor_lang::prelude::*,
 };
 
@@ -21,6 +21,6 @@ pub fn handle_void_after_deadline(
     require!(now >= question.deadline, OpalError::BeforeDeadline);
 
     let address = question.key();
-    question.post_answer(address, VOID_ANSWER, Decider::DeadlineExceeded, now)?;
+    question.post_answer(address, Answer::Void, Decider::DeadlineExceeded, now)?;
     Ok(())
 }

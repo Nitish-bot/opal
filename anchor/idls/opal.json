@@ -35,21 +35,25 @@
       "args": [
         {
           "name": "answer",
-          "type": "u8"
+          "type": {
+            "defined": {
+              "name": "Answer"
+            }
+          }
         }
       ]
     },
     {
-      "name": "create_independent_panel_question",
+      "name": "create_question",
       "discriminator": [
-        226,
-        231,
-        178,
-        150,
-        82,
-        158,
-        110,
-        163
+        222,
+        74,
+        49,
+        30,
+        160,
+        220,
+        179,
+        27
       ],
       "accounts": [
         {
@@ -114,9 +118,9 @@
         {
           "name": "route_settings",
           "docs": [
-            "The account of the instruction's Route, which holds its Fee. Opal",
-            "creates each at the PDA for its Route, so the handler only checks",
-            "which Route it is for."
+            "The account of the Question's Route, which holds its Fee. Opal creates",
+            "each at the PDA for its Route, so the handler only checks which Route",
+            "it is for."
           ]
         },
         {
@@ -152,266 +156,10 @@
           }
         },
         {
-          "name": "panel_config",
-          "type": {
-            "option": {
-              "defined": {
-                "name": "PanelConfig"
-              }
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "create_reviewed_panel_question",
-      "discriminator": [
-        150,
-        147,
-        66,
-        80,
-        95,
-        195,
-        174,
-        152
-      ],
-      "accounts": [
-        {
-          "name": "creator",
-          "docs": [
-            "The Integrator's program, a PDA it controls, or any other signer."
-          ],
-          "signer": true
-        },
-        {
-          "name": "payer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "question",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  113,
-                  117,
-                  101,
-                  115,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "creator"
-              },
-              {
-                "kind": "arg",
-                "path": "id"
-              }
-            ]
-          }
-        },
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "route_settings",
-          "docs": [
-            "The account of the instruction's Route, which holds its Fee. Opal",
-            "creates each at the PDA for its Route, so the handler only checks",
-            "which Route it is for."
-          ]
-        },
-        {
-          "name": "fee_mint"
-        },
-        {
-          "name": "payer_token_account",
-          "writable": true
-        },
-        {
-          "name": "treasury",
-          "writable": true
-        },
-        {
-          "name": "token_program"
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "id",
-          "type": "u64"
-        },
-        {
-          "name": "question_config",
+          "name": "route",
           "type": {
             "defined": {
-              "name": "QuestionConfig"
-            }
-          }
-        },
-        {
-          "name": "panel_config",
-          "type": {
-            "option": {
-              "defined": {
-                "name": "PanelConfig"
-              }
-            }
-          }
-        },
-        {
-          "name": "review_config",
-          "type": {
-            "defined": {
-              "name": "ReviewConfig"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "create_trusted_attester_question",
-      "discriminator": [
-        69,
-        241,
-        215,
-        147,
-        46,
-        202,
-        250,
-        112
-      ],
-      "accounts": [
-        {
-          "name": "creator",
-          "docs": [
-            "The Integrator's program, a PDA it controls, or any other signer."
-          ],
-          "signer": true
-        },
-        {
-          "name": "payer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "question",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  113,
-                  117,
-                  101,
-                  115,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "creator"
-              },
-              {
-                "kind": "arg",
-                "path": "id"
-              }
-            ]
-          }
-        },
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "route_settings",
-          "docs": [
-            "The account of the instruction's Route, which holds its Fee. Opal",
-            "creates each at the PDA for its Route, so the handler only checks",
-            "which Route it is for."
-          ]
-        },
-        {
-          "name": "fee_mint"
-        },
-        {
-          "name": "payer_token_account",
-          "writable": true
-        },
-        {
-          "name": "treasury",
-          "writable": true
-        },
-        {
-          "name": "token_program"
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "id",
-          "type": "u64"
-        },
-        {
-          "name": "question_config",
-          "type": {
-            "defined": {
-              "name": "QuestionConfig"
-            }
-          }
-        },
-        {
-          "name": "attest_config",
-          "type": {
-            "defined": {
-              "name": "AttestConfig"
+              "name": "RouteConfig"
             }
           }
         }
@@ -1099,6 +847,26 @@
   ],
   "types": [
     {
+      "name": "Answer",
+      "docs": [
+        "A Question's Answer: one of its Outcomes, or Void."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Outcome",
+            "fields": [
+              "u8"
+            ]
+          },
+          {
+            "name": "Void"
+          }
+        ]
+      }
+    },
+    {
       "name": "AnswerPosted",
       "type": {
         "kind": "struct",
@@ -1109,10 +877,11 @@
           },
           {
             "name": "answer",
-            "docs": [
-              "An Outcome index, or `VOID_ANSWER`."
-            ],
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "Answer"
+              }
+            }
           },
           {
             "name": "decided_by",
@@ -1339,8 +1108,10 @@
     {
       "name": "PanelConfig",
       "docs": [
-        "The Panel configuration on a Route with a Panel Step. An Integrator that",
-        "gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`."
+        "The Panel configuration on a Route with a Panel Step. A Question created",
+        "without one stores none, and gets `DEFAULT_ATTEMPT_INTERVAL` and",
+        "`DEFAULT_MINIMUM_CONFIDENCE` whenever they're read, so a program upgrade",
+        "that changes a default changes it for existing Questions too."
       ],
       "type": {
         "kind": "struct",
@@ -1368,7 +1139,8 @@
       "docs": [
         "A Question, at the PDA with seeds `question`, its creator and the creator's",
         "64-bit ID. The creator, the state and the Route come first, at fixed",
-        "offsets, so indexers can filter on them."
+        "offsets, so indexers can filter on them: the Route's byte is the first byte",
+        "of `route`."
       ],
       "type": {
         "kind": "struct",
@@ -1389,7 +1161,7 @@
             "name": "route",
             "type": {
               "defined": {
-                "name": "Route"
+                "name": "RouteConfig"
               }
             }
           },
@@ -1418,60 +1190,29 @@
             "type": "i64"
           },
           {
-            "name": "panel_config",
+            "name": "attempts",
             "docs": [
               "`Some` if the Route has a Panel Step."
             ],
             "type": {
               "option": {
                 "defined": {
-                  "name": "PanelConfig"
+                  "name": "Attempts"
                 }
-              }
-            }
-          },
-          {
-            "name": "review_config",
-            "docs": [
-              "`Some` if the Route has a Review Step."
-            ],
-            "type": {
-              "option": {
-                "defined": {
-                  "name": "ReviewConfig"
-                }
-              }
-            }
-          },
-          {
-            "name": "attest_config",
-            "docs": [
-              "`Some` if the Route has an Attest Step."
-            ],
-            "type": {
-              "option": {
-                "defined": {
-                  "name": "AttestConfig"
-                }
-              }
-            }
-          },
-          {
-            "name": "attempts",
-            "type": {
-              "defined": {
-                "name": "Attempts"
               }
             }
           },
           {
             "name": "answer",
             "docs": [
-              "The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.",
               "`None` while Pending."
             ],
             "type": {
-              "option": "u8"
+              "option": {
+                "defined": {
+                  "name": "Answer"
+                }
+              }
             }
           },
           {
@@ -1590,8 +1331,8 @@
     {
       "name": "Route",
       "docs": [
-        "How a Question gets its Answer. The Integrator picks it by calling that",
-        "Route's creation instruction, and it never changes."
+        "How a Question gets its Answer, without the configuration of its Steps.",
+        "Its byte seeds the Route's account."
       ],
       "type": {
         "kind": "enum",
@@ -1604,6 +1345,76 @@
           },
           {
             "name": "TrustedAttester"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RouteConfig",
+      "docs": [
+        "A Route with the configuration of each of its Steps. The Integrator passes",
+        "it to `create_question`, and the Question stores it as passed. Its variants",
+        "keep `Route`'s order, so its first byte is the Route's byte."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "IndependentPanel",
+            "fields": [
+              {
+                "name": "panel",
+                "docs": [
+                  "`None` for Opal's defaults."
+                ],
+                "type": {
+                  "option": {
+                    "defined": {
+                      "name": "PanelConfig"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "name": "ReviewedPanel",
+            "fields": [
+              {
+                "name": "panel",
+                "docs": [
+                  "`None` for Opal's defaults."
+                ],
+                "type": {
+                  "option": {
+                    "defined": {
+                      "name": "PanelConfig"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "review",
+                "type": {
+                  "defined": {
+                    "name": "ReviewConfig"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "name": "TrustedAttester",
+            "fields": [
+              {
+                "name": "attest",
+                "type": {
+                  "defined": {
+                    "name": "AttestConfig"
+                  }
+                }
+              }
+            ]
           }
         ]
       }
@@ -1873,15 +1684,6 @@
       ],
       "type": "bytes",
       "value": "[114, 111, 117, 116, 101]"
-    },
-    {
-      "name": "VOID_ANSWER",
-      "docs": [
-        "The Answer a Void Question stores in place of an Outcome index. A Question",
-        "has at most `MAX_OUTCOME_COUNT` Outcomes, so no index reaches it."
-      ],
-      "type": "u8",
-      "value": "255"
     }
   ]
 }

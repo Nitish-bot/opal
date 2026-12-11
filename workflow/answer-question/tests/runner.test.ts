@@ -2,9 +2,9 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert'
 import type { Subprocess } from 'bun'
 import { type Address, some } from '@solana/kit'
-import { fetchQuestion, getRequestAttemptInstruction, getVetoInstruction } from '../opal-client'
+import { answer, fetchQuestion, getRequestAttemptInstruction, getVetoInstruction } from '../opal-client'
 import { TARGET } from './environment'
-import { describeWithSimulator, getReviewedPanel, startWorkflow, type Workflow } from './workflow'
+import { describeWithSimulator, getAttempts, getReviewedPanel, startWorkflow, type Workflow } from './workflow'
 
 const RUNNER_PATH = new URL('../devnet/runner.ts', import.meta.url).pathname
 
@@ -75,14 +75,14 @@ describeWithSimulator('the devnet runner', () => {
 	}
 
 	/** Asks a Question: on the Reviewed panel if it has a Reviewer, and on the Independent panel otherwise. */
-	const ask = (reviewer?: Address) => workflow.ask({ routeInput: reviewer ? getReviewedPanel(reviewer) : undefined })
+	const ask = (reviewer?: Address) => workflow.ask({ route: reviewer ? getReviewedPanel(reviewer) : undefined })
 
 	/** Waits until a report has counted an Attempt on the Question, and returns the Question. */
 	const waitForReport = async (question: Address) => {
 		const startedAt = Date.now()
 		while (Date.now() - startedAt < ANSWER_TIMEOUT_MILLISECONDS) {
 			const { data } = await fetchQuestion(workflow.solana.rpc, question)
-			if (data.attempts.counted > 0) {
+			if (getAttempts(data).counted > 0) {
 				return data
 			}
 			await Bun.sleep(POLL_MILLISECONDS)
@@ -104,7 +104,7 @@ describeWithSimulator('the devnet runner', () => {
 
 		for (const question of questions) {
 			const data = await waitForReport(question)
-			assert.deepEqual(data.answer, some(1))
+			assert.deepEqual(data.answer, some(answer('Outcome', [1])))
 		}
 		assert.equal(workflow.parallelRequests.length, questions.length)
 	})
@@ -117,7 +117,7 @@ describeWithSimulator('the devnet runner', () => {
 
 		runner = await startRunner()
 		const data = await waitForReport(question)
-		assert.deepEqual(data.answer, some(1))
+		assert.deepEqual(data.answer, some(answer('Outcome', [1])))
 		assert.equal(workflow.parallelRequests.length, requestsBefore + 1)
 	})
 })

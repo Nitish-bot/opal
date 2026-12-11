@@ -7,15 +7,16 @@ use {
         question::{
             add_seconds, build_create_question_instruction, build_request_attempt_instruction,
             build_self_paid_create_question_instruction, create_payer, create_question,
-            create_yes_no_arguments, create_yes_no_question, get_question_address, get_test_routes,
-            set_up_with_zero_fees, CreationArguments, RouteArguments, Step, TestRoute, ASK_TIME,
-            SECONDS_PER_DAY, SECONDS_PER_HOUR, SPECIFICATION,
+            create_yes_no_arguments, create_yes_no_question, get_panel_config_mut,
+            get_question_address, get_review_config_mut, get_test_routes, reviewed_panel,
+            set_up_with_zero_fees, CreationArguments, Step, TestRoute, ASK_TIME, SECONDS_PER_DAY,
+            SECONDS_PER_HOUR, SPECIFICATION,
         },
         TestEnv,
     },
     opal::{
         error::OpalError, AttemptRequested, Attempts, PanelConfig, Question, QuestionState,
-        ReviewConfig, Route, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
+        ReviewConfig, Route, RouteConfig, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
         MAX_ATTEMPT_INTERVAL, MAX_DEADLINE_AFTER_ASK_TIME, MAX_MINIMUM_CONFIDENCE,
         MAX_OUTCOME_COUNT, MAX_REVIEW_WINDOW, MAX_SPECIFICATION_LENGTH, MIN_ATTEMPT_INTERVAL,
         MIN_DEADLINE_AFTER_ASK_TIME, MIN_MINIMUM_CONFIDENCE, MIN_OUTCOME_COUNT, MIN_REVIEW_WINDOW,
@@ -30,7 +31,7 @@ const DEFAULT_PANEL_CONFIG: PanelConfig = PanelConfig {
 };
 
 #[test]
-fn integrator_creates_a_reviewed_panel_question_with_the_default_panel_config() {
+fn integrator_creates_a_reviewed_panel_question_without_a_panel_config() {
     let mut env = set_up_with_zero_fees();
     let creator = env.create_funded_keypair();
     let payer = create_payer(&mut env, 0);
@@ -46,7 +47,7 @@ fn integrator_creates_a_reviewed_panel_question_with_the_default_panel_config() 
         &creator.pubkey(),
         &payer,
         id,
-        create_yes_no_arguments(RouteArguments::Reviewed(review_config.clone())),
+        create_yes_no_arguments(reviewed_panel(review_config.clone())),
     );
     env.send_transaction(&[instruction], &[&payer.keypair, &creator])
         .unwrap();
@@ -58,19 +59,16 @@ fn integrator_creates_a_reviewed_panel_question_with_the_default_panel_config() 
         Question {
             creator: creator.pubkey(),
             state: QuestionState::Pending,
-            route: Route::ReviewedPanel,
+            route: RouteConfig::ReviewedPanel {
+                panel: None,
+                review: review_config,
+            },
             id,
             specification: SPECIFICATION,
             outcome_count: 2,
             ask_time: ASK_TIME,
             deadline: add_seconds(ASK_TIME, 7 * SECONDS_PER_DAY),
-            panel_config: Some(PanelConfig {
-                attempt_interval: 12 * SECONDS_PER_HOUR,
-                minimum_confidence: 67,
-            }),
-            review_config: Some(review_config),
-            attest_config: None,
-            attempts: Attempts::default(),
+            attempts: Some(Attempts::default()),
             answer: None,
             decided_by: None,
             posted_at: None,
@@ -84,19 +82,15 @@ fn integrator_creates_a_reviewed_panel_question_with_the_default_panel_config() 
 fn creation_on_every_route_stores_its_step_configurations() {
     let mut env = set_up_with_zero_fees();
     for test_route in get_test_routes() {
-        let arguments = test_route.largest_arguments;
-        let (review_config, attest_config) = match arguments.route.clone() {
-            RouteArguments::Independent => (None, None),
-            RouteArguments::Reviewed(review_config) => (Some(review_config), None),
-            RouteArguments::TrustedAttester(attest_config) => (None, Some(attest_config)),
-        };
+        let arguments = test_route.largest_arguments.clone();
 
         let question = create_question(&mut env, 1, arguments.clone());
 
         let stored = env.read_account::<Question>(&question);
         assert_eq!(stored.state, QuestionState::Pending);
-        assert_eq!(stored.route, test_route.route);
-        // Indexers filter Questions by Route at this offset.
+        assert_eq!(stored.route, arguments.route);
+        // Indexers filter Questions by Route at this offset, the first byte of
+        // the stored `RouteConfig`.
         let data = env.svm.get_account(&question).unwrap().data;
         let route_offset =
             Question::DISCRIMINATOR.len() + Pubkey::INIT_SPACE + QuestionState::INIT_SPACE;
@@ -105,9 +99,12 @@ fn creation_on_every_route_stores_its_step_configurations() {
             test_route.route
         );
         assert_eq!(Some(stored.deadline), arguments.question_config.deadline);
-        assert_eq!(stored.panel_config, arguments.panel_config);
-        assert_eq!(stored.review_config, review_config);
-        assert_eq!(stored.attest_config, attest_config);
+        assert_eq!(
+            stored.attempts,
+            test_route.has_step(Step::Panel).then(Attempts::default),
+            "{:?}",
+            test_route.route
+        );
         assert_eq!(stored.final_at, None);
     }
 }
@@ -140,9 +137,9 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
             request_number: 1
         }]
     );
-    let stored = env.read_account::<Question>(&question);
-    assert_eq!(stored.attempts.request_number, 1);
-    assert_eq!(stored.attempts.requested_at, Some(ASK_TIME));
+    let attempts = env.read_account::<Question>(&question).attempts.unwrap();
+    assert_eq!(attempts.request_number, 1);
+    assert_eq!(attempts.requested_at, Some(ASK_TIME));
 }
 
 type ChangeArguments = fn(&mut CreationArguments);
@@ -172,8 +169,14 @@ fn get_changes_for_route<Change: Copy>(
     changes
 }
 
+fn set_panel_config(arguments: &mut CreationArguments, panel_config: PanelConfig) {
+    *get_panel_config_mut(&mut arguments.route).unwrap() = Some(panel_config);
+}
+
 fn set_review_window(arguments: &mut CreationArguments, review_window: u64) {
-    arguments.route.review_config_mut().unwrap().review_window = review_window;
+    get_review_config_mut(&mut arguments.route)
+        .unwrap()
+        .review_window = review_window;
 }
 
 #[test]
@@ -220,28 +223,37 @@ fn creation_on_every_route_refuses_config_out_of_range() {
     let panel_config_refusals: [(ChangeArguments, OpalError); 3] = [
         (
             |arguments| {
-                arguments.panel_config = Some(PanelConfig {
-                    attempt_interval: MAX_ATTEMPT_INTERVAL + 1,
-                    ..DEFAULT_PANEL_CONFIG
-                })
+                set_panel_config(
+                    arguments,
+                    PanelConfig {
+                        attempt_interval: MAX_ATTEMPT_INTERVAL + 1,
+                        ..DEFAULT_PANEL_CONFIG
+                    },
+                )
             },
             OpalError::InvalidAttemptInterval,
         ),
         (
             |arguments| {
-                arguments.panel_config = Some(PanelConfig {
-                    minimum_confidence: MIN_MINIMUM_CONFIDENCE - 1,
-                    ..DEFAULT_PANEL_CONFIG
-                })
+                set_panel_config(
+                    arguments,
+                    PanelConfig {
+                        minimum_confidence: MIN_MINIMUM_CONFIDENCE - 1,
+                        ..DEFAULT_PANEL_CONFIG
+                    },
+                )
             },
             OpalError::InvalidMinimumConfidence,
         ),
         (
             |arguments| {
-                arguments.panel_config = Some(PanelConfig {
-                    minimum_confidence: MAX_MINIMUM_CONFIDENCE + 1,
-                    ..DEFAULT_PANEL_CONFIG
-                })
+                set_panel_config(
+                    arguments,
+                    PanelConfig {
+                        minimum_confidence: MAX_MINIMUM_CONFIDENCE + 1,
+                        ..DEFAULT_PANEL_CONFIG
+                    },
+                )
             },
             OpalError::InvalidMinimumConfidence,
         ),
@@ -288,16 +300,22 @@ fn creation_on_every_route_accepts_config_at_every_limit() {
     ];
     let panel_config_limits: [ChangeArguments; 2] = [
         |arguments| {
-            arguments.panel_config = Some(PanelConfig {
-                attempt_interval: MIN_ATTEMPT_INTERVAL,
-                minimum_confidence: MIN_MINIMUM_CONFIDENCE,
-            })
+            set_panel_config(
+                arguments,
+                PanelConfig {
+                    attempt_interval: MIN_ATTEMPT_INTERVAL,
+                    minimum_confidence: MIN_MINIMUM_CONFIDENCE,
+                },
+            )
         },
         |arguments| {
-            arguments.panel_config = Some(PanelConfig {
-                attempt_interval: MAX_ATTEMPT_INTERVAL,
-                minimum_confidence: MAX_MINIMUM_CONFIDENCE,
-            })
+            set_panel_config(
+                arguments,
+                PanelConfig {
+                    attempt_interval: MAX_ATTEMPT_INTERVAL,
+                    minimum_confidence: MAX_MINIMUM_CONFIDENCE,
+                },
+            )
         },
     ];
     let review_config_limits: [ChangeArguments; 2] = [

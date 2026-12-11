@@ -23,7 +23,9 @@ export const getReasonToStop = (
 	if (question.state !== QuestionState.Pending) {
 		return "the Question isn't Pending"
 	}
-	if (question.attempts.requestedAt === null || question.attempts.requestNumber !== event.requestNumber) {
+	// A Question without a Panel Step has no Attempts, so no request is open.
+	const { attempts } = question
+	if (attempts === null || attempts.requestedAt === null || attempts.requestNumber !== event.requestNumber) {
 		return `request ${event.requestNumber} isn't the Question's open Attempt request`
 	}
 	// Opal checks the Deadline against the chain's Clock when the report lands.

@@ -15,11 +15,6 @@ pub const WORKFLOW_OWNER_LENGTH: usize = 20;
 /// characters of the SHA-256 of the name, as ASCII.
 pub const WORKFLOW_NAME_LENGTH: usize = 10;
 
-/// The Answer a Void Question stores in place of an Outcome index. A Question
-/// has at most `MAX_OUTCOME_COUNT` Outcomes, so no index reaches it.
-#[constant]
-pub const VOID_ANSWER: u8 = 255;
-
 #[constant]
 pub const QUESTION_SEED: &[u8] = b"question";
 

@@ -5,11 +5,11 @@ use {
         attempt::{request_attempt, set_up_question, DEADLINE},
         get_error_code, get_events,
         question::{
-            add_seconds, build_void_after_deadline_instruction, create_question, get_test_routes,
-            set_up_with_zero_fees, ASK_TIME,
+            add_seconds, build_void_after_deadline_instruction, create_question,
+            get_review_config_mut, get_test_routes, set_up_with_zero_fees, ASK_TIME,
         },
     },
-    opal::{error::OpalError, AnswerPosted, Decider, Question, QuestionState, VOID_ANSWER},
+    opal::{error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState},
 };
 
 #[test]
@@ -36,17 +36,17 @@ fn anyone_voids_a_pending_independent_panel_question_at_its_deadline() {
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
-            answer: VOID_ANSWER,
+            answer: Answer::Void,
             decided_by: Decider::DeadlineExceeded,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(VOID_ANSWER));
+    assert_eq!(stored.answer, Some(Answer::Void));
     assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
     assert_eq!(stored.posted_at, Some(DEADLINE));
     assert_eq!(stored.final_at, Some(DEADLINE));
-    assert_eq!(stored.attempts.requested_at, None);
+    assert_eq!(stored.attempts.unwrap().requested_at, None);
 
     let result = env.send_transaction(
         &[build_void_after_deadline_instruction(&question)],
@@ -65,11 +65,8 @@ fn a_void_at_the_deadline_is_final_when_the_review_window_ends_or_at_once_withou
     // Every Question is created before the clock reaches their Ask time.
     let questions: Vec<_> = get_test_routes()
         .into_iter()
-        .map(|test_route| {
-            let review_window = test_route
-                .default_arguments
-                .route
-                .review_config()
+        .map(|mut test_route| {
+            let review_window = get_review_config_mut(&mut test_route.default_arguments.route)
                 .map(|review_config| review_config.review_window);
             let question = create_question(&mut env, 1, test_route.default_arguments);
             (test_route.route, question, review_window)
@@ -93,7 +90,7 @@ fn a_void_at_the_deadline_is_final_when_the_review_window_ends_or_at_once_withou
         };
         let stored = env.read_account::<Question>(&question);
         assert_eq!(stored.state, state, "{route:?}");
-        assert_eq!(stored.answer, Some(VOID_ANSWER));
+        assert_eq!(stored.answer, Some(Answer::Void));
         assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
         assert_eq!(stored.posted_at, Some(DEADLINE));
         assert_eq!(stored.final_at, Some(final_at), "{route:?}");

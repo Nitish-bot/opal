@@ -9,17 +9,17 @@ Use it when you already have someone you trust to decide, such as your own multi
 
 ## Create the Question
 
-Call `create_trusted_attester_question` with your [Question configuration](/docs/create-a-question/#question-configuration) and an `AttestConfig` naming the Attester. It takes the same accounts as the other creation instructions, works through a CPI the same way, and charges the Trusted attester's own [Fee](/docs/admin-and-fee/). It takes no Panel or Review configuration.
+Call `create_question` with your [Question configuration](/docs/create-a-question/#question-configuration) and `RouteConfig::TrustedAttester`, whose `attest` field is an `AttestConfig` naming the Attester. Pass the Trusted attester's account as the Route's account. Creation works through a CPI as on any Route, and charges the Trusted attester's own [Fee](/docs/admin-and-fee/). The Question has no Panel or Review configuration, and its `attempts` stay empty.
 
 The Attester can be any address that can sign: a wallet, a multisig, or a PDA your program signs for with `invoke_signed`. It never changes once the Question is created.
 
 ## Post the Answer
 
 ```rust
-attest(answer: u8)
+attest(answer: Answer)
 ```
 
-The Attester signs as `attester` and passes the Question. `answer` is an Outcome index, or `VOID_ANSWER` (255) for Void, the same byte the Question stores. The Question becomes Resolved at once, with `decided_by` set to `Attester` and both `posted_at` and `final_at` set to the current time, and `attest` emits `AnswerPosted`. You can settle straight away.
+The Attester signs as `attester` and passes the Question. `answer` is `Answer::Outcome` with an Outcome index, or `Answer::Void`, and the Question stores it as it is. The Question becomes Resolved at once, with `decided_by` set to `Attester` and both `posted_at` and `final_at` set to the current time, and `attest` emits `AnswerPosted`. You can settle straight away.
 
 The Attester can post from the Ask time until just before the Deadline, while the Question is Pending. `attest` fails with:
 

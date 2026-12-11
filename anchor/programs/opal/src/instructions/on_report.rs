@@ -1,7 +1,7 @@
 use {
     crate::{
-        error::OpalError, judge_report, Config, ConfigParams, Decider, Question, CONFIG_SEED,
-        FORWARDER_AUTHORITY_SEED, VOID_ANSWER, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
+        error::OpalError, judge_report, Answer, Config, ConfigParams, Decider, Question,
+        CONFIG_SEED, FORWARDER_AUTHORITY_SEED, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
     },
     anchor_lang::prelude::*,
 };
@@ -87,18 +87,20 @@ pub fn handle_on_report(
 
     let question = &mut context.accounts.question;
     let now = Clock::get()?.unix_timestamp;
-    if let Err(ignored) = judge_report(question, payload.request_number, now) {
-        msg!("Ignoring the report: {}", ignored.get_reason());
-        return Ok(());
-    }
-
-    let out_of_attempts = question.attempts.count(now)?;
+    let out_of_attempts = match judge_report(question, payload.request_number, now) {
+        Ok(attempts) => attempts.count(now)?,
+        Err(ignored) => {
+            msg!("Ignoring the report: {}", ignored.get_reason());
+            return Ok(());
+        }
+    };
     // 255, or any index the Question has no Outcome at, means "no Answer".
     let address = question.key();
     if payload.answer < question.outcome_count {
-        question.post_answer(address, payload.answer, Decider::Panel, now)?;
+        let outcome = Answer::Outcome(payload.answer);
+        question.post_answer(address, outcome, Decider::Panel, now)?;
     } else if out_of_attempts {
-        question.post_answer(address, VOID_ANSWER, Decider::AttemptsExceeded, now)?;
+        question.post_answer(address, Answer::Void, Decider::AttemptsExceeded, now)?;
     } else {
         msg!("No Answer: the Attempt is counted and the Question stays Pending");
     }

@@ -1,44 +1,30 @@
 use {
     crate::{
-        error::OpalError, AnswerPosted, Attempts, AttestConfig, PanelConfig, ReviewConfig, Route,
+        error::OpalError, AnswerPosted, Attempts, AttestConfig, PanelConfig, ReviewConfig,
+        RouteConfig,
     },
     anchor_lang::prelude::*,
 };
 
 /// A Question, at the PDA with seeds `question`, its creator and the creator's
 /// 64-bit ID. The creator, the state and the Route come first, at fixed
-/// offsets, so indexers can filter on them.
+/// offsets, so indexers can filter on them: the Route's byte is the first byte
+/// of `route`.
 #[account]
 #[derive(InitSpace, PartialEq, Debug)]
 pub struct Question {
     pub creator: Pubkey,
     pub state: QuestionState,
-    pub route: Route,
+    pub route: RouteConfig,
     pub id: u64,
     pub specification: Specification,
     pub outcome_count: u8,
     pub ask_time: i64,
     pub deadline: i64,
-    // TODO(jewl-labs/opal#97): the Route would read better as an enum whose
-    // variants carry their Steps' configurations, but `cre generate-bindings
-    // solana` refuses an IDL with an enum whose variants carry data:
-    // smartcontractkit/cre-cli#649. Until it doesn't, each Step's
-    // configuration is an `Option` that only Opal writes, from `RouteConfig`.
     /// `Some` if the Route has a Panel Step.
-    pub panel_config: Option<PanelConfig>,
-    /// `Some` if the Route has a Review Step.
-    pub review_config: Option<ReviewConfig>,
-    /// `Some` if the Route has an Attest Step.
-    pub attest_config: Option<AttestConfig>,
-    pub attempts: Attempts,
-    /// The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
+    pub attempts: Option<Attempts>,
     /// `None` while Pending.
-    // TODO(jewl-labs/opal#97): this would read better as an enum with an
-    // `Outcome(u8)` variant, but `cre generate-bindings solana` can't generate
-    // TypeScript for enums whose variants carry data yet:
-    // smartcontractkit/cre-cli#649. Switch back once it can, unless this
-    // index-or-`VOID_ANSWER` shape keeps serving well.
-    pub answer: Option<u8>,
+    pub answer: Option<Answer>,
     pub decided_by: Option<Decider>,
     pub posted_at: Option<i64>,
     /// When the Answer becomes final, so the Integrator can settle once
@@ -55,11 +41,11 @@ impl Question {
     pub fn post_answer(
         &mut self,
         address: Pubkey,
-        answer: u8,
+        answer: Answer,
         decided_by: Decider,
         now: i64,
     ) -> Result<()> {
-        let (state, final_at) = match &self.review_config {
+        let (state, final_at) = match self.route.get_review_config() {
             Some(review_config) => (QuestionState::Answered, review_config.get_final_at(now)?),
             None => (QuestionState::Resolved, now),
         };
@@ -68,7 +54,7 @@ impl Question {
         self.posted_at = Some(now);
         self.final_at = Some(final_at);
         self.state = state;
-        self.attempts.close_request();
+        self.close_request();
 
         emit!(AnswerPosted {
             question: address,
@@ -80,13 +66,19 @@ impl Question {
 
     /// Sets the Answer the Reviewer chose at `now`, final at once, and closes
     /// any open Attempt request.
-    pub fn post_reviewer_answer(&mut self, answer: u8, now: i64) {
+    pub fn post_reviewer_answer(&mut self, answer: Answer, now: i64) {
         self.answer = Some(answer);
         self.decided_by = Some(Decider::Reviewer);
         self.posted_at = Some(now);
         self.final_at = Some(now);
         self.state = QuestionState::Resolved;
-        self.attempts.close_request();
+        self.close_request();
+    }
+
+    fn close_request(&mut self) {
+        if let Some(attempts) = &mut self.attempts {
+            attempts.close_request();
+        }
     }
 
     /// Refuses unless the Question is Pending and `now` is from its Ask time
@@ -108,27 +100,32 @@ impl Question {
         self.final_at.is_some_and(|final_at| now >= final_at)
     }
 
-    /// The Panel configuration, which a Question has if its Route has a Panel
-    /// Step.
-    pub fn get_panel_config(&self) -> Result<&PanelConfig> {
-        self.panel_config
-            .as_ref()
+    /// The Panel configuration, the defaults if the Integrator gave none.
+    /// Refuses unless the Route has a Panel Step.
+    pub fn get_panel_config(&self) -> Result<PanelConfig> {
+        self.route
+            .get_panel_config()
             .ok_or_else(|| OpalError::NoPanelStep.into())
     }
 
-    /// The Review configuration, which a Question has if its Route has a
-    /// Review Step.
+    /// Refuses unless the Route has a Panel Step.
+    pub fn get_attempts_mut(&mut self) -> Result<&mut Attempts> {
+        self.attempts
+            .as_mut()
+            .ok_or_else(|| OpalError::NoPanelStep.into())
+    }
+
+    /// Refuses unless the Route has a Review Step.
     pub fn get_review_config(&self) -> Result<&ReviewConfig> {
-        self.review_config
-            .as_ref()
+        self.route
+            .get_review_config()
             .ok_or_else(|| OpalError::NoReviewStep.into())
     }
 
-    /// The Attest configuration, which a Question has if its Route has an
-    /// Attest Step.
+    /// Refuses unless the Route has an Attest Step.
     pub fn get_attest_config(&self) -> Result<&AttestConfig> {
-        self.attest_config
-            .as_ref()
+        self.route
+            .get_attest_config()
             .ok_or_else(|| OpalError::NoAttestStep.into())
     }
 }
@@ -148,6 +145,14 @@ pub struct Specification {
     /// Byte length.
     pub length: u32,
     pub sha256: [u8; 32],
+}
+
+/// A Question's Answer: one of its Outcomes, or Void.
+#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Answer {
+    /// The Outcome at this index, counted from 0 in the Specification's order.
+    Outcome(u8),
+    Void,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]

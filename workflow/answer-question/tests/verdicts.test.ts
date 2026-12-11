@@ -5,6 +5,7 @@ import assert from 'node:assert'
 import { type Address, generateKeyPairSigner, none, some } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
+	answer,
 	DEFAULT_ATTEMPT_INTERVAL,
 	fetchQuestion,
 	getVetoInstruction,
@@ -19,6 +20,7 @@ import {
 	describeWithSimulator,
 	encodeSpecification,
 	ERROR_RESPONSE,
+	getAttempts,
 	getChoiceResponse,
 	getReviewedPanel,
 	REFUSAL_RESPONSE,
@@ -69,9 +71,9 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 			specification,
 			outcomeCount: SPECIFICATION.outcomes.length,
 			deadline,
-			routeInput: {
+			route: {
 				...getReviewedPanel(reviewer),
-				panelConfig: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
+				panel: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
 			},
 		})
 		return workflow.requestAttempt(question)
@@ -93,7 +95,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 
 	/** Checks that the run counted an Attempt with no Answer. */
 	const assertNoAnswer = (question: Question) => {
-		assert.equal(question.attempts.counted, 1)
+		assert.equal(getAttempts(question).counted, 1)
 		assert.equal(question.state, QuestionState.Pending)
 		assert.deepEqual(question.answer, none())
 	}
@@ -140,7 +142,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		const { question } = await workflow.run(await askAndRequest(), {
 			parallel: { body: getChoiceResponse('1', 0.9), delayMilliseconds: SLOW_REPLY_MILLISECONDS },
 		})
-		assert.deepEqual(question.answer, some(1))
+		assert.deepEqual(question.answer, some(answer('Outcome', [1])))
 	})
 
 	test('reports no Answer for a pick below the minimum confidence', async () => {
@@ -152,7 +154,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 	test('answers with a pick exactly at the minimum confidence', async () => {
 		const { question } = await workflow.run(await askAndRequest(), { parallel: { body: getChoiceResponse('1', 0.57) } })
 		assert.equal(question.state, QuestionState.Answered)
-		assert.deepEqual(question.answer, some(1))
+		assert.deepEqual(question.answer, some(answer('Outcome', [1])))
 	})
 
 	// Opal refuses a request at or after the Deadline, so the test requests an

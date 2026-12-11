@@ -25,7 +25,7 @@ How many **Panel** members must pick the same **Outcome** for it to become the *
 _Avoid_: Quorum, consensus
 
 **Minimum confidence**:
-How sure the **Panel** must be of its pick, as a whole percent from 51 to 100, for that **Outcome** to become the **Answer**. Below it, the **Attempt** ends with no Answer. The **Integrator** sets it per **Question** on a **Route** with a **Panel**, with a default of 67.
+How sure the **Panel** must be of its pick, as a whole percent from 51 to 100, for that **Outcome** to become the **Answer**. Below it, the **Attempt** ends with no Answer. The **Integrator** sets it per **Question** on a **Route** with a **Panel**, or leaves it to Opal's default, now 67.
 _Avoid_: Threshold, certainty, probability cutoff
 
 **Answer**:
@@ -59,7 +59,7 @@ _Avoid_: Bond, reward
 ### Routes
 
 **Route**:
-How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel**, the **Reviewed panel** or the **Trusted attester** when creating a Question. The Route and its **Step configuration** are fixed for that Question.
+How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel**, the **Reviewed panel** or the **Trusted attester** when creating a Question. The Route and its **Step configuration** are fixed for that Question, except that a Panel configuration left out follows Opal's current defaults. In the program, a `RouteConfig` is a Route with its Step configuration, which the Integrator passes to `create_question` and the Question stores.
 _Avoid_: Path, strategy, pipeline, flow, mode
 
 **Route account**:
@@ -71,7 +71,7 @@ One part of a **Route**. The first Step posts an **Answer**, and a later Step ca
 _Avoid_: Stage, block, module, node, hop
 
 **Step configuration**:
-The choices an **Integrator** makes for a **Step** when creating a **Question**. For the **Panel**, these are the Attempt interval and **Minimum confidence**; for **Review**, they are the **Reviewer**, whether they can **Overrule**, and the **Review window**; and for **Attest**, it is the **Attester**.
+The choices an **Integrator** makes for a **Step** when creating a **Question**. For the **Panel**, these are the Attempt interval and **Minimum confidence**, or none, for Opal's defaults whenever they're read; for **Review**, they are the **Reviewer**, whether they can **Overrule**, and the **Review window**; and for **Attest**, it is the **Attester**.
 _Avoid_: Step settings
 
 **Panel**:

@@ -12,10 +12,16 @@ import {
   fixEncoderSize,
   getBytesDecoder,
   getBytesEncoder,
+  getI64Decoder,
+  getI64Encoder,
+  getOptionDecoder,
+  getOptionEncoder,
   getStructDecoder,
   getStructEncoder,
   getU64Decoder,
   getU64Encoder,
+  getU8Decoder,
+  getU8Encoder,
   SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
   SolanaError,
   transformEncoder,
@@ -28,6 +34,8 @@ import {
   type Instruction,
   type InstructionWithAccounts,
   type InstructionWithData,
+  type Option,
+  type OptionOrNullable,
   type ReadonlyAccount,
   type ReadonlySignerAccount,
   type ReadonlyUint8Array,
@@ -47,26 +55,27 @@ import {
 import { findConfigPda, findQuestionPda } from "../pdas";
 import { OPAL_PROGRAM_ADDRESS } from "../programs";
 import {
-  getAttestConfigDecoder,
-  getAttestConfigEncoder,
-  getQuestionConfigDecoder,
-  getQuestionConfigEncoder,
-  type AttestConfig,
-  type AttestConfigArgs,
-  type QuestionConfig,
-  type QuestionConfigArgs,
+  getRouteConfigDecoder,
+  getRouteConfigEncoder,
+  getSpecificationDecoder,
+  getSpecificationEncoder,
+  type RouteConfig,
+  type RouteConfigArgs,
+  type Specification,
+  type SpecificationArgs,
 } from "../types";
 
-export const CREATE_TRUSTED_ATTESTER_QUESTION_DISCRIMINATOR: ReadonlyUint8Array =
-  new Uint8Array([69, 241, 215, 147, 46, 202, 250, 112]);
+export const CREATE_QUESTION_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array(
+  [222, 74, 49, 30, 160, 220, 179, 27],
+);
 
-export function getCreateTrustedAttesterQuestionDiscriminatorBytes(): ReadonlyUint8Array {
+export function getCreateQuestionDiscriminatorBytes(): ReadonlyUint8Array {
   return fixEncoderSize(getBytesEncoder(), 8).encode(
-    CREATE_TRUSTED_ATTESTER_QUESTION_DISCRIMINATOR,
+    CREATE_QUESTION_DISCRIMINATOR,
   );
 }
 
-export type CreateTrustedAttesterQuestionInstruction<
+export type CreateQuestionInstruction<
   TProgram extends string = typeof OPAL_PROGRAM_ADDRESS,
   TAccountCreator extends string | AccountMeta<string> = string,
   TAccountPayer extends string | AccountMeta<string> = string,
@@ -121,54 +130,65 @@ export type CreateTrustedAttesterQuestionInstruction<
     ]
   >;
 
-export type CreateTrustedAttesterQuestionInstructionData = {
+export type CreateQuestionInstructionData = {
   discriminator: ReadonlyUint8Array;
   id: bigint;
-  questionConfig: QuestionConfig;
-  attestConfig: AttestConfig;
+  specification: Specification;
+  outcomeCount: number;
+  askTime: bigint;
+  /** Defaults to 7 days after the Ask time. */
+  deadline: Option<bigint>;
+  route: RouteConfig;
 };
 
-export type CreateTrustedAttesterQuestionInstructionDataArgs = {
+export type CreateQuestionInstructionDataArgs = {
   id: number | bigint;
-  questionConfig: QuestionConfigArgs;
-  attestConfig: AttestConfigArgs;
+  specification: SpecificationArgs;
+  outcomeCount: number;
+  askTime: number | bigint;
+  /** Defaults to 7 days after the Ask time. */
+  deadline: OptionOrNullable<number | bigint>;
+  route: RouteConfigArgs;
 };
 
-export function getCreateTrustedAttesterQuestionInstructionDataEncoder(): Encoder<CreateTrustedAttesterQuestionInstructionDataArgs> {
+export function getCreateQuestionInstructionDataEncoder(): Encoder<CreateQuestionInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["id", getU64Encoder()],
-      ["questionConfig", getQuestionConfigEncoder()],
-      ["attestConfig", getAttestConfigEncoder()],
+      ["specification", getSpecificationEncoder()],
+      ["outcomeCount", getU8Encoder()],
+      ["askTime", getI64Encoder()],
+      ["deadline", getOptionEncoder(getI64Encoder())],
+      ["route", getRouteConfigEncoder()],
     ]),
-    (value) => ({
-      ...value,
-      discriminator: CREATE_TRUSTED_ATTESTER_QUESTION_DISCRIMINATOR,
-    }),
+    (value) => ({ ...value, discriminator: CREATE_QUESTION_DISCRIMINATOR }),
   );
 }
 
-export function getCreateTrustedAttesterQuestionInstructionDataDecoder(): Decoder<CreateTrustedAttesterQuestionInstructionData> {
+export function getCreateQuestionInstructionDataDecoder(): Decoder<CreateQuestionInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["id", getU64Decoder()],
-    ["questionConfig", getQuestionConfigDecoder()],
-    ["attestConfig", getAttestConfigDecoder()],
+    ["specification", getSpecificationDecoder()],
+    ["outcomeCount", getU8Decoder()],
+    ["askTime", getI64Decoder()],
+    ["deadline", getOptionDecoder(getI64Decoder())],
+    ["route", getRouteConfigDecoder()],
   ]);
 }
 
-export function getCreateTrustedAttesterQuestionInstructionDataCodec(): Codec<
-  CreateTrustedAttesterQuestionInstructionDataArgs,
-  CreateTrustedAttesterQuestionInstructionData
+export function getCreateQuestionInstructionDataCodec(): Codec<
+  CreateQuestionInstructionDataArgs,
+  CreateQuestionInstructionData
 > {
   return combineCodec(
-    getCreateTrustedAttesterQuestionInstructionDataEncoder(),
-    getCreateTrustedAttesterQuestionInstructionDataDecoder(),
+    getCreateQuestionInstructionDataEncoder(),
+    getCreateQuestionInstructionDataDecoder(),
   );
 }
 
-export type CreateTrustedAttesterQuestionAsyncInput<
+export type CreateQuestionAsyncInput<
   TAccountCreator extends InstructionSignerInput = InstructionSignerInput,
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput = InstructionAccountInput,
@@ -190,9 +210,9 @@ export type CreateTrustedAttesterQuestionAsyncInput<
   question?: TAccountQuestion;
   config?: TAccountConfig;
   /**
-   * The account of the instruction's Route, which holds its Fee. Opal
-   * creates each at the PDA for its Route, so the handler only checks
-   * which Route it is for.
+   * The account of the Question's Route, which holds its Fee. Opal creates
+   * each at the PDA for its Route, so the handler only checks which Route
+   * it is for.
    */
   routeSettings: TAccountRouteSettings;
   feeMint: TAccountFeeMint;
@@ -200,12 +220,15 @@ export type CreateTrustedAttesterQuestionAsyncInput<
   treasury: TAccountTreasury;
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
-  id: CreateTrustedAttesterQuestionInstructionDataArgs["id"];
-  questionConfig: CreateTrustedAttesterQuestionInstructionDataArgs["questionConfig"];
-  attestConfig: CreateTrustedAttesterQuestionInstructionDataArgs["attestConfig"];
+  id: CreateQuestionInstructionDataArgs["id"];
+  specification: CreateQuestionInstructionDataArgs["specification"];
+  outcomeCount: CreateQuestionInstructionDataArgs["outcomeCount"];
+  askTime: CreateQuestionInstructionDataArgs["askTime"];
+  deadline: CreateQuestionInstructionDataArgs["deadline"];
+  route: CreateQuestionInstructionDataArgs["route"];
 };
 
-export async function getCreateTrustedAttesterQuestionInstructionAsync<
+export async function getCreateQuestionInstructionAsync<
   TAccountCreator extends InstructionSignerInput,
   TAccountPayer extends InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput,
@@ -218,7 +241,7 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof OPAL_PROGRAM_ADDRESS,
 >(
-  input: CreateTrustedAttesterQuestionAsyncInput<
+  input: CreateQuestionAsyncInput<
     TAccountCreator,
     TAccountPayer,
     TAccountQuestion,
@@ -234,7 +257,7 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
   },
 ): Promise<
-  CreateTrustedAttesterQuestionInstruction<
+  CreateQuestionInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
       TAccountCreator,
@@ -379,11 +402,11 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
-    data: getCreateTrustedAttesterQuestionInstructionDataEncoder().encode(
-      args as CreateTrustedAttesterQuestionInstructionDataArgs,
+    data: getCreateQuestionInstructionDataEncoder().encode(
+      args as CreateQuestionInstructionDataArgs,
     ),
     programAddress,
-  } as CreateTrustedAttesterQuestionInstruction<
+  } as CreateQuestionInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
       TAccountCreator,
@@ -428,7 +451,7 @@ export async function getCreateTrustedAttesterQuestionInstructionAsync<
   >);
 }
 
-export type CreateTrustedAttesterQuestionInput<
+export type CreateQuestionInput<
   TAccountCreator extends InstructionSignerInput = InstructionSignerInput,
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput = InstructionAccountInput,
@@ -450,9 +473,9 @@ export type CreateTrustedAttesterQuestionInput<
   question: TAccountQuestion;
   config: TAccountConfig;
   /**
-   * The account of the instruction's Route, which holds its Fee. Opal
-   * creates each at the PDA for its Route, so the handler only checks
-   * which Route it is for.
+   * The account of the Question's Route, which holds its Fee. Opal creates
+   * each at the PDA for its Route, so the handler only checks which Route
+   * it is for.
    */
   routeSettings: TAccountRouteSettings;
   feeMint: TAccountFeeMint;
@@ -460,12 +483,15 @@ export type CreateTrustedAttesterQuestionInput<
   treasury: TAccountTreasury;
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
-  id: CreateTrustedAttesterQuestionInstructionDataArgs["id"];
-  questionConfig: CreateTrustedAttesterQuestionInstructionDataArgs["questionConfig"];
-  attestConfig: CreateTrustedAttesterQuestionInstructionDataArgs["attestConfig"];
+  id: CreateQuestionInstructionDataArgs["id"];
+  specification: CreateQuestionInstructionDataArgs["specification"];
+  outcomeCount: CreateQuestionInstructionDataArgs["outcomeCount"];
+  askTime: CreateQuestionInstructionDataArgs["askTime"];
+  deadline: CreateQuestionInstructionDataArgs["deadline"];
+  route: CreateQuestionInstructionDataArgs["route"];
 };
 
-export function getCreateTrustedAttesterQuestionInstruction<
+export function getCreateQuestionInstruction<
   TAccountCreator extends InstructionSignerInput,
   TAccountPayer extends InstructionSignerInput,
   TAccountQuestion extends InstructionAccountInput,
@@ -478,7 +504,7 @@ export function getCreateTrustedAttesterQuestionInstruction<
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof OPAL_PROGRAM_ADDRESS,
 >(
-  input: CreateTrustedAttesterQuestionInput<
+  input: CreateQuestionInput<
     TAccountCreator,
     TAccountPayer,
     TAccountQuestion,
@@ -493,7 +519,7 @@ export function getCreateTrustedAttesterQuestionInstruction<
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
   },
-): CreateTrustedAttesterQuestionInstruction<
+): CreateQuestionInstruction<
   TProgramAddress,
   ResolvedInstructionAccountMeta<
     TAccountCreator,
@@ -622,11 +648,11 @@ export function getCreateTrustedAttesterQuestionInstruction<
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
-    data: getCreateTrustedAttesterQuestionInstructionDataEncoder().encode(
-      args as CreateTrustedAttesterQuestionInstructionDataArgs,
+    data: getCreateQuestionInstructionDataEncoder().encode(
+      args as CreateQuestionInstructionDataArgs,
     ),
     programAddress,
-  } as CreateTrustedAttesterQuestionInstruction<
+  } as CreateQuestionInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
       TAccountCreator,
@@ -671,7 +697,7 @@ export function getCreateTrustedAttesterQuestionInstruction<
   >);
 }
 
-export type ParsedCreateTrustedAttesterQuestionInstruction<
+export type ParsedCreateQuestionInstruction<
   TProgram extends string = typeof OPAL_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
@@ -683,9 +709,9 @@ export type ParsedCreateTrustedAttesterQuestionInstruction<
     question: TAccountMetas[2];
     config: TAccountMetas[3];
     /**
-     * The account of the instruction's Route, which holds its Fee. Opal
-     * creates each at the PDA for its Route, so the handler only checks
-     * which Route it is for.
+     * The account of the Question's Route, which holds its Fee. Opal creates
+     * each at the PDA for its Route, so the handler only checks which Route
+     * it is for.
      */
     routeSettings: TAccountMetas[4];
     feeMint: TAccountMetas[5];
@@ -694,17 +720,17 @@ export type ParsedCreateTrustedAttesterQuestionInstruction<
     tokenProgram: TAccountMetas[8];
     systemProgram: TAccountMetas[9];
   };
-  data: CreateTrustedAttesterQuestionInstructionData;
+  data: CreateQuestionInstructionData;
 };
 
-export function parseCreateTrustedAttesterQuestionInstruction<
+export function parseCreateQuestionInstruction<
   TProgram extends string,
   TAccountMetas extends readonly AccountMeta[],
 >(
   instruction: Instruction<TProgram> &
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
-): ParsedCreateTrustedAttesterQuestionInstruction<TProgram, TAccountMetas> {
+): ParsedCreateQuestionInstruction<TProgram, TAccountMetas> {
   if (instruction.accounts.length < 10) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
@@ -734,8 +760,6 @@ export function parseCreateTrustedAttesterQuestionInstruction<
       tokenProgram: getNextAccount(),
       systemProgram: getNextAccount(),
     },
-    data: getCreateTrustedAttesterQuestionInstructionDataDecoder().decode(
-      instruction.data,
-    ),
+    data: getCreateQuestionInstructionDataDecoder().decode(instruction.data),
   };
 }

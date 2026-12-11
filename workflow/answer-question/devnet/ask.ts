@@ -11,13 +11,15 @@
 //     [--attester <address>]
 //
 // The Question is asked now unless --ask-time says otherwise. The Panel flags
-// are for the two Routes with a Panel Step, and Opal's defaults fill them in
-// when they are left out. The Review flags are for the Reviewed panel only,
-// which needs --reviewer and gives the Reviewer a day unless --review-window
-// says otherwise. The Trusted attester needs --attester and takes neither the
-// Panel nor the Review flags. Before uploading anything, `ask` refuses what
-// Opal would refuse: it checks each range against the limits Opal publishes
-// in its IDL, and refuses an Ask time in the past.
+// are for the two Routes with a Panel Step. Opal's default fills in either one
+// left out, and a Question asked with neither stores no Panel configuration,
+// so it follows Opal's defaults whenever they're read. The Review flags are
+// for the Reviewed panel only, which needs --reviewer and gives the Reviewer a
+// day unless --review-window says otherwise. The Trusted attester needs
+// --attester and takes neither the Panel nor the Review flags. Before
+// uploading anything, `ask` refuses what Opal would refuse: it checks each
+// range against the limits Opal publishes in its IDL, and refuses an Ask time
+// in the past.
 //
 // Turbo stores the file for free: a Specification, at most
 // `MAX_SPECIFICATION_LENGTH` bytes, is within
@@ -41,12 +43,13 @@ import {
 	MIN_ATTEMPT_INTERVAL,
 	MIN_MINIMUM_CONFIDENCE,
 	MIN_REVIEW_WINDOW,
-	Route,
+	type PanelConfigArgs,
+	type RouteConfigArgs,
 } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
-import { connectToSolana, createQuestion, getDeadlineRefusal, type RouteInput } from './opal'
+import { connectToSolana, createQuestion, getDeadlineRefusal } from './opal'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
@@ -138,23 +141,34 @@ const getTimes = () => {
 	return { askTime, deadline }
 }
 
-/** Returns the Panel configuration, with Opal's defaults for any option left out. */
-const getPanelConfig = () => ({
-	attemptInterval:
-		parseOptionalInteger('attempt-interval', options['attempt-interval'], MIN_ATTEMPT_INTERVAL, MAX_ATTEMPT_INTERVAL) ??
-		DEFAULT_ATTEMPT_INTERVAL,
-	minimumConfidence: Number(
-		parseOptionalInteger(
-			'minimum-confidence',
-			options['minimum-confidence'],
-			BigInt(MIN_MINIMUM_CONFIDENCE),
-			BigInt(MAX_MINIMUM_CONFIDENCE),
-		) ?? DEFAULT_MINIMUM_CONFIDENCE,
-	),
-})
+/**
+ * Returns the Panel configuration, with Opal's default for either option left
+ * out, or `null` for Opal's defaults if both are.
+ */
+const getPanelConfig = (): PanelConfigArgs | null => {
+	const attemptInterval = parseOptionalInteger(
+		'attempt-interval',
+		options['attempt-interval'],
+		MIN_ATTEMPT_INTERVAL,
+		MAX_ATTEMPT_INTERVAL,
+	)
+	const minimumConfidence = parseOptionalInteger(
+		'minimum-confidence',
+		options['minimum-confidence'],
+		BigInt(MIN_MINIMUM_CONFIDENCE),
+		BigInt(MAX_MINIMUM_CONFIDENCE),
+	)
+	if (attemptInterval === undefined && minimumConfidence === undefined) {
+		return null
+	}
+	return {
+		attemptInterval: attemptInterval ?? DEFAULT_ATTEMPT_INTERVAL,
+		minimumConfidence: Number(minimumConfidence ?? DEFAULT_MINIMUM_CONFIDENCE),
+	}
+}
 
 /** Returns the Route with its Step configurations, or exits unless the options name a Route and fit it. */
-const getRouteInput = (): RouteInput => {
+const getRouteConfig = (): RouteConfigArgs => {
 	const {
 		route,
 		reviewer,
@@ -172,7 +186,7 @@ const getRouteInput = (): RouteInput => {
 		if (hasReviewFlag || attemptInterval !== undefined || minimumConfidence !== undefined) {
 			return exitWithError('--route trusted-attester takes no Panel or Review flags')
 		}
-		return { route: Route.TrustedAttester, attestConfig: { attester: address(attester) } }
+		return { __kind: 'TrustedAttester', attest: { attester: address(attester) } }
 	}
 	if (attester !== undefined) {
 		return exitWithError('--attester needs --route trusted-attester')
@@ -181,20 +195,20 @@ const getRouteInput = (): RouteInput => {
 		if (hasReviewFlag) {
 			return exitWithError('--reviewer, --reviewer-can-overrule and --review-window need --route reviewed-panel')
 		}
-		return { route: Route.IndependentPanel, panelConfig: getPanelConfig() }
+		return { __kind: 'IndependentPanel', panel: getPanelConfig() }
 	}
 	if (route === 'reviewed-panel') {
 		if (reviewer === undefined) {
 			return exitWithError('--route reviewed-panel needs --reviewer')
 		}
-		const reviewConfig = {
+		const review = {
 			reviewer: address(reviewer),
 			reviewerCanOverrule,
 			reviewWindow:
 				parseOptionalInteger('review-window', reviewWindow, MIN_REVIEW_WINDOW, MAX_REVIEW_WINDOW) ??
 				DEFAULT_REVIEW_WINDOW,
 		}
-		return { route: Route.ReviewedPanel, panelConfig: getPanelConfig(), reviewConfig }
+		return { __kind: 'ReviewedPanel', panel: getPanelConfig(), review }
 	}
 	return exitWithError('--route must be independent-panel, reviewed-panel or trusted-attester')
 }
@@ -244,7 +258,7 @@ const ask = async (path: string) => {
 	const file = new Uint8Array(await Bun.file(path).arrayBuffer())
 	const specification = checkFile(file)
 	const times = getTimes()
-	const routeInput = getRouteInput()
+	const route = getRouteConfig()
 
 	const keypair = await readKeypair(options.keypair)
 	const integrator = await createKeyPairSignerFromBytes(keypair)
@@ -265,7 +279,7 @@ const ask = async (path: string) => {
 		},
 		outcomeCount: specification.outcomes.length,
 		...times,
-		...routeInput,
+		route,
 	})
 	console.log(`Created Question ${question}`)
 }

@@ -8,12 +8,12 @@ use {
         question::{
             build_self_paid_create_question_instruction, build_void_after_deadline_instruction,
             create_payer, create_yes_no_arguments, get_question_address, get_test_route,
-            get_test_routes, set_up_with_fees, CreationArguments, Payer, RouteArguments,
+            get_test_routes, set_up_with_fees, CreationArguments, Payer, INDEPENDENT_PANEL,
         },
         TestEnv, DEVNET_USDC,
     },
     litesvm::types::TransactionResult,
-    opal::{Question, Route, VOID_ANSWER},
+    opal::{Answer, Question, Route},
     solana_signer::Signer,
 };
 
@@ -104,7 +104,7 @@ fn the_treasury_keeps_the_fee_when_the_answer_is_void() {
 
     assert_eq!(
         env.read_account::<Question>(&question).answer,
-        Some(VOID_ANSWER)
+        Some(Answer::Void)
     );
     assert_eq!(env.get_token_balance(&payer.token_account), 0);
     assert_eq!(
@@ -143,7 +143,7 @@ fn creation_refuses_fee_accounts_other_than_the_configs() {
             &env,
             &payer,
             1,
-            create_yes_no_arguments(RouteArguments::Independent),
+            create_yes_no_arguments(INDEPENDENT_PANEL),
         );
         instruction
             .accounts

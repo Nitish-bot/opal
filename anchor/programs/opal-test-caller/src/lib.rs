@@ -14,6 +14,7 @@ use {
             CreateQuestionAccountConstraints as OpalAccounts,
         },
         program::Opal,
+        Answer,
     },
 };
 
@@ -29,9 +30,9 @@ pub const ATTESTER_SEED: &[u8] = b"attester";
 pub mod opal_test_caller {
     use super::*;
 
-    /// Forwards `instruction_data`, any of Opal's creation instructions,
-    /// unchanged to Opal, with this program's creator PDA signing as the
-    /// Question's creator.
+    /// Forwards `instruction_data`, Opal's `create_question` instruction on
+    /// any Route, unchanged to Opal, with this program's creator PDA signing
+    /// as the Question's creator.
     // TODO(jewl-labs/opal#51): forwarding whatever instruction the caller
     // gives, signed by this program's PDA, would let anyone act as that PDA in
     // a deployed program. It is accepted here only because this program is
@@ -67,7 +68,7 @@ pub mod opal_test_caller {
         Ok(())
     }
 
-    pub fn attest(context: Context<AttestAccountConstraints>, answer: u8) -> Result<()> {
+    pub fn attest(context: Context<AttestAccountConstraints>, answer: Answer) -> Result<()> {
         let signer_seeds: &[&[&[u8]]] = &[&[ATTESTER_SEED, &[context.bumps.attester]]];
         let accounts = OpalAttestAccounts {
             attester: context.accounts.attester.to_account_info(),

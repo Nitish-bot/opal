@@ -110,21 +110,26 @@ impl Attempts {
 
 /// Judges a report for the request numbered `request_number` that lands at
 /// `now`: Opal accepts it only for the open request of a Pending Question,
-/// before its Deadline.
+/// before its Deadline. Returns the Question's Attempts, to count the
+/// report's Attempt on.
 pub fn judge_report(
-    question: &Question,
+    question: &mut Question,
     request_number: u32,
     now: i64,
-) -> std::result::Result<(), ReportIgnoreReason> {
+) -> std::result::Result<&mut Attempts, ReportIgnoreReason> {
     if question.state != QuestionState::Pending {
         return Err(ReportIgnoreReason::NotPending);
     }
-    let attempts = &question.attempts;
-    if attempts.requested_at.is_none() || request_number != attempts.request_number {
-        return Err(ReportIgnoreReason::NotForOpenRequest);
-    }
+    // A Question without a Panel Step has no Attempts, so no request is open.
+    let attempts = question
+        .attempts
+        .as_mut()
+        .filter(|attempts| {
+            attempts.requested_at.is_some() && request_number == attempts.request_number
+        })
+        .ok_or(ReportIgnoreReason::NotForOpenRequest)?;
     if now >= question.deadline {
         return Err(ReportIgnoreReason::DeadlinePassed);
     }
-    Ok(())
+    Ok(attempts)
 }

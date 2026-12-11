@@ -7,7 +7,7 @@ A Question starts Pending. Once its Answer is posted, it becomes Resolved on the
 
 ## 1. Creation
 
-The Integrator calls the creation instruction of the Route it picks, `create_independent_panel_question`, `create_reviewed_panel_question` or `create_trusted_attester_question`, as [Create a Question](/docs/create-a-question/) describes. The Question stores its Route, the Specification's Arweave transaction ID, byte length and SHA-256 hash, the number of Outcomes, the Ask time, the Deadline and its Steps' configurations: the Panel configuration on the Independent panel and the Reviewed panel, the Review configuration on the Reviewed panel, and the Attest configuration on the Trusted attester. It starts Pending, with no `final_at`.
+The Integrator calls `create_question` with the `RouteConfig` of the Route it picks, as [Create a Question](/docs/create-a-question/) describes. The Question stores that `RouteConfig`, which holds its Steps' configurations: the Panel configuration on the Independent panel and the Reviewed panel, or `None` for Opal's defaults, the Review configuration on the Reviewed panel, and the Attest configuration on the Trusted attester. It also stores the Specification's Arweave transaction ID, byte length and SHA-256 hash, the number of Outcomes, the Ask time and the Deadline, and, on a Route with the Panel, its `attempts`. It starts Pending, with no `final_at`.
 
 ## 2. Attempt requests
 
@@ -26,7 +26,7 @@ A Question gets at most 10 Attempt requests, renewals included, which the IDL ho
 
 ## 3. The Panel answers
 
-Each Attempt request starts one run of Opal's Chainlink CRE workflow. For now the Panel is a single Parallel Decisions call: the run fetches the Specification from Arweave, checks its bytes against the hash the Question records and checks it against the [Specification rules](/docs/specification/). It then asks Parallel to pick an Outcome, or to say the event hasn't concluded or the evidence doesn't settle it. If Parallel picks an Outcome with a probability of at least the Minimum confidence in the Question's Panel configuration, the report names that Outcome. Otherwise, or if the file fails its checks, the report says "no Answer".
+Each Attempt request starts one run of Opal's Chainlink CRE workflow. For now the Panel is a single Parallel Decisions call: the run fetches the Specification from Arweave, checks its bytes against the hash the Question records and checks it against the [Specification rules](/docs/specification/). It then asks Parallel to pick an Outcome, or to say the event hasn't concluded or the evidence doesn't settle it. If Parallel picks an Outcome with a probability of at least the Minimum confidence in the Question's Panel configuration, or Opal's default if it stores none, the report names that Outcome. Otherwise, or if the file fails its checks, the report says "no Answer".
 
 The workflow delivers its report through Chainlink's forwarder, which calls Opal's `on_report` with four accounts in this order: the forwarder state, the forwarder's authority for Opal, the Question and the Config. `on_report` fails with:
 
@@ -45,7 +45,7 @@ A report for the open request counts the Attempt and closes the request. Any Ans
 
 An Attempt counts when Opal accepts its report, including a report that says it is too early to answer. Counted Attempts are spaced by the Question's Attempt interval, which runs from the last counted Attempt only: a renewal doesn't move it.
 
-A report for a Question that isn't Pending, for any request but the open one, or for a Pending Question at or after its Deadline succeeds, logs why and changes nothing, so the forwarder doesn't retry it.
+A report for a Question that isn't Pending, for any request but the open one, or for a Pending Question at or after its Deadline succeeds, logs why and changes nothing, so the forwarder doesn't retry it. A Question on the Trusted attester never has an open request, so every report for one changes nothing.
 
 ## 5. The Deadline
 
@@ -53,7 +53,7 @@ At or after the Deadline, anyone can call `void_after_deadline` on a Pending Que
 
 ## 6. The Attester answers
 
-On the Trusted attester, no Attempt runs. The Attester calls `attest`, signing as `attester`, with an Outcome index or `VOID_ANSWER` (255) for Void. The Question becomes Resolved at once, decided by `Attester`, with the current time as the posted time and `final_at`, and `attest` emits `AnswerPosted`. It fails with:
+On the Trusted attester, no Attempt runs. The Attester calls `attest`, signing as `attester`, with `Answer::Outcome` and an Outcome index, or `Answer::Void`. The Question becomes Resolved at once, decided by `Attester`, with the current time as the posted time and `final_at`, and `attest` emits `AnswerPosted`. It fails with:
 
 - `NoAttestStep` on the Independent panel and the Reviewed panel, whose Routes have no Attest Step;
 - `NotAttester` for any signer but the Attester;
@@ -79,4 +79,4 @@ Once `final_at` has passed, anyone can call `finalize` on an Answered Question. 
 
 ## Overflow
 
-Every creation instruction, `request_attempt`, `on_report` and `void_after_deadline` fail with `Overflow` if a time or count they compute doesn't fit its type: a 64-bit time, as with an Ask time or Deadline near the largest timestamp, or the 32-bit request number.
+`create_question`, `request_attempt`, `on_report` and `void_after_deadline` fail with `Overflow` if a time or count they compute doesn't fit its type: a 64-bit time, as with an Ask time or Deadline near the largest timestamp, or the 32-bit request number.

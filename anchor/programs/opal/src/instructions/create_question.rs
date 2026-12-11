@@ -1,6 +1,3 @@
-//! What every Route's creation instruction shares: its accounts, the checks
-//! on the Question configuration and the Fee its Route's account holds.
-
 use {
     crate::{
         error::OpalError, Attempts, Config, Question, QuestionConfig, QuestionState, RouteConfig,
@@ -35,9 +32,9 @@ pub struct CreateQuestionAccountConstraints<'info> {
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, Config>,
 
-    /// The account of the instruction's Route, which holds its Fee. Opal
-    /// creates each at the PDA for its Route, so the handler only checks
-    /// which Route it is for.
+    /// The account of the Question's Route, which holds its Fee. Opal creates
+    /// each at the PDA for its Route, so the handler only checks which Route
+    /// it is for.
     pub route_settings: Account<'info, RouteSettings>,
 
     #[account(address = config.params.fee_mint)]
@@ -63,14 +60,15 @@ pub struct CreateQuestionAccountConstraints<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Checks the Question configuration, creates a Pending Question on the Route
-/// in `route_config` and charges the Fee.
-pub fn create_question(
+/// Checks the Question and Route configurations, creates a Pending Question
+/// on the Route and charges the Route's Fee.
+pub fn handle_create_question(
     context: Context<CreateQuestionAccountConstraints>,
     id: u64,
     question_config: QuestionConfig,
-    route_config: RouteConfig,
+    route: RouteConfig,
 ) -> Result<()> {
+    let route = RouteConfig::new_checked(route)?;
     require!(
         (MIN_OUTCOME_COUNT..=MAX_OUTCOME_COUNT).contains(&question_config.outcome_count),
         OpalError::InvalidOutcomeCount
@@ -99,11 +97,13 @@ pub fn create_question(
         OpalError::InvalidDeadline
     );
 
-    let route = route_config.get_route();
     let route_settings = &context.accounts.route_settings;
-    require!(route_settings.route == route, OpalError::WrongRouteSettings);
+    require!(
+        route_settings.route == route.get_route(),
+        OpalError::WrongRouteSettings
+    );
     let fee = route_settings.params.fee;
-    let step_configs = route_config.into_step_configs();
+    let attempts = route.has_panel_step().then(Attempts::default);
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),
         state: QuestionState::Pending,
@@ -113,10 +113,7 @@ pub fn create_question(
         outcome_count: question_config.outcome_count,
         ask_time: question_config.ask_time,
         deadline,
-        panel_config: step_configs.panel,
-        review_config: step_configs.review,
-        attest_config: step_configs.attest,
-        attempts: Attempts::default(),
+        attempts,
         answer: None,
         decided_by: None,
         posted_at: None,

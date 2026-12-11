@@ -15,12 +15,14 @@ use {
             WORKFLOW_NAME, WORKFLOW_OWNER,
         },
         get_config_address, get_error_code, get_events,
-        question::{ASK_TIME, YES},
+        question::{
+            create_question, create_yes_no_arguments, set_up_with_zero_fees, trusted_attester,
+            ASK_TIME, YES,
+        },
         TestEnv, MOCK_FORWARDER_STATE,
     },
     opal::{
-        error::OpalError, AnswerPosted, Decider, Question, QuestionState, RENEWAL_DELAY,
-        VOID_ANSWER,
+        error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState, RENEWAL_DELAY,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -103,19 +105,20 @@ fn a_panel_answer_resolves_an_independent_panel_question_at_once() {
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
-            answer: NO,
+            answer: Answer::Outcome(NO),
             decided_by: Decider::Panel,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(NO));
+    assert_eq!(stored.answer, Some(Answer::Outcome(NO)));
     assert_eq!(stored.decided_by, Some(Decider::Panel));
     assert_eq!(stored.posted_at, Some(REPORT_TIME));
     assert_eq!(stored.final_at, Some(REPORT_TIME));
-    assert_eq!(stored.attempts.counted, 1);
-    assert_eq!(stored.attempts.last_counted_at, Some(REPORT_TIME));
-    assert_eq!(stored.attempts.requested_at, None);
+    let attempts = stored.attempts.unwrap();
+    assert_eq!(attempts.counted, 1);
+    assert_eq!(attempts.last_counted_at, Some(REPORT_TIME));
+    assert_eq!(attempts.requested_at, None);
 }
 
 #[test]
@@ -226,10 +229,10 @@ fn no_answer_and_invalid_index_reports_count_an_attempt_and_leave_the_question_p
         let transaction = send_report(&mut env, &question, &transmitter, 1, answer);
 
         assert!(get_events::<AnswerPosted>(&transaction).is_empty());
-        let stored = env.read_account::<Question>(&question);
-        assert_eq!(stored.attempts.counted, 1);
-        assert_eq!(stored.attempts.last_counted_at, Some(REPORT_TIME));
-        assert_eq!(stored.attempts.requested_at, None);
+        let attempts = env.read_account::<Question>(&question).attempts.unwrap();
+        assert_eq!(attempts.counted, 1);
+        assert_eq!(attempts.last_counted_at, Some(REPORT_TIME));
+        assert_eq!(attempts.requested_at, None);
         assert_still_pending(&env, &question);
     }
 }
@@ -251,17 +254,17 @@ fn a_third_attempt_without_an_answer_voids_an_independent_panel_question_at_once
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
-            answer: VOID_ANSWER,
+            answer: Answer::Void,
             decided_by: Decider::AttemptsExceeded,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(VOID_ANSWER));
+    assert_eq!(stored.answer, Some(Answer::Void));
     assert_eq!(stored.decided_by, Some(Decider::AttemptsExceeded));
     assert_eq!(stored.posted_at, Some(third_report_time));
     assert_eq!(stored.final_at, Some(third_report_time));
-    assert_eq!(stored.attempts.counted, 3);
+    assert_eq!(stored.attempts.unwrap().counted, 3);
 }
 
 #[test]
@@ -279,6 +282,22 @@ fn reports_for_another_request_change_nothing() {
 }
 
 #[test]
+fn reports_for_a_question_without_a_panel_step_change_nothing() {
+    let mut env = set_up_with_zero_fees();
+    let arguments = create_yes_no_arguments(trusted_attester(Pubkey::new_unique()));
+    let question = create_question(&mut env, 1, arguments);
+    let transmitter = env.create_funded_keypair();
+    env.set_unix_timestamp(REPORT_TIME);
+    let before = env.read_account::<Question>(&question);
+
+    for request_number in [0, 1] {
+        send_report(&mut env, &question, &transmitter, request_number, YES);
+    }
+
+    assert_eq!(env.read_account::<Question>(&question), before);
+}
+
+#[test]
 fn a_repeated_no_answer_report_counts_only_one_attempt() {
     let (mut env, question, transmitter) = set_up_open_request();
     send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
@@ -287,7 +306,7 @@ fn a_repeated_no_answer_report_counts_only_one_attempt() {
     send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
 
     assert_eq!(env.read_account::<Question>(&question), before);
-    assert_eq!(before.attempts.counted, 1);
+    assert_eq!(before.attempts.unwrap().counted, 1);
 }
 
 #[test]

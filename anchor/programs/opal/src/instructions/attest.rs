@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Decider, Question, VOID_ANSWER},
+    crate::{error::OpalError, Answer, Decider, Question},
     anchor_lang::prelude::*,
 };
 
@@ -16,20 +16,16 @@ pub struct AttestAccountConstraints<'info> {
     pub question: Account<'info, Question>,
 }
 
-/// Posts the Attester's Answer, the Outcome at index `answer` or Void for
-/// `VOID_ANSWER`, final at once. The Attester can post from the Ask time
-/// until just before the Deadline, so it never races `void_after_deadline`.
-// TODO(jewl-labs/opal#97): `answer` would read better as an enum with an
-// `Outcome(u8)` variant, but `cre generate-bindings solana` refuses an IDL
-// with an enum whose variants carry data: smartcontractkit/cre-cli#649.
-pub fn handle_attest(context: Context<AttestAccountConstraints>, answer: u8) -> Result<()> {
+/// Posts the Attester's Answer, an Outcome or Void, final at once. The
+/// Attester can post from the Ask time until just before the Deadline, so it
+/// never races `void_after_deadline`.
+pub fn handle_attest(context: Context<AttestAccountConstraints>, answer: Answer) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let question = &mut context.accounts.question;
     question.require_open_for_answer(now)?;
-    require!(
-        answer < question.outcome_count || answer == VOID_ANSWER,
-        OpalError::InvalidOutcome
-    );
+    if let Answer::Outcome(outcome) = answer {
+        require!(outcome < question.outcome_count, OpalError::InvalidOutcome);
+    }
 
     let address = question.key();
     question.post_answer(address, answer, Decider::Attester, now)

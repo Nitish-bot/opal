@@ -2,21 +2,23 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert'
 import { getBase58Encoder, isSome, type Signature, some } from '@solana/kit'
 import {
+	answer,
 	Decider,
 	fetchQuestion,
 	getOnReportInstructionDataDecoder,
 	OPAL_PROGRAM_ADDRESS,
 	QuestionState,
 	RENEWAL_DELAY,
-	Route,
+	type RouteConfigArgs,
 } from '../opal-client'
-import { encodeWorkflowName, type RouteInput, SIMULATOR_WORKFLOW_OWNER, type Solana } from '../devnet/opal'
+import { encodeWorkflowName, SIMULATOR_WORKFLOW_OWNER, type Solana } from '../devnet/opal'
 import { getWorkflowName } from '../devnet/simulator'
 import { TARGET } from './environment'
 import { setClock } from './surfpool'
 import {
 	type DecisionsRequestBody,
 	describeWithSimulator,
+	getAttempts,
 	getReviewedPanel,
 	REVIEW_WINDOW_SECONDS,
 	SPECIFICATION,
@@ -35,13 +37,13 @@ const METADATA_OWNER = { start: 42, end: 62 }
 const ROUTES = [
 	{
 		name: 'the Independent panel',
-		getRouteInput: (): RouteInput => ({ route: Route.IndependentPanel }),
+		getRouteConfig: (): RouteConfigArgs => ({ __kind: 'IndependentPanel', panel: null }),
 		state: QuestionState.Resolved,
 		secondsUntilFinal: 0n,
 	},
 	{
 		name: 'the Reviewed panel',
-		getRouteInput: getReviewedPanel,
+		getRouteConfig: getReviewedPanel,
 		state: QuestionState.Answered,
 		secondsUntilFinal: REVIEW_WINDOW_SECONDS,
 	},
@@ -70,21 +72,21 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 
 	after(() => workflow?.stop())
 
-	for (const { name, getRouteInput, state, secondsUntilFinal } of ROUTES) {
+	for (const { name, getRouteConfig, state, secondsUntilFinal } of ROUTES) {
 		test(`answers a Question on ${name} with the Outcome Parallel picked, for the request that started the run`, async () => {
 			const { surfpool, solana, integrator, parallelApiKey } = workflow
-			const question = await workflow.ask({ routeInput: getRouteInput(integrator.address) })
+			const question = await workflow.ask({ route: getRouteConfig(integrator.address) })
 			// The first request goes unanswered and is renewed, so the run answers request 2.
 			await workflow.requestAttempt(question)
-			const { data: requested } = await fetchQuestion(solana.rpc, question)
-			assert.ok(isSome(requested.attempts.requestedAt))
-			await setClock(surfpool, requested.attempts.requestedAt.value + RENEWAL_DELAY)
+			const { requestedAt } = getAttempts((await fetchQuestion(solana.rpc, question)).data)
+			assert.ok(isSome(requestedAt))
+			await setClock(surfpool, requestedAt.value + RENEWAL_DELAY)
 
 			const { question: data, parallelRequests } = await workflow.run(await workflow.requestAttempt(question))
-			assert.equal(data.attempts.requestNumber, 2)
-			assert.equal(data.attempts.counted, 1)
+			assert.equal(getAttempts(data).requestNumber, 2)
+			assert.equal(getAttempts(data).counted, 1)
 			assert.equal(data.state, state)
-			assert.deepEqual(data.answer, some(1))
+			assert.deepEqual(data.answer, some(answer('Outcome', [1])))
 			assert.deepEqual(data.decidedBy, some(Decider.Panel))
 			assert.ok(isSome(data.postedAt))
 			assert.deepEqual(data.finalAt, some(data.postedAt.value + secondsUntilFinal))
