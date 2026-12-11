@@ -1,0 +1,82 @@
+name: Site Preview
+
+# Site CI builds a PR's site without secrets, so it builds PRs from forks too.
+# This workflow then gives the PR a preview: it always runs main's copy of this
+# file, and it uploads Site CI's built files to Cloudflare without running any
+# of the PR's code, so the Cloudflare secrets never reach the PR.
+on:
+  workflow_run:
+    workflows: [Site CI]
+    types: [completed]
+
+# A newer push to a PR replaces its preview.
+concurrency:
+  group: site-preview-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v5
+      # The run names its branch and commit but not its PR. Only a PR by someone
+      # who can already push here gets a preview, so a stranger's PR never puts
+      # its pages at the site's preview address.
+      - id: pr
+        run: |
+          number=$(gh api "repos/$GH_REPO/pulls?state=open&head=$HEAD_OWNER:$HEAD_BRANCH" --jq '
+            map(select(.head.sha == env.HEAD_SHA and (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"))))
+            | .[0].number // empty')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      - if: steps.pr.outputs.number
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - if: steps.pr.outputs.number
+        run: npm ci
+      - if: steps.pr.outputs.number
+        uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site/dist
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - if: steps.pr.outputs.number
+        id: preview
+        run: |
+          npx wrangler preview --name "pr-$PR"
+          url=$(jq -er 'select(.type == "preview") | .preview_urls[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+          PR: ${{ steps.pr.outputs.number }}
+      - if: steps.pr.outputs.number
+        name: Link the preview on the PR
+        run: |
+          gh pr comment "$PR" --edit-last --create-if-none --body "Preview of the site: $URL"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ steps.pr.outputs.number }}
+          URL: ${{ steps.preview.outputs.url }}
