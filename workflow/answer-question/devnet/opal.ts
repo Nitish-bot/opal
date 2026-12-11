@@ -42,6 +42,7 @@ import {
 	Route,
 	type SpecificationArgs,
 } from '../opal-client'
+import { ensureError } from '../errors'
 import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
 
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
@@ -256,8 +257,14 @@ export const createQuestion = async (
 			}
 			throw thrownObject
 		}
-		while ((await getClusterTime(solana)) < askTime) {
-			await Bun.sleep(CLOCK_POLL_MILLISECONDS)
+		try {
+			while ((await getClusterTime(solana)) < askTime) {
+				await Bun.sleep(CLOCK_POLL_MILLISECONDS)
+			}
+		} catch (thrownObject) {
+			throw new Error(
+				`Created Question ${question}, but couldn't wait for its Ask time: ${ensureError(thrownObject).message}`,
+			)
 		}
 		return question
 	}
