@@ -39,9 +39,7 @@ The founder judged four prototypes for the Hero's visual and chose light through
 
 ## Hosting
 
-Cloudflare Workers serves the built site, as `wrangler.jsonc` sets out. `.github/workflows/site-ci.yml` builds the site and checks its links on every PR commit. `.github/workflows/site-cd.yml` ships it: a push to `main` deploys to opalhq.xyz, and a PR gets a preview link in a comment. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-
-Push site branches to `jewl-labs/opal`, not to a fork: GitHub gives a fork's PR no secrets, so it gets no preview.
+Cloudflare Workers serves the built site, as `wrangler.jsonc` sets out. `.github/workflows/site-ci.yml` builds the site and checks its links on every PR commit, and keeps the built files for a day. `.github/workflows/site-cd.yml` deploys `main` to opalhq.xyz on every push. `.github/workflows/site-preview.yml` runs after Site CI passes on a PR and uploads those built files as the PR's preview, linked in a comment. GitHub gives a PR from a fork no secrets, so Site CI builds without them, and Site Preview, which runs `main`'s copy of itself with the secrets, runs none of the PR's code. A PR gets a preview only if its author is an owner, member or collaborator of `jewl-labs/opal`. Deploys and previews need two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 A page wanted "at opalhq.xyz/x" means an Astro page at `/x` that shows up in the build and passes the link check: this workflow deploys it. Don't deploy by hand or ask for Cloudflare access unless someone asks for a live link.
 

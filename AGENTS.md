@@ -17,6 +17,7 @@ Keep what you learn about this project in the repo, not in an agent's private me
 ## Agent skills
 
 - **Issue tracker:** GitHub Issues on the upstream repo `jewl-labs/opal`, not the fork. See `docs/agents/issue-tracker.md`.
+- **Branches and PRs:** push branches to your fork, the `origin` remote, never to `jewl-labs/opal`, and open each PR from the fork against `jewl-labs/opal`. CI, CodeRabbit and the site preview all run on a PR from a fork.
 - **Triage labels:** the five defaults, `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`. See `docs/agents/triage-labels.md`.
 - **Domain docs:** the program's words are in the root `GLOSSARY.md`, and the website's in `site/GLOSSARY.md`. The website uses the program's words as written. Program work doesn't take words from `site/GLOSSARY.md`: the site may announce Routes or Steps the program doesn't have yet. See `docs/agents/domain.md`.
 - **Solana:** load the `solana-finance:solana` skill for every Solana or Anchor task, including program code, LiteSVM tests, `Anchor.toml` and Solana clients, and follow it unless this file says otherwise.
