@@ -61,6 +61,13 @@ impl RouteConfig {
         }
     }
 
+    pub fn has_panel_step(&self) -> bool {
+        match self {
+            RouteConfig::IndependentPanel { .. } | RouteConfig::ReviewedPanel { .. } => true,
+            RouteConfig::TrustedAttester { .. } => false,
+        }
+    }
+
     /// The Panel configuration if the Route has a Panel Step: the one given,
     /// or Opal's defaults if none was.
     pub fn get_panel_config(&self) -> Option<PanelConfig> {

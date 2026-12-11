@@ -103,7 +103,7 @@ pub fn handle_create_question(
         OpalError::WrongRouteSettings
     );
     let fee = route_settings.params.fee;
-    let attempts = route.get_panel_config().is_some().then(Attempts::default);
+    let attempts = route.has_panel_step().then(Attempts::default);
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),
         state: QuestionState::Pending,

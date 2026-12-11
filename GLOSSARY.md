@@ -59,7 +59,7 @@ _Avoid_: Bond, reward
 ### Routes
 
 **Route**:
-How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel**, the **Reviewed panel** or the **Trusted attester** when creating a Question. The Route and its **Step configuration** are fixed for that Question. In the program, a `RouteConfig` is a Route with its Step configuration, which the Integrator passes to `create_question` and the Question stores.
+How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel**, the **Reviewed panel** or the **Trusted attester** when creating a Question. The Route and its **Step configuration** are fixed for that Question, except that a Panel configuration left out follows Opal's current defaults. In the program, a `RouteConfig` is a Route with its Step configuration, which the Integrator passes to `create_question` and the Question stores.
 _Avoid_: Path, strategy, pipeline, flow, mode
 
 **Route account**:

@@ -64,7 +64,7 @@ Creation moves the Fee that the chosen Route's account holds then from the payer
 | `attempt_interval` | Seconds between counted Attempts | 0 to 10 days | 12 hours |
 | `minimum_confidence` | The Minimum confidence: how sure the Panel must be, as a whole percent | 51 to 100 | 67 |
 
-The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`. A Question created with `None` stores `None` and gets Opal's defaults whenever they're read, so if an upgrade of Opal changes a default, the Question follows it. Opal changes a default only to fix a bug. Pass `Some` to keep the values you pass whatever the defaults become. With an Attempt interval of 0, the next Attempt can be requested as soon as one is counted, which suits testing and demos.
+The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`. A Question created with `None` stores `None` and gets Opal's defaults whenever they're read, so if an upgrade of Opal changes a default, the Question follows it. Pass `Some` to keep the values you pass whatever the defaults become. With an Attempt interval of 0, the next Attempt can be requested as soon as one is counted, which suits testing and demos.
 
 The Minimum confidence is how sure the Panel must be of its pick before it becomes the Answer. A higher value means fewer wrong Answers but more "no Answer" reports, and so more Questions ending Void.
 
