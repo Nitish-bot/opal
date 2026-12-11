@@ -25,8 +25,6 @@ import {
   getOptionEncoder,
   getStructDecoder,
   getStructEncoder,
-  getU32Decoder,
-  getU32Encoder,
   getU64Decoder,
   getU64Encoder,
   getU8Decoder,
@@ -51,6 +49,8 @@ import {
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
+  getAttemptsDecoder,
+  getAttemptsEncoder,
   getAttestConfigDecoder,
   getAttestConfigEncoder,
   getDeciderDecoder,
@@ -65,6 +65,8 @@ import {
   getRouteEncoder,
   getSpecificationDecoder,
   getSpecificationEncoder,
+  type Attempts,
+  type AttemptsArgs,
   type AttestConfig,
   type AttestConfigArgs,
   type Decider,
@@ -105,12 +107,7 @@ export type Question = {
   reviewConfig: Option<ReviewConfig>;
   /** `Some` if the Route has an Attest Step. */
   attestConfig: Option<AttestConfig>;
-  countedAttempts: number;
-  /** The number of the latest Attempt request, or 0 before the first. */
-  requestNumber: number;
-  /** When the open Attempt request was made, or `None` if no request is open. */
-  requestedAt: Option<bigint>;
-  lastCountedAttemptAt: Option<bigint>;
+  attempts: Attempts;
   /**
    * The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
    * `None` while Pending.
@@ -141,12 +138,7 @@ export type QuestionArgs = {
   reviewConfig: OptionOrNullable<ReviewConfigArgs>;
   /** `Some` if the Route has an Attest Step. */
   attestConfig: OptionOrNullable<AttestConfigArgs>;
-  countedAttempts: number;
-  /** The number of the latest Attempt request, or 0 before the first. */
-  requestNumber: number;
-  /** When the open Attempt request was made, or `None` if no request is open. */
-  requestedAt: OptionOrNullable<number | bigint>;
-  lastCountedAttemptAt: OptionOrNullable<number | bigint>;
+  attempts: AttemptsArgs;
   /**
    * The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
    * `None` while Pending.
@@ -178,10 +170,7 @@ export function getQuestionEncoder(): Encoder<QuestionArgs> {
       ["panelConfig", getOptionEncoder(getPanelConfigEncoder())],
       ["reviewConfig", getOptionEncoder(getReviewConfigEncoder())],
       ["attestConfig", getOptionEncoder(getAttestConfigEncoder())],
-      ["countedAttempts", getU8Encoder()],
-      ["requestNumber", getU32Encoder()],
-      ["requestedAt", getOptionEncoder(getI64Encoder())],
-      ["lastCountedAttemptAt", getOptionEncoder(getI64Encoder())],
+      ["attempts", getAttemptsEncoder()],
       ["answer", getOptionEncoder(getU8Encoder())],
       ["decidedBy", getOptionEncoder(getDeciderEncoder())],
       ["postedAt", getOptionEncoder(getI64Encoder())],
@@ -207,10 +196,7 @@ export function getQuestionDecoder(): Decoder<Question> {
     ["panelConfig", getOptionDecoder(getPanelConfigDecoder())],
     ["reviewConfig", getOptionDecoder(getReviewConfigDecoder())],
     ["attestConfig", getOptionDecoder(getAttestConfigDecoder())],
-    ["countedAttempts", getU8Decoder()],
-    ["requestNumber", getU32Decoder()],
-    ["requestedAt", getOptionDecoder(getI64Decoder())],
-    ["lastCountedAttemptAt", getOptionDecoder(getI64Decoder())],
+    ["attempts", getAttemptsDecoder()],
     ["answer", getOptionDecoder(getU8Decoder())],
     ["decidedBy", getOptionDecoder(getDeciderDecoder())],
     ["postedAt", getOptionDecoder(getI64Decoder())],

@@ -50,6 +50,9 @@ pub struct CreationArguments {
     pub route: RouteArguments,
 }
 
+/// The index of Yes in the Questions `create_yes_no_arguments` makes.
+pub const YES: u8 = 0;
+
 /// A Yes/No Question on `route`, with the default Deadline and Panel configuration.
 pub fn create_yes_no_arguments(route: RouteArguments) -> CreationArguments {
     CreationArguments {

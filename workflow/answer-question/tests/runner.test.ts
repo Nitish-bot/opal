@@ -82,7 +82,7 @@ describeWithSimulator('the devnet runner', () => {
 		const startedAt = Date.now()
 		while (Date.now() - startedAt < ANSWER_TIMEOUT_MILLISECONDS) {
 			const { data } = await fetchQuestion(workflow.solana.rpc, question)
-			if (data.countedAttempts > 0) {
+			if (data.attempts.counted > 0) {
 				return data
 			}
 			await Bun.sleep(POLL_MILLISECONDS)

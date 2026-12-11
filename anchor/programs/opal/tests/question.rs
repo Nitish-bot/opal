@@ -14,11 +14,12 @@ use {
         TestEnv,
     },
     opal::{
-        error::OpalError, AttemptRequested, PanelConfig, Question, QuestionState, ReviewConfig,
-        Route, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE, MAX_ATTEMPT_INTERVAL,
-        MAX_DEADLINE_AFTER_ASK_TIME, MAX_MINIMUM_CONFIDENCE, MAX_OUTCOME_COUNT, MAX_REVIEW_WINDOW,
-        MAX_SPECIFICATION_LENGTH, MIN_ATTEMPT_INTERVAL, MIN_DEADLINE_AFTER_ASK_TIME,
-        MIN_MINIMUM_CONFIDENCE, MIN_OUTCOME_COUNT, MIN_REVIEW_WINDOW, MIN_SPECIFICATION_LENGTH,
+        error::OpalError, AttemptRequested, Attempts, PanelConfig, Question, QuestionState,
+        ReviewConfig, Route, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_MINIMUM_CONFIDENCE,
+        MAX_ATTEMPT_INTERVAL, MAX_DEADLINE_AFTER_ASK_TIME, MAX_MINIMUM_CONFIDENCE,
+        MAX_OUTCOME_COUNT, MAX_REVIEW_WINDOW, MAX_SPECIFICATION_LENGTH, MIN_ATTEMPT_INTERVAL,
+        MIN_DEADLINE_AFTER_ASK_TIME, MIN_MINIMUM_CONFIDENCE, MIN_OUTCOME_COUNT, MIN_REVIEW_WINDOW,
+        MIN_SPECIFICATION_LENGTH,
     },
     solana_signer::Signer,
 };
@@ -69,10 +70,7 @@ fn integrator_creates_a_reviewed_panel_question_with_the_default_panel_config() 
             }),
             review_config: Some(review_config),
             attest_config: None,
-            counted_attempts: 0,
-            request_number: 0,
-            requested_at: None,
-            last_counted_attempt_at: None,
+            attempts: Attempts::default(),
             answer: None,
             decided_by: None,
             posted_at: None,
@@ -143,8 +141,8 @@ fn anyone_requests_an_attempt_once_the_ask_time_has_passed() {
         }]
     );
     let stored = env.read_account::<Question>(&question);
-    assert_eq!(stored.request_number, 1);
-    assert_eq!(stored.requested_at, Some(ASK_TIME));
+    assert_eq!(stored.attempts.request_number, 1);
+    assert_eq!(stored.attempts.requested_at, Some(ASK_TIME));
 }
 
 type ChangeArguments = fn(&mut CreationArguments);

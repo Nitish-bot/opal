@@ -13,20 +13,18 @@ use {
         question::{
             build_create_question_instruction, create_payer, create_question,
             create_yes_no_arguments, get_question_address, set_up_with_zero_fees,
-            split_test_routes_by_step, trusted_attester, Step, ASK_TIME, SPECIFICATION,
+            split_test_routes_by_step, trusted_attester, Step, ASK_TIME, SPECIFICATION, YES,
         },
         TestEnv,
     },
     litesvm::types::TransactionResult,
     opal::{
-        error::OpalError, AnswerPosted, AttestConfig, Decider, Question, QuestionState, Route,
-        VOID_ANSWER,
+        error::OpalError, AnswerPosted, Attempts, AttestConfig, Decider, Question, QuestionState,
+        Route, VOID_ANSWER,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
-
-const YES: u8 = 0;
 
 /// A Yes/No Question on the Trusted attester with the default Deadline.
 /// Returns its address and its Attester.
@@ -85,10 +83,7 @@ fn integrator_creates_a_trusted_attester_question_with_only_its_attester() {
             panel_config: None,
             review_config: None,
             attest_config: Some(AttestConfig { attester }),
-            counted_attempts: 0,
-            request_number: 0,
-            requested_at: None,
-            last_counted_attempt_at: None,
+            attempts: Attempts::default(),
             answer: None,
             decided_by: None,
             posted_at: None,

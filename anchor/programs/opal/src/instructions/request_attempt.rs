@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, AttemptRequested, Question, REQUEST_LIFETIME},
+    crate::{AttemptRequestResult, AttemptRequested, Decider, Question, VOID_ANSWER},
     anchor_lang::prelude::*,
 };
 
@@ -9,36 +9,26 @@ pub struct RequestAttemptAccountConstraints<'info> {
     pub question: Account<'info, Question>,
 }
 
+/// Opens an Attempt request, or gives the Question a Void Answer decided by
+/// `RequestsExceeded` once it has had every request it gets.
 pub fn handle_request_attempt(context: Context<RequestAttemptAccountConstraints>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let question = &mut context.accounts.question;
     // Only a Route with a Panel Step has Attempts, so this refuses any other.
-    let panel_config = question.get_panel_config()?;
-    // The third counted Attempt always posts an Answer, so the Pending check
-    // also refuses requests after three counted Attempts.
+    let panel_config = question.get_panel_config()?.clone();
+    // Running out of counted Attempts always posts an Answer, so the Pending
+    // check also refuses requests after it.
     question.require_open_for_answer(now)?;
-    if let Some(last_counted_attempt_at) = question.last_counted_attempt_at {
-        let next_attempt_at = panel_config.get_next_attempt_at(last_counted_attempt_at)?;
-        require!(now >= next_attempt_at, OpalError::AttemptIntervalNotPassed);
-    }
-    // A request open for REQUEST_LIFETIME without a report is renewed: it gets
-    // a new number, and no Attempt is counted.
-    if let Some(requested_at) = question.requested_at {
-        let expires_at = requested_at
-            .checked_add(REQUEST_LIFETIME)
-            .ok_or(OpalError::Overflow)?;
-        require!(now >= expires_at, OpalError::RequestStillOpen);
-    }
 
-    question.request_number = question
-        .request_number
-        .checked_add(1)
-        .ok_or(OpalError::Overflow)?;
-    question.requested_at = Some(now);
-
-    emit!(AttemptRequested {
-        question: question.key(),
-        request_number: question.request_number,
-    });
+    let address = question.key();
+    match question.attempts.request(&panel_config, now)? {
+        AttemptRequestResult::Opened(request_number) => emit!(AttemptRequested {
+            question: address,
+            request_number,
+        }),
+        AttemptRequestResult::LimitReached => {
+            question.post_answer(address, VOID_ANSWER, Decider::RequestsExceeded, now)?
+        }
+    }
     Ok(())
 }

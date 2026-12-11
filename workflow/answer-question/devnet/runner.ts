@@ -107,8 +107,8 @@ const isRequestOpen = async ({ question, requestNumber }: AttemptRequestedEvent)
 	return (
 		account.exists &&
 		account.data.state === QuestionState.Pending &&
-		isSome(account.data.requestedAt) &&
-		account.data.requestNumber === requestNumber
+		isSome(account.data.attempts.requestedAt) &&
+		account.data.attempts.requestNumber === requestNumber
 	)
 }
 

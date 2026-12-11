@@ -20,15 +20,6 @@ pub const WORKFLOW_NAME_LENGTH: usize = 10;
 #[constant]
 pub const VOID_ANSWER: u8 = 255;
 
-/// Counted Attempts a Question gets before its Answer is Void.
-#[constant]
-pub const MAX_COUNTED_ATTEMPTS: u8 = 3;
-
-/// Seconds an Attempt request stays open without a report. After that, anyone
-/// can renew it with a new request number.
-#[constant]
-pub const REQUEST_LIFETIME: i64 = 15 * SECONDS_PER_MINUTE as i64;
-
 #[constant]
 pub const QUESTION_SEED: &[u8] = b"question";
 

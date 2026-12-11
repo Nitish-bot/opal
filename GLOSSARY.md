@@ -33,7 +33,7 @@ What was decided for a **Question**: exactly one of its **Outcomes**, or **Void*
 _Avoid_: Proposal, resolution, result
 
 **Void**:
-The **Answer** for a **Question** when no **Outcome** is picked: after a **Veto**, after three **Attempts** without an Answer, when the **Attester** posts it, or when the **Deadline** passes while **Pending**. It belongs to the whole Question, so every Outcome reads Void.
+The **Answer** for a **Question** when no **Outcome** is picked: after a **Veto**, after three **Attempts** without an Answer, after the Question's 10 **Attempt requests** run out, when the **Attester** posts it, or when the **Deadline** passes while **Pending**. It belongs to the whole Question, so every Outcome reads Void.
 _Avoid_: Unresolved, invalid, cancelled
 
 **Reviewer**:
@@ -121,7 +121,7 @@ A run to answer a **Question**, counted when Opal accepts its report, including 
 _Avoid_: Retry, round
 
 **Attempt request**:
-A call asking for an **Attempt**. It has a number, and it can be renewed after 15 minutes without a report. It becomes a counted Attempt only when Opal accepts a report for it.
+A call asking for an **Attempt**. It has a number. A run that stops before reporting leaves it without a report, and after 60 seconds without one the next request renews it. It becomes a counted Attempt only when Opal accepts a report for it. A **Question** gets at most 10 Attempt requests, renewals included. The request after the tenth gives it a **Void** **Answer** decided by `RequestsExceeded`, which is Opal's fault, not the **Integrator**'s or the **Panel**'s.
 _Avoid_: Job, trigger
 
 **Deadline**:

@@ -7,7 +7,7 @@ import {
 	getOnReportInstructionDataDecoder,
 	OPAL_PROGRAM_ADDRESS,
 	QuestionState,
-	REQUEST_LIFETIME,
+	RENEWAL_DELAY,
 	Route,
 } from '../opal-client'
 import { encodeWorkflowName, type RouteInput, SIMULATOR_WORKFLOW_OWNER, type Solana } from '../devnet/opal'
@@ -77,12 +77,12 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 			// The first request goes unanswered and is renewed, so the run answers request 2.
 			await workflow.requestAttempt(question)
 			const { data: requested } = await fetchQuestion(solana.rpc, question)
-			assert.ok(isSome(requested.requestedAt))
-			await setClock(surfpool, requested.requestedAt.value + REQUEST_LIFETIME)
+			assert.ok(isSome(requested.attempts.requestedAt))
+			await setClock(surfpool, requested.attempts.requestedAt.value + RENEWAL_DELAY)
 
 			const { question: data, parallelRequests } = await workflow.run(await workflow.requestAttempt(question))
-			assert.equal(data.requestNumber, 2)
-			assert.equal(data.countedAttempts, 1)
+			assert.equal(data.attempts.requestNumber, 2)
+			assert.equal(data.attempts.counted, 1)
 			assert.equal(data.state, state)
 			assert.deepEqual(data.answer, some(1))
 			assert.deepEqual(data.decidedBy, some(Decider.Panel))

@@ -46,7 +46,7 @@ fn anyone_voids_a_pending_independent_panel_question_at_its_deadline() {
     assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
     assert_eq!(stored.posted_at, Some(DEADLINE));
     assert_eq!(stored.final_at, Some(DEADLINE));
-    assert_eq!(stored.requested_at, None);
+    assert_eq!(stored.attempts.requested_at, None);
 
     let result = env.send_transaction(
         &[build_void_after_deadline_instruction(&question)],

@@ -11,7 +11,7 @@ use {
         TestEnv, MOCK_FORWARDER_STATE,
     },
     anchor_lang::prelude::Pubkey,
-    litesvm::types::TransactionMetadata,
+    litesvm::types::{TransactionMetadata, TransactionResult},
     opal::{AttemptRequested, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME},
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -34,6 +34,17 @@ pub fn set_up_question() -> (TestEnv, Pubkey, Keypair) {
     (env, question, signer)
 }
 
+/// Sends a request for an Attempt at `now`.
+pub fn send_request_attempt(
+    env: &mut TestEnv,
+    question: &Pubkey,
+    signer: &Keypair,
+    now: i64,
+) -> TransactionResult {
+    env.set_unix_timestamp(now);
+    env.send_transaction(&[build_request_attempt_instruction(question)], &[signer])
+}
+
 /// Requests an Attempt at `now` and returns its request number, or the error
 /// code Opal refused it with.
 pub fn request_attempt(
@@ -42,8 +53,7 @@ pub fn request_attempt(
     signer: &Keypair,
     now: i64,
 ) -> Result<u32, u32> {
-    env.set_unix_timestamp(now);
-    let result = env.send_transaction(&[build_request_attempt_instruction(question)], &[signer]);
+    let result = send_request_attempt(env, question, signer, now);
     match result {
         Ok(transaction) => Ok(get_events::<AttemptRequested>(&transaction)[0].request_number),
         Err(_) => Err(get_error_code(result)),

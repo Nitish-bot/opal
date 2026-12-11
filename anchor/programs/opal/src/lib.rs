@@ -1,3 +1,4 @@
+pub mod attempts;
 pub mod constants;
 pub mod error;
 pub mod events;
@@ -9,6 +10,7 @@ mod time;
 
 use anchor_lang::prelude::*;
 
+pub use attempts::*;
 pub use constants::*;
 pub use events::*;
 pub use instructions::*;
