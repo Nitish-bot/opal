@@ -189,11 +189,19 @@ export const callDecisions = (
 	return answer
 }
 
-// Opal's minimum confidence for a Question created without a Panel
-// configuration, from the IDL in the bindings, so it follows the program's.
-const DEFAULT_MINIMUM_CONFIDENCE = Number(
-	OPAL_IDL.constants.find(({ name }) => name === 'DEFAULT_MINIMUM_CONFIDENCE')?.value,
-)
+/**
+ * Opal's minimum confidence for a Question created without a Panel
+ * configuration, from the IDL in the bindings, so it follows the program's.
+ */
+const readDefaultMinimumConfidence = (): number => {
+	const value = OPAL_IDL.constants.find(({ name }) => name === 'DEFAULT_MINIMUM_CONFIDENCE')?.value
+	if (value === undefined || !/^\d+$/.test(value)) {
+		throw new Error(`The IDL's DEFAULT_MINIMUM_CONFIDENCE is ${value}, not a whole number`)
+	}
+	return Number(value)
+}
+
+const DEFAULT_MINIMUM_CONFIDENCE = readDefaultMinimumConfidence()
 
 /** The minimum confidence in the Question's Panel configuration, or Opal's default if it has none. */
 const getMinimumConfidence = ({ route }: Question): number => {

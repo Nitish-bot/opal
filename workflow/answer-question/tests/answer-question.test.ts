@@ -37,13 +37,13 @@ const METADATA_OWNER = { start: 42, end: 62 }
 const ROUTES = [
 	{
 		name: 'the Independent panel',
-		getRoute: (): RouteConfigArgs => ({ __kind: 'IndependentPanel', panel: null }),
+		getRouteConfig: (): RouteConfigArgs => ({ __kind: 'IndependentPanel', panel: null }),
 		state: QuestionState.Resolved,
 		secondsUntilFinal: 0n,
 	},
 	{
 		name: 'the Reviewed panel',
-		getRoute: getReviewedPanel,
+		getRouteConfig: getReviewedPanel,
 		state: QuestionState.Answered,
 		secondsUntilFinal: REVIEW_WINDOW_SECONDS,
 	},
@@ -72,10 +72,10 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 
 	after(() => workflow?.stop())
 
-	for (const { name, getRoute, state, secondsUntilFinal } of ROUTES) {
+	for (const { name, getRouteConfig, state, secondsUntilFinal } of ROUTES) {
 		test(`answers a Question on ${name} with the Outcome Parallel picked, for the request that started the run`, async () => {
 			const { surfpool, solana, integrator, parallelApiKey } = workflow
-			const question = await workflow.ask({ route: getRoute(integrator.address) })
+			const question = await workflow.ask({ route: getRouteConfig(integrator.address) })
 			// The first request goes unanswered and is renewed, so the run answers request 2.
 			await workflow.requestAttempt(question)
 			const { requestedAt } = getAttempts((await fetchQuestion(solana.rpc, question)).data)
