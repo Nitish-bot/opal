@@ -110,6 +110,8 @@ The tools in `workflow/answer-question/devnet/` run from `workflow/answer-questi
 
 ### Deploying Opal and Its Config
 
+While Opal has no users, devnet is redeployed under a new program ID whenever the code can no longer read its accounts, as often as that happens, rather than migrated.
+
 From `anchor/`, with the program's private key in `anchor/target/deploy/opal-keypair.json`:
 
 ```
