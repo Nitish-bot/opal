@@ -2,6 +2,7 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert'
 import { getBase58Encoder, isSome, type Signature, some } from '@solana/kit'
 import {
+	answer,
 	Decider,
 	fetchQuestion,
 	getOnReportInstructionDataDecoder,
@@ -84,7 +85,7 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 			assert.equal(data.attempts.requestNumber, 2)
 			assert.equal(data.attempts.counted, 1)
 			assert.equal(data.state, state)
-			assert.deepEqual(data.answer, some(1))
+			assert.deepEqual(data.answer, some(answer('Outcome', [1])))
 			assert.deepEqual(data.decidedBy, some(Decider.Panel))
 			assert.ok(isSome(data.postedAt))
 			assert.deepEqual(data.finalAt, some(data.postedAt.value + secondsUntilFinal))

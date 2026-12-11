@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Question, Vetoed, VOID_ANSWER},
+    crate::{error::OpalError, Answer, Question, Vetoed},
     anchor_lang::prelude::*,
 };
 
@@ -21,7 +21,7 @@ pub fn handle_veto(context: Context<VetoAccountConstraints>) -> Result<()> {
     let question = &mut context.accounts.question;
     require!(!question.is_final(now), OpalError::AnswerFinal);
 
-    question.post_reviewer_answer(VOID_ANSWER, now);
+    question.post_reviewer_answer(Answer::Void, now);
     emit!(Vetoed {
         question: question.key(),
     });

@@ -6,6 +6,7 @@
 import { parseArgs } from 'node:util'
 import { address, createSolanaRpc, isSome, type Option, unwrapOption } from '@solana/kit'
 import {
+	type Answer,
 	type AttestConfig,
 	Decider,
 	fetchQuestion,
@@ -13,7 +14,6 @@ import {
 	QuestionState,
 	type ReviewConfig,
 	Route,
-	VOID_ANSWER,
 } from '../opal-client'
 import { CONNECTION_OPTIONS, exitWithError } from './cli'
 
@@ -28,11 +28,11 @@ const formatTime = (time: Option<bigint> | bigint) => {
 	return seconds === null ? 'none' : new Date(Number(seconds) * 1000).toISOString()
 }
 
-const formatAnswer = (answer: Option<number>) => {
+const formatAnswer = (answer: Option<Answer>) => {
 	if (!isSome(answer)) {
 		return 'none'
 	}
-	return answer.value === VOID_ANSWER ? 'Void' : `Outcome ${answer.value}`
+	return answer.value.__kind === 'Void' ? 'Void' : `Outcome ${answer.value.fields[0]}`
 }
 
 const formatPanelConfig = (panelConfig: Option<PanelConfig>) => {

@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert'
 import type { Subprocess } from 'bun'
 import { type Address, some } from '@solana/kit'
-import { fetchQuestion, getRequestAttemptInstruction, getVetoInstruction } from '../opal-client'
+import { answer, fetchQuestion, getRequestAttemptInstruction, getVetoInstruction } from '../opal-client'
 import { TARGET } from './environment'
 import { describeWithSimulator, getReviewedPanel, startWorkflow, type Workflow } from './workflow'
 
@@ -104,7 +104,7 @@ describeWithSimulator('the devnet runner', () => {
 
 		for (const question of questions) {
 			const data = await waitForReport(question)
-			assert.deepEqual(data.answer, some(1))
+			assert.deepEqual(data.answer, some(answer('Outcome', [1])))
 		}
 		assert.equal(workflow.parallelRequests.length, questions.length)
 	})
@@ -117,7 +117,7 @@ describeWithSimulator('the devnet runner', () => {
 
 		runner = await startRunner()
 		const data = await waitForReport(question)
-		assert.deepEqual(data.answer, some(1))
+		assert.deepEqual(data.answer, some(answer('Outcome', [1])))
 		assert.equal(workflow.parallelRequests.length, requestsBefore + 1)
 	})
 })

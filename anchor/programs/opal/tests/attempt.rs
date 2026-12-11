@@ -17,9 +17,9 @@ use {
         TestEnv,
     },
     opal::{
-        error::OpalError, AnswerPosted, AttemptRequested, Decider, PanelConfig, Question,
+        error::OpalError, Answer, AnswerPosted, AttemptRequested, Decider, PanelConfig, Question,
         QuestionState, ReviewConfig, DEFAULT_MINIMUM_CONFIDENCE, MAX_ATTEMPT_REQUESTS,
-        MAX_COUNTED_ATTEMPTS, RENEWAL_DELAY, VOID_ANSWER,
+        MAX_COUNTED_ATTEMPTS, RENEWAL_DELAY,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -195,13 +195,13 @@ fn the_request_after_the_limit_voids_an_independent_panel_question_at_once() {
         posted,
         vec![AnswerPosted {
             question,
-            answer: VOID_ANSWER,
+            answer: Answer::Void,
             decided_by: Decider::RequestsExceeded,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(VOID_ANSWER));
+    assert_eq!(stored.answer, Some(Answer::Void));
     assert_eq!(stored.decided_by, Some(Decider::RequestsExceeded));
     assert_eq!(stored.final_at, Some(now));
     assert_eq!(stored.attempts.request_number, MAX_ATTEMPT_REQUESTS);
@@ -225,7 +225,7 @@ fn the_request_after_the_limit_leaves_a_reviewed_panel_question_answered_in_its_
 
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Answered);
-    assert_eq!(stored.answer, Some(VOID_ANSWER));
+    assert_eq!(stored.answer, Some(Answer::Void));
     assert_eq!(stored.decided_by, Some(Decider::RequestsExceeded));
     assert_eq!(stored.posted_at, Some(now));
     assert_eq!(stored.final_at, Some(add_seconds(now, review_window)));

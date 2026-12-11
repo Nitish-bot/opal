@@ -22,8 +22,8 @@ use {
     },
     litesvm::types::TransactionResult,
     opal::{
-        error::OpalError, Decider, Finalized, Overruled, Question, QuestionState, ReviewConfig,
-        Vetoed, VOID_ANSWER,
+        error::OpalError, Answer, Decider, Finalized, Overruled, Question, QuestionState,
+        ReviewConfig, Vetoed,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -77,7 +77,7 @@ fn void_after_deadline(env: &mut TestEnv, question: &Pubkey, anyone: &Keypair) {
 /// The Answer a test expects a Question to hold.
 struct ExpectedAnswer {
     state: QuestionState,
-    answer: u8,
+    answer: Answer,
     decided_by: Decider,
     posted_at: i64,
     final_at: i64,
@@ -94,7 +94,7 @@ fn assert_answer(env: &TestEnv, question: &Pubkey, expected: ExpectedAnswer) {
 
 /// What a Reviewer's Veto or Overrule at `at` leaves: the Question Resolved,
 /// final at once.
-fn reviewer_answer(answer: u8, at: i64) -> ExpectedAnswer {
+fn reviewer_answer(answer: Answer, at: i64) -> ExpectedAnswer {
     ExpectedAnswer {
         state: QuestionState::Resolved,
         answer,
@@ -113,7 +113,7 @@ fn every_posted_answer_moves_a_reviewed_panel_question_to_answered_until_its_win
         &question,
         ExpectedAnswer {
             state: QuestionState::Answered,
-            answer: YES,
+            answer: Answer::Outcome(YES),
             decided_by: Decider::Panel,
             posted_at: ASK_TIME,
             final_at: REVIEW_WINDOW_END,
@@ -131,7 +131,7 @@ fn every_posted_answer_moves_a_reviewed_panel_question_to_answered_until_its_win
         &question,
         ExpectedAnswer {
             state: QuestionState::Answered,
-            answer: VOID_ANSWER,
+            answer: Answer::Void,
             decided_by: Decider::AttemptsExceeded,
             posted_at: third_attempt_time,
             final_at: add_seconds(third_attempt_time, REVIEW_WINDOW),
@@ -159,7 +159,7 @@ fn a_zero_review_window_makes_a_panel_answer_final_when_it_is_posted() {
         &question,
         ExpectedAnswer {
             state: QuestionState::Answered,
-            answer: YES,
+            answer: Answer::Outcome(YES),
             decided_by: Decider::Panel,
             posted_at,
             final_at: posted_at,
@@ -183,7 +183,7 @@ fn a_veto_of_a_pending_question_is_final_and_a_later_report_changes_nothing() {
         get_events::<Vetoed>(&transaction),
         vec![Vetoed { question }]
     );
-    assert_answer(&env, &question, reviewer_answer(VOID_ANSWER, ASK_TIME));
+    assert_answer(&env, &question, reviewer_answer(Answer::Void, ASK_TIME));
     let before = env.read_account::<Question>(&question);
     send_report(&mut env, &question, &anyone, request_number, YES);
     let answer_final = u32::from(OpalError::AnswerFinal);
@@ -203,7 +203,7 @@ fn reviewer_vetoes_an_answered_question() {
 
     veto(&mut env, &question, &reviewer).unwrap();
 
-    assert_answer(&env, &question, reviewer_answer(VOID_ANSWER, veto_time));
+    assert_answer(&env, &question, reviewer_answer(Answer::Void, veto_time));
 }
 
 #[test]
@@ -222,7 +222,11 @@ fn reviewer_overrules_an_answered_question() {
             outcome: NO
         }]
     );
-    assert_answer(&env, &question, reviewer_answer(NO, overrule_time));
+    assert_answer(
+        &env,
+        &question,
+        reviewer_answer(Answer::Outcome(NO), overrule_time),
+    );
 }
 
 #[test]
@@ -269,7 +273,7 @@ fn only_the_reviewer_vetoes_or_overrules_on_every_route_with_a_review_step() {
         let result = overrule(&mut env, &question, &impostor, NO);
         assert_refused(result, OpalError::NotReviewer, test_route.route);
         veto(&mut env, &question, &reviewer).unwrap();
-        assert_answer(&env, &question, reviewer_answer(VOID_ANSWER, ASK_TIME));
+        assert_answer(&env, &question, reviewer_answer(Answer::Void, ASK_TIME));
     }
 }
 
@@ -332,7 +336,7 @@ fn anyone_finalizes_an_answered_question_once_final_at_has_passed() {
         &question,
         ExpectedAnswer {
             state: QuestionState::Resolved,
-            answer: YES,
+            answer: Answer::Outcome(YES),
             decided_by: Decider::Panel,
             posted_at: ASK_TIME,
             final_at: REVIEW_WINDOW_END,
@@ -354,5 +358,9 @@ fn a_void_answer_after_the_deadline_can_be_overruled_in_its_window() {
 
     overrule(&mut env, &question, &reviewer, YES).unwrap();
 
-    assert_answer(&env, &question, reviewer_answer(YES, overrule_time));
+    assert_answer(
+        &env,
+        &question,
+        reviewer_answer(Answer::Outcome(YES), overrule_time),
+    );
 }

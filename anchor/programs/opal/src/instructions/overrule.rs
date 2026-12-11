@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Overruled, Question, QuestionState},
+    crate::{error::OpalError, Answer, Overruled, Question, QuestionState},
     anchor_lang::prelude::*,
 };
 
@@ -31,7 +31,7 @@ pub fn handle_overrule(context: Context<OverruleAccountConstraints>, outcome: u8
     );
     require!(outcome < question.outcome_count, OpalError::InvalidOutcome);
 
-    question.post_reviewer_answer(outcome, now);
+    question.post_reviewer_answer(Answer::Outcome(outcome), now);
     emit!(Overruled {
         question: question.key(),
         outcome,

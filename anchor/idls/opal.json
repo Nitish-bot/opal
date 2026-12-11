@@ -35,7 +35,11 @@
       "args": [
         {
           "name": "answer",
-          "type": "u8"
+          "type": {
+            "defined": {
+              "name": "Answer"
+            }
+          }
         }
       ]
     },
@@ -1099,6 +1103,26 @@
   ],
   "types": [
     {
+      "name": "Answer",
+      "docs": [
+        "A Question's Answer: one of its Outcomes, or Void."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Outcome",
+            "fields": [
+              "u8"
+            ]
+          },
+          {
+            "name": "Void"
+          }
+        ]
+      }
+    },
+    {
       "name": "AnswerPosted",
       "type": {
         "kind": "struct",
@@ -1109,10 +1133,11 @@
           },
           {
             "name": "answer",
-            "docs": [
-              "An Outcome index, or `VOID_ANSWER`."
-            ],
-            "type": "u8"
+            "type": {
+              "defined": {
+                "name": "Answer"
+              }
+            }
           },
           {
             "name": "decided_by",
@@ -1467,11 +1492,14 @@
           {
             "name": "answer",
             "docs": [
-              "The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.",
               "`None` while Pending."
             ],
             "type": {
-              "option": "u8"
+              "option": {
+                "defined": {
+                  "name": "Answer"
+                }
+              }
             }
           },
           {
@@ -1873,15 +1901,6 @@
       ],
       "type": "bytes",
       "value": "[114, 111, 117, 116, 101]"
-    },
-    {
-      "name": "VOID_ANSWER",
-      "docs": [
-        "The Answer a Void Question stores in place of an Outcome index. A Question",
-        "has at most `MAX_OUTCOME_COUNT` Outcomes, so no index reaches it."
-      ],
-      "type": "u8",
-      "value": "255"
     }
   ]
 }

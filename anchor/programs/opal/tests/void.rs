@@ -9,7 +9,7 @@ use {
             set_up_with_zero_fees, ASK_TIME,
         },
     },
-    opal::{error::OpalError, AnswerPosted, Decider, Question, QuestionState, VOID_ANSWER},
+    opal::{error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState},
 };
 
 #[test]
@@ -36,13 +36,13 @@ fn anyone_voids_a_pending_independent_panel_question_at_its_deadline() {
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
-            answer: VOID_ANSWER,
+            answer: Answer::Void,
             decided_by: Decider::DeadlineExceeded,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(VOID_ANSWER));
+    assert_eq!(stored.answer, Some(Answer::Void));
     assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
     assert_eq!(stored.posted_at, Some(DEADLINE));
     assert_eq!(stored.final_at, Some(DEADLINE));
@@ -93,7 +93,7 @@ fn a_void_at_the_deadline_is_final_when_the_review_window_ends_or_at_once_withou
         };
         let stored = env.read_account::<Question>(&question);
         assert_eq!(stored.state, state, "{route:?}");
-        assert_eq!(stored.answer, Some(VOID_ANSWER));
+        assert_eq!(stored.answer, Some(Answer::Void));
         assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
         assert_eq!(stored.posted_at, Some(DEADLINE));
         assert_eq!(stored.final_at, Some(final_at), "{route:?}");

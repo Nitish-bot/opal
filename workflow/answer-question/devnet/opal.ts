@@ -25,6 +25,7 @@ import {
 } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
+	type AnswerArgs,
 	type AttestConfigArgs,
 	findQuestionPda,
 	getCreateIndependentPanelQuestionInstructionAsync,
@@ -310,6 +311,6 @@ export const requestAttempts = (solana: Solana, requester: KeyPairSigner, questi
 		questions.map((question) => getRequestAttemptInstruction({ question })),
 	)
 
-/** Posts the Attester's Answer for a Question on the Trusted attester: an Outcome index, or `VOID_ANSWER`. */
-export const attest = (solana: Solana, attester: KeyPairSigner, question: Address, answer: number) =>
+/** Posts the Attester's Answer for a Question on the Trusted attester: an Outcome, or Void. */
+export const attest = (solana: Solana, attester: KeyPairSigner, question: Address, answer: AnswerArgs) =>
 	solana.sendTransaction(attester, [getAttestInstruction({ attester, question, answer })])

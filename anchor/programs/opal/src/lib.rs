@@ -132,7 +132,7 @@ pub mod opal {
         instructions::overrule::handle_overrule(context, outcome)
     }
 
-    pub fn attest(context: Context<AttestAccountConstraints>, answer: u8) -> Result<()> {
+    pub fn attest(context: Context<AttestAccountConstraints>, answer: Answer) -> Result<()> {
         instructions::attest::handle_attest(context, answer)
     }
 

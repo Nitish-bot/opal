@@ -19,12 +19,14 @@ use {
     },
     litesvm::types::TransactionResult,
     opal::{
-        error::OpalError, AnswerPosted, Attempts, AttestConfig, Decider, Question, QuestionState,
-        Route, VOID_ANSWER,
+        error::OpalError, Answer, AnswerPosted, Attempts, AttestConfig, Decider, Question,
+        QuestionState, Route,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
+
+const YES_ANSWER: Answer = Answer::Outcome(YES);
 
 /// A Yes/No Question on the Trusted attester with the default Deadline.
 /// Returns its address and its Attester.
@@ -40,7 +42,7 @@ fn attest(
     env: &mut TestEnv,
     question: &Pubkey,
     signer: &Keypair,
-    answer: u8,
+    answer: Answer,
     now: i64,
 ) -> TransactionResult {
     env.set_unix_timestamp(now);
@@ -95,7 +97,7 @@ fn integrator_creates_a_trusted_attester_question_with_only_its_attester() {
 
 #[test]
 fn the_attester_posts_an_outcome_or_void_final_at_once() {
-    for (answer, posted_at) in [(YES, ASK_TIME), (VOID_ANSWER, DEADLINE - 1)] {
+    for (answer, posted_at) in [(YES_ANSWER, ASK_TIME), (Answer::Void, DEADLINE - 1)] {
         let (mut env, question, attester) = set_up_attested_question();
 
         let transaction = attest(&mut env, &question, &attester, answer, posted_at).unwrap();
@@ -128,9 +130,9 @@ fn only_the_attester_posts_on_every_route_with_an_attest_step() {
         arguments.route.attest_config_mut().unwrap().attester = attester.pubkey();
         let question = create_question(&mut env, 1, arguments);
 
-        let result = attest(&mut env, &question, &impostor, YES, ASK_TIME);
+        let result = attest(&mut env, &question, &impostor, YES_ANSWER, ASK_TIME);
         assert_refused(result, OpalError::NotAttester, test_route.route);
-        attest(&mut env, &question, &attester, YES, ASK_TIME).unwrap();
+        attest(&mut env, &question, &attester, YES_ANSWER, ASK_TIME).unwrap();
         let stored = env.read_account::<Question>(&question);
         assert_eq!(stored.decided_by, Some(Decider::Attester));
     }
@@ -144,7 +146,7 @@ fn attest_fails_on_every_route_without_an_attest_step() {
     for test_route in without_attest_step {
         let question = create_question(&mut env, 1, test_route.default_arguments);
 
-        let result = attest(&mut env, &question, &anyone, YES, ASK_TIME);
+        let result = attest(&mut env, &question, &anyone, YES_ANSWER, ASK_TIME);
 
         assert_refused(result, OpalError::NoAttestStep, test_route.route);
     }
@@ -154,10 +156,10 @@ fn attest_fails_on_every_route_without_an_attest_step() {
 fn attest_fails_outside_its_window_and_for_a_missing_outcome() {
     let (mut env, question, attester) = set_up_attested_question();
     let refusals = [
-        (YES, ASK_TIME - 1, OpalError::BeforeAskTime),
-        (YES, DEADLINE, OpalError::AtOrAfterDeadline),
+        (YES_ANSWER, ASK_TIME - 1, OpalError::BeforeAskTime),
+        (YES_ANSWER, DEADLINE, OpalError::AtOrAfterDeadline),
         // 2 is the first index past a Yes/No Question's Outcomes.
-        (2, ASK_TIME, OpalError::InvalidOutcome),
+        (Answer::Outcome(2), ASK_TIME, OpalError::InvalidOutcome),
     ];
 
     for (answer, now, error) in refusals {
@@ -173,13 +175,16 @@ fn attest_fails_outside_its_window_and_for_a_missing_outcome() {
 #[test]
 fn attest_fails_once_the_question_is_not_pending() {
     let (mut env, question, attester) = set_up_attested_question();
-    attest(&mut env, &question, &attester, YES, ASK_TIME).unwrap();
+    attest(&mut env, &question, &attester, YES_ANSWER, ASK_TIME).unwrap();
 
-    let result = attest(&mut env, &question, &attester, VOID_ANSWER, ASK_TIME + 1);
+    let result = attest(&mut env, &question, &attester, Answer::Void, ASK_TIME + 1);
 
     assert_eq!(
         get_error_code(result),
         u32::from(OpalError::QuestionNotPending)
     );
-    assert_eq!(env.read_account::<Question>(&question).answer, Some(YES));
+    assert_eq!(
+        env.read_account::<Question>(&question).answer,
+        Some(YES_ANSWER)
+    );
 }

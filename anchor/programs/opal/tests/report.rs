@@ -19,8 +19,7 @@ use {
         TestEnv, MOCK_FORWARDER_STATE,
     },
     opal::{
-        error::OpalError, AnswerPosted, Decider, Question, QuestionState, RENEWAL_DELAY,
-        VOID_ANSWER,
+        error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState, RENEWAL_DELAY,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -103,13 +102,13 @@ fn a_panel_answer_resolves_an_independent_panel_question_at_once() {
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
-            answer: NO,
+            answer: Answer::Outcome(NO),
             decided_by: Decider::Panel,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(NO));
+    assert_eq!(stored.answer, Some(Answer::Outcome(NO)));
     assert_eq!(stored.decided_by, Some(Decider::Panel));
     assert_eq!(stored.posted_at, Some(REPORT_TIME));
     assert_eq!(stored.final_at, Some(REPORT_TIME));
@@ -251,13 +250,13 @@ fn a_third_attempt_without_an_answer_voids_an_independent_panel_question_at_once
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
             question,
-            answer: VOID_ANSWER,
+            answer: Answer::Void,
             decided_by: Decider::AttemptsExceeded,
         }]
     );
     let stored = env.read_account::<Question>(&question);
     assert_eq!(stored.state, QuestionState::Resolved);
-    assert_eq!(stored.answer, Some(VOID_ANSWER));
+    assert_eq!(stored.answer, Some(Answer::Void));
     assert_eq!(stored.decided_by, Some(Decider::AttemptsExceeded));
     assert_eq!(stored.posted_at, Some(third_report_time));
     assert_eq!(stored.final_at, Some(third_report_time));

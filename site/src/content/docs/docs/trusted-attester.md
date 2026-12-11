@@ -16,10 +16,10 @@ The Attester can be any address that can sign: a wallet, a multisig, or a PDA yo
 ## Post the Answer
 
 ```rust
-attest(answer: u8)
+attest(answer: Answer)
 ```
 
-The Attester signs as `attester` and passes the Question. `answer` is an Outcome index, or `VOID_ANSWER` (255) for Void, the same byte the Question stores. The Question becomes Resolved at once, with `decided_by` set to `Attester` and both `posted_at` and `final_at` set to the current time, and `attest` emits `AnswerPosted`. You can settle straight away.
+The Attester signs as `attester` and passes the Question. `answer` is `Answer::Outcome` with an Outcome index, or `Answer::Void`, and the Question stores it as it is. The Question becomes Resolved at once, with `decided_by` set to `Attester` and both `posted_at` and `final_at` set to the current time, and `attest` emits `AnswerPosted`. You can settle straight away.
 
 The Attester can post from the Ask time until just before the Deadline, while the Question is Pending. `attest` fails with:
 

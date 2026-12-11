@@ -14,17 +14,15 @@ import {
   getBytesEncoder,
   getStructDecoder,
   getStructEncoder,
-  getU8Decoder,
-  getU8Encoder,
   SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
   SolanaError,
   transformEncoder,
   type AccountMeta,
   type AccountSignerMeta,
   type Address,
-  type FixedSizeCodec,
-  type FixedSizeDecoder,
-  type FixedSizeEncoder,
+  type Codec,
+  type Decoder,
+  type Encoder,
   type Instruction,
   type InstructionWithAccounts,
   type InstructionWithData,
@@ -41,6 +39,12 @@ import {
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
 import { OPAL_PROGRAM_ADDRESS } from "../programs";
+import {
+  getAnswerDecoder,
+  getAnswerEncoder,
+  type Answer,
+  type AnswerArgs,
+} from "../types";
 
 export const ATTEST_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   83, 148, 120, 119, 144, 139, 117, 160,
@@ -72,29 +76,29 @@ export type AttestInstruction<
 
 export type AttestInstructionData = {
   discriminator: ReadonlyUint8Array;
-  answer: number;
+  answer: Answer;
 };
 
-export type AttestInstructionDataArgs = { answer: number };
+export type AttestInstructionDataArgs = { answer: AnswerArgs };
 
-export function getAttestInstructionDataEncoder(): FixedSizeEncoder<AttestInstructionDataArgs> {
+export function getAttestInstructionDataEncoder(): Encoder<AttestInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
-      ["answer", getU8Encoder()],
+      ["answer", getAnswerEncoder()],
     ]),
     (value) => ({ ...value, discriminator: ATTEST_DISCRIMINATOR }),
   );
 }
 
-export function getAttestInstructionDataDecoder(): FixedSizeDecoder<AttestInstructionData> {
+export function getAttestInstructionDataDecoder(): Decoder<AttestInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-    ["answer", getU8Decoder()],
+    ["answer", getAnswerDecoder()],
   ]);
 }
 
-export function getAttestInstructionDataCodec(): FixedSizeCodec<
+export function getAttestInstructionDataCodec(): Codec<
   AttestInstructionDataArgs,
   AttestInstructionData
 > {

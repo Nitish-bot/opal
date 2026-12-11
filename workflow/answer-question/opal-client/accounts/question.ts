@@ -49,6 +49,8 @@ import {
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
+  getAnswerDecoder,
+  getAnswerEncoder,
   getAttemptsDecoder,
   getAttemptsEncoder,
   getAttestConfigDecoder,
@@ -65,6 +67,8 @@ import {
   getRouteEncoder,
   getSpecificationDecoder,
   getSpecificationEncoder,
+  type Answer,
+  type AnswerArgs,
   type Attempts,
   type AttemptsArgs,
   type AttestConfig,
@@ -108,11 +112,8 @@ export type Question = {
   /** `Some` if the Route has an Attest Step. */
   attestConfig: Option<AttestConfig>;
   attempts: Attempts;
-  /**
-   * The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
-   * `None` while Pending.
-   */
-  answer: Option<number>;
+  /** `None` while Pending. */
+  answer: Option<Answer>;
   decidedBy: Option<Decider>;
   postedAt: Option<bigint>;
   /**
@@ -139,11 +140,8 @@ export type QuestionArgs = {
   /** `Some` if the Route has an Attest Step. */
   attestConfig: OptionOrNullable<AttestConfigArgs>;
   attempts: AttemptsArgs;
-  /**
-   * The Outcome index the Answer names, or `VOID_ANSWER` if it is Void.
-   * `None` while Pending.
-   */
-  answer: OptionOrNullable<number>;
+  /** `None` while Pending. */
+  answer: OptionOrNullable<AnswerArgs>;
   decidedBy: OptionOrNullable<DeciderArgs>;
   postedAt: OptionOrNullable<number | bigint>;
   /**
@@ -171,7 +169,7 @@ export function getQuestionEncoder(): Encoder<QuestionArgs> {
       ["reviewConfig", getOptionEncoder(getReviewConfigEncoder())],
       ["attestConfig", getOptionEncoder(getAttestConfigEncoder())],
       ["attempts", getAttemptsEncoder()],
-      ["answer", getOptionEncoder(getU8Encoder())],
+      ["answer", getOptionEncoder(getAnswerEncoder())],
       ["decidedBy", getOptionEncoder(getDeciderEncoder())],
       ["postedAt", getOptionEncoder(getI64Encoder())],
       ["finalAt", getOptionEncoder(getI64Encoder())],
@@ -197,7 +195,7 @@ export function getQuestionDecoder(): Decoder<Question> {
     ["reviewConfig", getOptionDecoder(getReviewConfigDecoder())],
     ["attestConfig", getOptionDecoder(getAttestConfigDecoder())],
     ["attempts", getAttemptsDecoder()],
-    ["answer", getOptionDecoder(getU8Decoder())],
+    ["answer", getOptionDecoder(getAnswerDecoder())],
     ["decidedBy", getOptionDecoder(getDeciderDecoder())],
     ["postedAt", getOptionDecoder(getI64Decoder())],
     ["finalAt", getOptionDecoder(getI64Decoder())],

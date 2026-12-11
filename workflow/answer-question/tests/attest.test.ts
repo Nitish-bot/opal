@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Address, generateKeyPairSigner, some, writeKeyPairSigner } from '@solana/kit'
-import { Decider, fetchQuestion, QuestionState, Route } from '../opal-client'
+import { answer, Decider, fetchQuestion, QuestionState, Route } from '../opal-client'
 import { createQuestion } from '../devnet/opal'
 import { describeWithSurfpool, type Environment, startSurfpoolWithOpal } from './environment'
 
@@ -30,14 +30,14 @@ describeWithSurfpool('the devnet attest command, against Surfpool', () => {
 	after(() => environment?.surfpool.stop())
 
 	/** Runs `attest` against Surfpool, signed by the Attester, and returns its exit code and error output. */
-	const runAttest = async (question: Address, answer: string) => {
+	const runAttest = async (question: Address, answerText: string) => {
 		const { surfpool } = environment
 		const command = Bun.spawn(
 			[
 				'bun',
 				ATTEST_PATH,
 				question,
-				answer,
+				answerText,
 				'--keypair',
 				attesterKeypairPath,
 				'--rpc',
@@ -69,7 +69,7 @@ describeWithSurfpool('the devnet attest command, against Surfpool', () => {
 		assert.equal(exitCode, 0, stderr)
 		const { data } = await fetchQuestion(environment.solana.rpc, question, { commitment: 'confirmed' })
 		assert.equal(data.state, QuestionState.Resolved)
-		assert.deepEqual(data.answer, some(1))
+		assert.deepEqual(data.answer, some(answer('Outcome', [1])))
 		assert.deepEqual(data.decidedBy, some(Decider.Attester))
 		assert.deepEqual(data.finalAt, data.postedAt)
 	})
@@ -80,7 +80,7 @@ describeWithSurfpool('the devnet attest command, against Surfpool', () => {
 		const { exitCode, stderr } = await runAttest(question, 'yes')
 
 		assert.equal(exitCode, 1)
-		assert.match(stderr, /The Answer must be an Outcome index from 0 to 254, or void/)
+		assert.match(stderr, /The Answer must be an Outcome index from 0 to 31, or void/)
 		const { data } = await fetchQuestion(environment.solana.rpc, question, { commitment: 'confirmed' })
 		assert.equal(data.state, QuestionState.Pending)
 	})

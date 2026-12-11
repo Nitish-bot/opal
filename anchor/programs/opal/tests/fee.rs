@@ -13,7 +13,7 @@ use {
         TestEnv, DEVNET_USDC,
     },
     litesvm::types::TransactionResult,
-    opal::{Question, Route, VOID_ANSWER},
+    opal::{Answer, Question, Route},
     solana_signer::Signer,
 };
 
@@ -104,7 +104,7 @@ fn the_treasury_keeps_the_fee_when_the_answer_is_void() {
 
     assert_eq!(
         env.read_account::<Question>(&question).answer,
-        Some(VOID_ANSWER)
+        Some(Answer::Void)
     );
     assert_eq!(env.get_token_balance(&payer.token_account), 0);
     assert_eq!(

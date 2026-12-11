@@ -1,5 +1,5 @@
 use {
-    crate::{AttemptRequestResult, AttemptRequested, Decider, Question, VOID_ANSWER},
+    crate::{Answer, AttemptRequestResult, AttemptRequested, Decider, Question},
     anchor_lang::prelude::*,
 };
 
@@ -27,7 +27,7 @@ pub fn handle_request_attempt(context: Context<RequestAttemptAccountConstraints>
             request_number,
         }),
         AttemptRequestResult::LimitReached => {
-            question.post_answer(address, VOID_ANSWER, Decider::RequestsExceeded, now)?
+            question.post_answer(address, Answer::Void, Decider::RequestsExceeded, now)?
         }
     }
     Ok(())

@@ -16,7 +16,7 @@ use {
         },
         TestEnv,
     },
-    opal::{error::OpalError, Decider, Question, QuestionState},
+    opal::{error::OpalError, Answer, Decider, Question, QuestionState},
     opal_test_caller::{ATTESTER_SEED, CREATOR_SEED},
     solana_signer::Signer,
 };
@@ -112,7 +112,7 @@ fn integrator_program_attests_through_a_cpi_signed_by_its_pda() {
     let arguments = create_yes_no_arguments(trusted_attester(attester_pda));
     let question = create_question(&mut env, 1, arguments);
     let payer = env.create_funded_keypair();
-    let no = 1;
+    let no = Answer::Outcome(1);
 
     env.set_unix_timestamp(ASK_TIME);
     let accounts = opal_test_caller::accounts::AttestAccountConstraints {

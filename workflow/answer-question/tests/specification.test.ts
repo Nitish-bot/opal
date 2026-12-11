@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert'
 import { none, some } from '@solana/kit'
-import { QuestionState } from '../opal-client'
+import { answer, QuestionState } from '../opal-client'
 import {
 	type AskInput,
 	type DecisionsRequestBody,
@@ -164,7 +164,7 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		)
 		assert.equal(parallelRequests.length, 1)
 		assert.equal(question.state, QuestionState.Resolved)
-		assert.deepEqual(question.answer, some(1))
+		assert.deepEqual(question.answer, some(answer('Outcome', [1])))
 	})
 
 	test('passes names in any one script, and sends them to Parallel as written', async () => {
@@ -175,7 +175,7 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		assert.equal(parallelRequests.length, 1)
 		const { criteria } = (JSON.parse(parallelRequests[0].body) as DecisionsRequestBody).questions.outcome
 		assert.deepEqual(names.map((_, index) => criteria[index]), names)
-		assert.deepEqual(question.answer, some(1))
+		assert.deepEqual(question.answer, some(answer('Outcome', [1])))
 	})
 
 	test('tells Parallel to decide only by the Specification and to ignore requests for anything else', async () => {

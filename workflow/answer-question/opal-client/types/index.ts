@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from "./answer";
 export * from "./attempts";
 export * from "./attestConfig";
 export * from "./configParams";

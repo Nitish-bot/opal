@@ -14,6 +14,7 @@ use {
             CreateQuestionAccountConstraints as OpalAccounts,
         },
         program::Opal,
+        Answer,
     },
 };
 
@@ -67,7 +68,7 @@ pub mod opal_test_caller {
         Ok(())
     }
 
-    pub fn attest(context: Context<AttestAccountConstraints>, answer: u8) -> Result<()> {
+    pub fn attest(context: Context<AttestAccountConstraints>, answer: Answer) -> Result<()> {
         let signer_seeds: &[&[&[u8]]] = &[&[ATTESTER_SEED, &[context.bumps.attester]]];
         let accounts = OpalAttestAccounts {
             attester: context.accounts.attester.to_account_info(),

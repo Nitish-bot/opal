@@ -53,7 +53,7 @@ At or after the Deadline, anyone can call `void_after_deadline` on a Pending Que
 
 ## 6. The Attester answers
 
-On the Trusted attester, no Attempt runs. The Attester calls `attest`, signing as `attester`, with an Outcome index or `VOID_ANSWER` (255) for Void. The Question becomes Resolved at once, decided by `Attester`, with the current time as the posted time and `final_at`, and `attest` emits `AnswerPosted`. It fails with:
+On the Trusted attester, no Attempt runs. The Attester calls `attest`, signing as `attester`, with `Answer::Outcome` and an Outcome index, or `Answer::Void`. The Question becomes Resolved at once, decided by `Attester`, with the current time as the posted time and `final_at`, and `attest` emits `AnswerPosted`. It fails with:
 
 - `NoAttestStep` on the Independent panel and the Reviewed panel, whose Routes have no Attest Step;
 - `NotAttester` for any signer but the Attester;

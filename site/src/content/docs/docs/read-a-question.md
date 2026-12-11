@@ -18,7 +18,7 @@ The Question's creator, state and Route come first in the account, so an indexer
 | --- | --- |
 | `state` | `Pending`, `Answered` or `Resolved` |
 | `route` | `IndependentPanel`, `ReviewedPanel` or `TrustedAttester` |
-| `answer` | Empty while Pending. After that, the index of the Outcome that is the Answer, or `VOID_ANSWER` (255) if the Answer is Void |
+| `answer` | Empty while Pending. After that, `Outcome` with the index of the Outcome that is the Answer, counted from 0 in the Specification's order, or `Void` |
 | `decided_by` | Who posted the Answer: `Panel`, `Reviewer`, `AttemptsExceeded`, `DeadlineExceeded`, `Attester` or `RequestsExceeded` |
 | `posted_at` | When the Answer was posted, in Unix seconds |
 | `final_at` | Empty while Pending. After that, when the Answer becomes final, in Unix seconds |
@@ -27,7 +27,7 @@ The Question's creator, state and Route come first in the account, so an indexer
 | `attest_config` | The Attester; set only on the Trusted attester |
 | `attempts` | Counted Attempts, the latest request number, when the open request was made and when the last Attempt was counted |
 
-A Question has at most 32 Outcomes, so no index reaches 255. The `AnswerPosted` event carries the same `answer` value, with the Question's address and `decided_by`.
+The `AnswerPosted` event carries the same `answer`, with the Question's address and `decided_by`.
 
 ## When to settle
 
