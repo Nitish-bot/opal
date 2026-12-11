@@ -6,13 +6,14 @@
 import { mkdtemp } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const PROJECT_ROOT = new URL('../..', import.meta.url).pathname
+const PROJECT_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
 // The build of the fork's commit that the `cre-cli` submodule pins, which the
 // package scripts make with `bun run build-cli`. A `cre` on PATH may be the
 // official CLI or another build of the fork.
-const CRE = new URL('../../../cre-cli/cre', import.meta.url).pathname
+const CRE = fileURLToPath(new URL('../../../cre-cli/cre', import.meta.url))
 
 const WORKFLOW_FOLDER = 'answer-question'
 
