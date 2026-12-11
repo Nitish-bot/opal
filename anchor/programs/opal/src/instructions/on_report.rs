@@ -87,12 +87,13 @@ pub fn handle_on_report(
 
     let question = &mut context.accounts.question;
     let now = Clock::get()?.unix_timestamp;
-    if let Err(ignored) = judge_report(question, payload.request_number, now) {
-        msg!("Ignoring the report: {}", ignored.get_reason());
-        return Ok(());
-    }
-
-    let out_of_attempts = question.attempts.count(now)?;
+    let out_of_attempts = match judge_report(question, payload.request_number, now) {
+        Ok(attempts) => attempts.count(now)?,
+        Err(ignored) => {
+            msg!("Ignoring the report: {}", ignored.get_reason());
+            return Ok(());
+        }
+    };
     // 255, or any index the Question has no Outcome at, means "no Answer".
     let address = question.key();
     if payload.answer < question.outcome_count {

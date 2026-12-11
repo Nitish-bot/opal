@@ -35,8 +35,8 @@ fn set_up_with_test_caller() -> TestEnv {
     env
 }
 
-/// Builds the test caller's instruction that forwards Opal's creation
-/// instruction for `arguments`, with the caller's creator PDA as the creator.
+/// Builds the test caller's instruction that forwards Opal's `create_question`
+/// for `arguments`, with the caller's creator PDA as the creator.
 fn build_forwarded_create_question_instruction(
     env: &TestEnv,
     payer: &Payer,
@@ -75,18 +75,15 @@ fn integrator_program_creates_questions_on_every_route_through_a_cpi_signed_by_i
     let (caller_pda, _) = Pubkey::find_program_address(&[CREATOR_SEED], &opal_test_caller::ID);
 
     for (id, test_route) in (1..).zip(get_test_routes()) {
-        let instruction = build_forwarded_create_question_instruction(
-            &env,
-            &payer,
-            id,
-            test_route.largest_arguments,
-        );
+        let arguments = test_route.largest_arguments;
+        let instruction =
+            build_forwarded_create_question_instruction(&env, &payer, id, arguments.clone());
         env.send_transaction(&[instruction], &[&payer.keypair])
             .unwrap();
 
         let question = env.read_account::<Question>(&get_question_address(&caller_pda, id));
         assert_eq!(question.creator, caller_pda);
-        assert_eq!(question.route, test_route.route);
+        assert_eq!(question.route, arguments.route);
     }
 }
 

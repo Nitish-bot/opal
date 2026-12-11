@@ -55,53 +55,13 @@ pub mod opal {
         instructions::admin::update_route_settings::handle_update_route_settings(context, params)
     }
 
-    // TODO(jewl-labs/opal#97): one creation instruction per Route, so that
-    // none takes configurations its Route doesn't use. One instruction taking
-    // a Route enum whose variants carry their configurations might replace
-    // them, once `cre generate-bindings solana` accepts such enums:
-    // smartcontractkit/cre-cli#649.
-    pub fn create_independent_panel_question(
+    pub fn create_question(
         context: Context<CreateQuestionAccountConstraints>,
         id: u64,
         question_config: QuestionConfig,
-        panel_config: Option<PanelConfig>,
+        route: RouteConfig,
     ) -> Result<()> {
-        instructions::create_independent_panel_question::handle_create_independent_panel_question(
-            context,
-            id,
-            question_config,
-            panel_config,
-        )
-    }
-
-    pub fn create_reviewed_panel_question(
-        context: Context<CreateQuestionAccountConstraints>,
-        id: u64,
-        question_config: QuestionConfig,
-        panel_config: Option<PanelConfig>,
-        review_config: ReviewConfig,
-    ) -> Result<()> {
-        instructions::create_reviewed_panel_question::handle_create_reviewed_panel_question(
-            context,
-            id,
-            question_config,
-            panel_config,
-            review_config,
-        )
-    }
-
-    pub fn create_trusted_attester_question(
-        context: Context<CreateQuestionAccountConstraints>,
-        id: u64,
-        question_config: QuestionConfig,
-        attest_config: AttestConfig,
-    ) -> Result<()> {
-        instructions::create_trusted_attester_question::handle_create_trusted_attester_question(
-            context,
-            id,
-            question_config,
-            attest_config,
-        )
+        instructions::create_question::handle_create_question(context, id, question_config, route)
     }
 
     pub fn request_attempt(context: Context<RequestAttemptAccountConstraints>) -> Result<()> {

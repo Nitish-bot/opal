@@ -10,15 +10,15 @@ use {
         get_events,
         question::{
             add_seconds, build_void_after_deadline_instruction, create_question,
-            create_yes_no_arguments, set_up_with_zero_fees, split_test_routes_by_step,
-            RouteArguments, Step, ASK_TIME, YES,
+            create_yes_no_arguments, reviewed_panel, set_up_with_zero_fees,
+            split_test_routes_by_step, Step, ASK_TIME, YES,
         },
         review::veto,
         TestEnv,
     },
     opal::{
         error::OpalError, Answer, AnswerPosted, AttemptRequested, Decider, PanelConfig, Question,
-        QuestionState, ReviewConfig, DEFAULT_MINIMUM_CONFIDENCE, MAX_ATTEMPT_REQUESTS,
+        QuestionState, ReviewConfig, RouteConfig, DEFAULT_MINIMUM_CONFIDENCE, MAX_ATTEMPT_REQUESTS,
         MAX_COUNTED_ATTEMPTS, RENEWAL_DELAY,
     },
     solana_keypair::Keypair,
@@ -143,12 +143,13 @@ fn requests_fail_until_the_attempt_interval_has_passed() {
 #[test]
 fn a_zero_attempt_interval_allows_the_next_request_as_soon_as_an_attempt_is_counted() {
     let mut env = set_up_with_zero_fees();
-    let mut arguments = create_yes_no_arguments(RouteArguments::Independent);
-    arguments.panel_config = Some(PanelConfig {
-        attempt_interval: 0,
-        minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
-    });
-    let question = create_question(&mut env, 1, arguments);
+    let route = RouteConfig::IndependentPanel {
+        panel: Some(PanelConfig {
+            attempt_interval: 0,
+            minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
+        }),
+    };
+    let question = create_question(&mut env, 1, create_yes_no_arguments(route));
     let anyone = env.create_funded_keypair();
     let counted_at = ASK_TIME + 1;
 
@@ -173,10 +174,10 @@ fn requests_fail_while_another_is_open_and_renew_after_sixty_seconds() {
         request_attempt(&mut env, &question, &signer, renewed_at),
         Ok(2)
     );
-    let stored = env.read_account::<Question>(&question);
-    assert_eq!(stored.attempts.requested_at, Some(renewed_at));
-    assert_eq!(stored.attempts.counted, 0);
-    assert_eq!(stored.attempts.last_counted_at, None);
+    let attempts = env.read_account::<Question>(&question).attempts.unwrap();
+    assert_eq!(attempts.requested_at, Some(renewed_at));
+    assert_eq!(attempts.counted, 0);
+    assert_eq!(attempts.last_counted_at, None);
 }
 
 #[test]
@@ -204,15 +205,16 @@ fn the_request_after_the_limit_voids_an_independent_panel_question_at_once() {
     assert_eq!(stored.answer, Some(Answer::Void));
     assert_eq!(stored.decided_by, Some(Decider::RequestsExceeded));
     assert_eq!(stored.final_at, Some(now));
-    assert_eq!(stored.attempts.request_number, MAX_ATTEMPT_REQUESTS);
-    assert_eq!(stored.attempts.requested_at, None);
+    let attempts = stored.attempts.unwrap();
+    assert_eq!(attempts.request_number, MAX_ATTEMPT_REQUESTS);
+    assert_eq!(attempts.requested_at, None);
 }
 
 #[test]
 fn the_request_after_the_limit_leaves_a_reviewed_panel_question_answered_in_its_window() {
     let mut env = set_up_with_zero_fees();
     let review_window = 3_600;
-    let route = RouteArguments::Reviewed(ReviewConfig {
+    let route = reviewed_panel(ReviewConfig {
         reviewer: Pubkey::new_unique(),
         reviewer_can_overrule: true,
         review_window,
@@ -273,7 +275,7 @@ fn a_veto_or_the_deadline_closes_the_open_request() {
     let mut env = set_up_with_zero_fees();
     let reviewer = env.create_funded_keypair();
     let signer = env.create_funded_keypair();
-    let route = RouteArguments::Reviewed(ReviewConfig {
+    let route = reviewed_panel(ReviewConfig {
         reviewer: reviewer.pubkey(),
         reviewer_can_overrule: true,
         review_window: 3_600,
@@ -291,6 +293,6 @@ fn a_veto_or_the_deadline_closes_the_open_request() {
     for question in [vetoed, voided] {
         let stored = env.read_account::<Question>(&question);
         assert!(stored.answer.is_some());
-        assert_eq!(stored.attempts.requested_at, None);
+        assert_eq!(stored.attempts.unwrap().requested_at, None);
     }
 }

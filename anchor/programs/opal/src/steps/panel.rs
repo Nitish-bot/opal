@@ -30,8 +30,10 @@ pub const MIN_MINIMUM_CONFIDENCE: u8 = 51;
 #[constant]
 pub const MAX_MINIMUM_CONFIDENCE: u8 = 100;
 
-/// The Panel configuration on a Route with a Panel Step. An Integrator that
-/// gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
+/// The Panel configuration on a Route with a Panel Step. A Question created
+/// without one stores none, and gets `DEFAULT_ATTEMPT_INTERVAL` and
+/// `DEFAULT_MINIMUM_CONFIDENCE` whenever they're read, so a program upgrade
+/// that changes a default changes it for existing Questions too.
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
 pub struct PanelConfig {
     /// Seconds between counted Attempts, from `MIN_ATTEMPT_INTERVAL` to

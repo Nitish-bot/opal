@@ -1,36 +1,28 @@
 use {
     crate::{
-        error::OpalError, AnswerPosted, Attempts, AttestConfig, PanelConfig, ReviewConfig, Route,
+        error::OpalError, AnswerPosted, Attempts, AttestConfig, PanelConfig, ReviewConfig,
+        RouteConfig,
     },
     anchor_lang::prelude::*,
 };
 
 /// A Question, at the PDA with seeds `question`, its creator and the creator's
 /// 64-bit ID. The creator, the state and the Route come first, at fixed
-/// offsets, so indexers can filter on them.
+/// offsets, so indexers can filter on them: the Route's byte is the first byte
+/// of `route`.
 #[account]
 #[derive(InitSpace, PartialEq, Debug)]
 pub struct Question {
     pub creator: Pubkey,
     pub state: QuestionState,
-    pub route: Route,
+    pub route: RouteConfig,
     pub id: u64,
     pub specification: Specification,
     pub outcome_count: u8,
     pub ask_time: i64,
     pub deadline: i64,
-    // TODO(jewl-labs/opal#97): the Route would read better as an enum whose
-    // variants carry their Steps' configurations, but `cre generate-bindings
-    // solana` refuses an IDL with an enum whose variants carry data:
-    // smartcontractkit/cre-cli#649. Until it doesn't, each Step's
-    // configuration is an `Option` that only Opal writes, from `RouteConfig`.
     /// `Some` if the Route has a Panel Step.
-    pub panel_config: Option<PanelConfig>,
-    /// `Some` if the Route has a Review Step.
-    pub review_config: Option<ReviewConfig>,
-    /// `Some` if the Route has an Attest Step.
-    pub attest_config: Option<AttestConfig>,
-    pub attempts: Attempts,
+    pub attempts: Option<Attempts>,
     /// `None` while Pending.
     pub answer: Option<Answer>,
     pub decided_by: Option<Decider>,
@@ -53,7 +45,7 @@ impl Question {
         decided_by: Decider,
         now: i64,
     ) -> Result<()> {
-        let (state, final_at) = match &self.review_config {
+        let (state, final_at) = match self.route.get_review_config() {
             Some(review_config) => (QuestionState::Answered, review_config.get_final_at(now)?),
             None => (QuestionState::Resolved, now),
         };
@@ -62,7 +54,7 @@ impl Question {
         self.posted_at = Some(now);
         self.final_at = Some(final_at);
         self.state = state;
-        self.attempts.close_request();
+        self.close_request();
 
         emit!(AnswerPosted {
             question: address,
@@ -80,7 +72,13 @@ impl Question {
         self.posted_at = Some(now);
         self.final_at = Some(now);
         self.state = QuestionState::Resolved;
-        self.attempts.close_request();
+        self.close_request();
+    }
+
+    fn close_request(&mut self) {
+        if let Some(attempts) = &mut self.attempts {
+            attempts.close_request();
+        }
     }
 
     /// Refuses unless the Question is Pending and `now` is from its Ask time
@@ -102,27 +100,32 @@ impl Question {
         self.final_at.is_some_and(|final_at| now >= final_at)
     }
 
-    /// The Panel configuration, which a Question has if its Route has a Panel
-    /// Step.
-    pub fn get_panel_config(&self) -> Result<&PanelConfig> {
-        self.panel_config
-            .as_ref()
+    /// The Panel configuration, the defaults if the Integrator gave none.
+    /// Refuses unless the Route has a Panel Step.
+    pub fn get_panel_config(&self) -> Result<PanelConfig> {
+        self.route
+            .get_panel_config()
             .ok_or_else(|| OpalError::NoPanelStep.into())
     }
 
-    /// The Review configuration, which a Question has if its Route has a
-    /// Review Step.
+    /// Refuses unless the Route has a Panel Step.
+    pub fn get_attempts_mut(&mut self) -> Result<&mut Attempts> {
+        self.attempts
+            .as_mut()
+            .ok_or_else(|| OpalError::NoPanelStep.into())
+    }
+
+    /// Refuses unless the Route has a Review Step.
     pub fn get_review_config(&self) -> Result<&ReviewConfig> {
-        self.review_config
-            .as_ref()
+        self.route
+            .get_review_config()
             .ok_or_else(|| OpalError::NoReviewStep.into())
     }
 
-    /// The Attest configuration, which a Question has if its Route has an
-    /// Attest Step.
+    /// Refuses unless the Route has an Attest Step.
     pub fn get_attest_config(&self) -> Result<&AttestConfig> {
-        self.attest_config
-            .as_ref()
+        self.route
+            .get_attest_config()
             .ok_or_else(|| OpalError::NoAttestStep.into())
     }
 }

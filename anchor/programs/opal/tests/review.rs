@@ -14,8 +14,8 @@ use {
         get_error_code, get_events,
         question::{
             add_seconds, build_void_after_deadline_instruction, create_question,
-            create_yes_no_arguments, set_up_with_zero_fees, split_test_routes_by_step,
-            RouteArguments, Step, ASK_TIME, SECONDS_PER_DAY, YES,
+            create_yes_no_arguments, get_review_config_mut, reviewed_panel, set_up_with_zero_fees,
+            split_test_routes_by_step, Step, ASK_TIME, SECONDS_PER_DAY, YES,
         },
         review::{overrule, veto},
         TestEnv,
@@ -48,7 +48,7 @@ fn set_up_question_with_reviewer(
 ) -> (TestEnv, Pubkey, Keypair, Keypair) {
     let mut env = set_up_with_zero_fees();
     let reviewer = env.create_funded_keypair();
-    let route = RouteArguments::Reviewed(ReviewConfig {
+    let route = reviewed_panel(ReviewConfig {
         reviewer: reviewer.pubkey(),
         reviewer_can_overrule,
         review_window: REVIEW_WINDOW,
@@ -143,7 +143,7 @@ fn every_posted_answer_moves_a_reviewed_panel_question_to_answered_until_its_win
 fn a_zero_review_window_makes_a_panel_answer_final_when_it_is_posted() {
     let mut env = set_up_with_zero_fees();
     let reviewer = env.create_funded_keypair();
-    let route = RouteArguments::Reviewed(ReviewConfig {
+    let route = reviewed_panel(ReviewConfig {
         reviewer: reviewer.pubkey(),
         reviewer_can_overrule: true,
         review_window: 0,
@@ -264,7 +264,9 @@ fn only_the_reviewer_vetoes_or_overrules_on_every_route_with_a_review_step() {
     for test_route in with_review_step {
         let reviewer = env.create_funded_keypair();
         let mut arguments = test_route.default_arguments;
-        arguments.route.review_config_mut().unwrap().reviewer = reviewer.pubkey();
+        get_review_config_mut(&mut arguments.route)
+            .unwrap()
+            .reviewer = reviewer.pubkey();
         let question = create_question(&mut env, 1, arguments);
         env.set_unix_timestamp(ASK_TIME);
 

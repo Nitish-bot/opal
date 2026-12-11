@@ -5,8 +5,8 @@ use {
     anchor_lang::prelude::*,
 };
 
-/// How a Question gets its Answer. The Integrator picks it by calling that
-/// Route's creation instruction, and it never changes.
+/// How a Question gets its Answer, without the configuration of its Steps.
+/// Its byte seeds the Route's account.
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Route {
     /// The Panel alone: its Answer is final as soon as it is posted.
@@ -18,18 +18,18 @@ pub enum Route {
     TrustedAttester,
 }
 
-/// A Route with the configuration of each of its Steps, as each Step checked
-/// it. Each variant lists the Steps of its Route.
-// TODO(jewl-labs/opal#97): this stays out of the IDL because its variants
-// carry data, which `cre generate-bindings solana` refuses:
-// smartcontractkit/cre-cli#649. Once it doesn't, a Question can store this in
-// place of its `route` and its optional Step configurations.
+/// A Route with the configuration of each of its Steps. The Integrator passes
+/// it to `create_question`, and the Question stores it as passed. Its variants
+/// keep `Route`'s order, so its first byte is the Route's byte.
+#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]
 pub enum RouteConfig {
     IndependentPanel {
-        panel: PanelConfig,
+        /// `None` for Opal's defaults.
+        panel: Option<PanelConfig>,
     },
     ReviewedPanel {
-        panel: PanelConfig,
+        /// `None` for Opal's defaults.
+        panel: Option<PanelConfig>,
         review: ReviewConfig,
     },
     TrustedAttester {
@@ -37,15 +37,22 @@ pub enum RouteConfig {
     },
 }
 
-/// The configuration of each Step a Question's Route has, and `None` for each
-/// Step it lacks.
-pub struct StepConfigs {
-    pub panel: Option<PanelConfig>,
-    pub review: Option<ReviewConfig>,
-    pub attest: Option<AttestConfig>,
-}
-
 impl RouteConfig {
+    /// The Route configuration a Question stores, if each Step configuration
+    /// given is in range.
+    pub fn new_checked(route: RouteConfig) -> Result<Self> {
+        Ok(match route {
+            RouteConfig::IndependentPanel { panel } => RouteConfig::IndependentPanel {
+                panel: panel.map(PanelConfig::new_checked).transpose()?,
+            },
+            RouteConfig::ReviewedPanel { panel, review } => RouteConfig::ReviewedPanel {
+                panel: panel.map(PanelConfig::new_checked).transpose()?,
+                review: ReviewConfig::new_checked(review)?,
+            },
+            RouteConfig::TrustedAttester { attest } => RouteConfig::TrustedAttester { attest },
+        })
+    }
+
     pub fn get_route(&self) -> Route {
         match self {
             RouteConfig::IndependentPanel { .. } => Route::IndependentPanel,
@@ -54,23 +61,30 @@ impl RouteConfig {
         }
     }
 
-    pub fn into_step_configs(self) -> StepConfigs {
+    /// The Panel configuration if the Route has a Panel Step: the one given,
+    /// or Opal's defaults if none was.
+    pub fn get_panel_config(&self) -> Option<PanelConfig> {
         match self {
-            RouteConfig::IndependentPanel { panel } => StepConfigs {
-                panel: Some(panel),
-                review: None,
-                attest: None,
-            },
-            RouteConfig::ReviewedPanel { panel, review } => StepConfigs {
-                panel: Some(panel),
-                review: Some(review),
-                attest: None,
-            },
-            RouteConfig::TrustedAttester { attest } => StepConfigs {
-                panel: None,
-                review: None,
-                attest: Some(attest),
-            },
+            RouteConfig::IndependentPanel { panel } | RouteConfig::ReviewedPanel { panel, .. } => {
+                Some(panel.clone().unwrap_or_default())
+            }
+            RouteConfig::TrustedAttester { .. } => None,
+        }
+    }
+
+    /// The Review configuration if the Route has a Review Step.
+    pub fn get_review_config(&self) -> Option<&ReviewConfig> {
+        match self {
+            RouteConfig::ReviewedPanel { review, .. } => Some(review),
+            RouteConfig::IndependentPanel { .. } | RouteConfig::TrustedAttester { .. } => None,
+        }
+    }
+
+    /// The Attest configuration if the Route has an Attest Step.
+    pub fn get_attest_config(&self) -> Option<&AttestConfig> {
+        match self {
+            RouteConfig::TrustedAttester { attest } => Some(attest),
+            RouteConfig::IndependentPanel { .. } | RouteConfig::ReviewedPanel { .. } => None,
         }
     }
 }

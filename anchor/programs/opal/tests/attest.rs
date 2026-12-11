@@ -12,15 +12,16 @@ use {
         get_error_code, get_events,
         question::{
             build_create_question_instruction, create_payer, create_question,
-            create_yes_no_arguments, get_question_address, set_up_with_zero_fees,
-            split_test_routes_by_step, trusted_attester, Step, ASK_TIME, SPECIFICATION, YES,
+            create_yes_no_arguments, get_attest_config_mut, get_question_address,
+            set_up_with_zero_fees, split_test_routes_by_step, trusted_attester, Step, ASK_TIME,
+            SPECIFICATION, YES,
         },
         TestEnv,
     },
     litesvm::types::TransactionResult,
     opal::{
-        error::OpalError, Answer, AnswerPosted, Attempts, AttestConfig, Decider, Question,
-        QuestionState, Route,
+        error::OpalError, Answer, AnswerPosted, AttestConfig, Decider, Question, QuestionState,
+        RouteConfig,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -76,16 +77,15 @@ fn integrator_creates_a_trusted_attester_question_with_only_its_attester() {
         Question {
             creator: creator.pubkey(),
             state: QuestionState::Pending,
-            route: Route::TrustedAttester,
+            route: RouteConfig::TrustedAttester {
+                attest: AttestConfig { attester },
+            },
             id: 9,
             specification: SPECIFICATION,
             outcome_count: 2,
             ask_time: ASK_TIME,
             deadline,
-            panel_config: None,
-            review_config: None,
-            attest_config: Some(AttestConfig { attester }),
-            attempts: Attempts::default(),
+            attempts: None,
             answer: None,
             decided_by: None,
             posted_at: None,
@@ -127,7 +127,9 @@ fn only_the_attester_posts_on_every_route_with_an_attest_step() {
     for test_route in with_attest_step {
         let attester = env.create_funded_keypair();
         let mut arguments = test_route.default_arguments;
-        arguments.route.attest_config_mut().unwrap().attester = attester.pubkey();
+        get_attest_config_mut(&mut arguments.route)
+            .unwrap()
+            .attester = attester.pubkey();
         let question = create_question(&mut env, 1, arguments);
 
         let result = attest(&mut env, &question, &impostor, YES_ANSWER, ASK_TIME);

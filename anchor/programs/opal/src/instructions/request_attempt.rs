@@ -14,14 +14,13 @@ pub struct RequestAttemptAccountConstraints<'info> {
 pub fn handle_request_attempt(context: Context<RequestAttemptAccountConstraints>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let question = &mut context.accounts.question;
-    // Only a Route with a Panel Step has Attempts, so this refuses any other.
-    let panel_config = question.get_panel_config()?.clone();
+    let panel_config = question.get_panel_config()?;
     // Running out of counted Attempts always posts an Answer, so the Pending
     // check also refuses requests after it.
     question.require_open_for_answer(now)?;
 
     let address = question.key();
-    match question.attempts.request(&panel_config, now)? {
+    match question.get_attempts_mut()?.request(&panel_config, now)? {
         AttemptRequestResult::Opened(request_number) => emit!(AttemptRequested {
             question: address,
             request_number,
