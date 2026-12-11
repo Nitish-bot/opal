@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Address, generateKeyPairSigner, some, writeKeyPairSigner } from '@solana/kit'
-import { answer, Decider, fetchQuestion, QuestionState, Route } from '../opal-client'
+import { answer, Decider, fetchQuestion, QuestionState } from '../opal-client'
 import { createQuestion } from '../devnet/opal'
 import { describeWithSurfpool, type Environment, startSurfpoolWithOpal } from './environment'
 
@@ -56,8 +56,7 @@ describeWithSurfpool('the devnet attest command, against Surfpool', () => {
 		return createQuestion(solana, integrator, treasury, {
 			specification: SPECIFICATION,
 			outcomeCount: 2,
-			route: Route.TrustedAttester,
-			attestConfig: { attester },
+			route: { __kind: 'TrustedAttester', attest: { attester } },
 		})
 	}
 

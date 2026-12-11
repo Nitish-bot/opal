@@ -20,8 +20,10 @@ import {
 } from "@solana/kit";
 
 /**
- * The Panel configuration on a Route with a Panel Step. An Integrator that
- * gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
+ * The Panel configuration on a Route with a Panel Step. A Question created
+ * without one stores none, and gets `DEFAULT_ATTEMPT_INTERVAL` and
+ * `DEFAULT_MINIMUM_CONFIDENCE` whenever they're read, so a program upgrade
+ * that changes a default changes it for existing Questions too.
  */
 export type PanelConfig = {
   /**

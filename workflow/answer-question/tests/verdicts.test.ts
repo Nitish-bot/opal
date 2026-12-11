@@ -20,6 +20,7 @@ import {
 	describeWithSimulator,
 	encodeSpecification,
 	ERROR_RESPONSE,
+	getAttempts,
 	getChoiceResponse,
 	getReviewedPanel,
 	REFUSAL_RESPONSE,
@@ -70,9 +71,9 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 			specification,
 			outcomeCount: SPECIFICATION.outcomes.length,
 			deadline,
-			routeInput: {
+			route: {
 				...getReviewedPanel(reviewer),
-				panelConfig: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
+				panel: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: MINIMUM_CONFIDENCE },
 			},
 		})
 		return workflow.requestAttempt(question)
@@ -94,7 +95,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 
 	/** Checks that the run counted an Attempt with no Answer. */
 	const assertNoAnswer = (question: Question) => {
-		assert.equal(question.attempts.counted, 1)
+		assert.equal(getAttempts(question).counted, 1)
 		assert.equal(question.state, QuestionState.Pending)
 		assert.deepEqual(question.answer, none())
 	}

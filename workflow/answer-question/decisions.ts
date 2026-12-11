@@ -9,7 +9,7 @@ import {
 } from '@chainlink/cre-sdk'
 import { z } from 'zod'
 import { ensureError } from './errors'
-import type { Question } from './generated/Opal'
+import { OPAL_IDL, type Question } from './generated/Opal'
 import { MILLISECONDS_PER_SECOND, NO_ANSWER } from './opal'
 import type { Specification } from './specification'
 
@@ -189,18 +189,30 @@ export const callDecisions = (
 	return answer
 }
 
-/**
- * Turns Parallel's answer into Opal's Answer byte: the Outcome index Parallel
- * picked, if it is at least as sure as the minimum confidence in the
- * Question's Panel configuration, or "no Answer".
- */
-export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Question): number => {
+// Opal's minimum confidence for a Question created without a Panel
+// configuration, from the IDL in the bindings, so it follows the program's.
+const DEFAULT_MINIMUM_CONFIDENCE = Number(
+	OPAL_IDL.constants.find(({ name }) => name === 'DEFAULT_MINIMUM_CONFIDENCE')?.value,
+)
+
+/** The minimum confidence in the Question's Panel configuration, or Opal's default if it has none. */
+const getMinimumConfidence = ({ route }: Question): number => {
 	// Opal's `request_attempt` refuses a Question whose Route has no Panel
 	// Step, so no Attempt request is ever open on one, and `getReasonToStop`
 	// has stopped any run for it.
-	if (question.panelConfig === null) {
+	if (!('panel' in route)) {
 		throw new Error("The Question's Route has no Panel Step")
 	}
+	return route.panel?.minimumConfidence ?? DEFAULT_MINIMUM_CONFIDENCE
+}
+
+/**
+ * Turns Parallel's answer into Opal's Answer byte: the Outcome index Parallel
+ * picked, if it is at least as sure as the Question's minimum confidence, or
+ * "no Answer".
+ */
+export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Question): number => {
+	const minimumConfidence = getMinimumConfidence(question)
 	if (answer?.type !== 'choice' || answer.choice === UNKNOWN) {
 		return NO_ANSWER
 	}
@@ -212,5 +224,5 @@ export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Que
 	}
 	const probability = answer.probabilities[answer.choice] ?? 0
 	// `probability * 100 >= minimum` misfires on values like 0.57.
-	return probability >= question.panelConfig.minimumConfidence / 100 ? index : NO_ANSWER
+	return probability >= minimumConfidence / 100 ? index : NO_ANSWER
 }

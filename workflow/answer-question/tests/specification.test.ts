@@ -7,6 +7,7 @@ import {
 	type DecisionsRequestBody,
 	describeWithSimulator,
 	encodeSpecification,
+	getAttempts,
 	type Replies,
 	type Run,
 	SPECIFICATION,
@@ -34,7 +35,7 @@ describeWithSimulator("the workflow's Specification checks", () => {
 	const assertNoAnswer = ({ question, parallelRequests, logs }: Run, reason: RegExp) => {
 		assert.match(logs, reason)
 		assert.equal(parallelRequests.length, 0)
-		assert.equal(question.attempts.counted, 1)
+		assert.equal(getAttempts(question).counted, 1)
 		assert.equal(question.state, QuestionState.Pending)
 		assert.deepEqual(question.answer, none())
 	}

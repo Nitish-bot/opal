@@ -11,7 +11,7 @@
 // Chainlink grants Early Access and the workflow runs on a CRE DON, which
 // watches for the events itself.
 import { parseArgs } from 'node:util'
-import { containsBytes, createSolanaRpc, createSolanaRpcSubscriptions, isSome, type Signature } from '@solana/kit'
+import { containsBytes, createSolanaRpc, createSolanaRpcSubscriptions, isSome, type Signature, unwrapOption } from '@solana/kit'
 import {
 	ATTEMPT_REQUESTED_EVENT_DISCRIMINATOR,
 	type AttemptRequestedEvent,
@@ -104,12 +104,11 @@ const findAttemptRequests = (logs: ReadonlyArray<string>): Array<AttemptRequest>
  */
 const isRequestOpen = async ({ question, requestNumber }: AttemptRequestedEvent) => {
 	const account = await fetchMaybeQuestion(rpc, question, { commitment: 'confirmed' })
-	return (
-		account.exists &&
-		account.data.state === QuestionState.Pending &&
-		isSome(account.data.attempts.requestedAt) &&
-		account.data.attempts.requestNumber === requestNumber
-	)
+	if (!account.exists || account.data.state !== QuestionState.Pending) {
+		return false
+	}
+	const attempts = unwrapOption(account.data.attempts)
+	return attempts !== null && isSome(attempts.requestedAt) && attempts.requestNumber === requestNumber
 }
 
 // Each event, as `<transaction signature>:<event index>`, that this process has handled.

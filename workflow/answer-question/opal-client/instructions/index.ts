@@ -7,9 +7,7 @@
  */
 
 export * from "./attest";
-export * from "./createIndependentPanelQuestion";
-export * from "./createReviewedPanelQuestion";
-export * from "./createTrustedAttesterQuestion";
+export * from "./createQuestion";
 export * from "./finalize";
 export * from "./initializeConfig";
 export * from "./initializeRouteSettings";

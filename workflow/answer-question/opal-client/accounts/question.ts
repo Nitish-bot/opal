@@ -53,36 +53,24 @@ import {
   getAnswerEncoder,
   getAttemptsDecoder,
   getAttemptsEncoder,
-  getAttestConfigDecoder,
-  getAttestConfigEncoder,
   getDeciderDecoder,
   getDeciderEncoder,
-  getPanelConfigDecoder,
-  getPanelConfigEncoder,
   getQuestionStateDecoder,
   getQuestionStateEncoder,
-  getReviewConfigDecoder,
-  getReviewConfigEncoder,
-  getRouteDecoder,
-  getRouteEncoder,
+  getRouteConfigDecoder,
+  getRouteConfigEncoder,
   getSpecificationDecoder,
   getSpecificationEncoder,
   type Answer,
   type AnswerArgs,
   type Attempts,
   type AttemptsArgs,
-  type AttestConfig,
-  type AttestConfigArgs,
   type Decider,
   type DeciderArgs,
-  type PanelConfig,
-  type PanelConfigArgs,
   type QuestionState,
   type QuestionStateArgs,
-  type ReviewConfig,
-  type ReviewConfigArgs,
-  type Route,
-  type RouteArgs,
+  type RouteConfig,
+  type RouteConfigArgs,
   type Specification,
   type SpecificationArgs,
 } from "../types";
@@ -99,19 +87,14 @@ export type Question = {
   discriminator: ReadonlyUint8Array;
   creator: Address;
   state: QuestionState;
-  route: Route;
+  route: RouteConfig;
   id: bigint;
   specification: Specification;
   outcomeCount: number;
   askTime: bigint;
   deadline: bigint;
   /** `Some` if the Route has a Panel Step. */
-  panelConfig: Option<PanelConfig>;
-  /** `Some` if the Route has a Review Step. */
-  reviewConfig: Option<ReviewConfig>;
-  /** `Some` if the Route has an Attest Step. */
-  attestConfig: Option<AttestConfig>;
-  attempts: Attempts;
+  attempts: Option<Attempts>;
   /** `None` while Pending. */
   answer: Option<Answer>;
   decidedBy: Option<Decider>;
@@ -127,19 +110,14 @@ export type Question = {
 export type QuestionArgs = {
   creator: Address | HasAddress;
   state: QuestionStateArgs;
-  route: RouteArgs;
+  route: RouteConfigArgs;
   id: number | bigint;
   specification: SpecificationArgs;
   outcomeCount: number;
   askTime: number | bigint;
   deadline: number | bigint;
   /** `Some` if the Route has a Panel Step. */
-  panelConfig: OptionOrNullable<PanelConfigArgs>;
-  /** `Some` if the Route has a Review Step. */
-  reviewConfig: OptionOrNullable<ReviewConfigArgs>;
-  /** `Some` if the Route has an Attest Step. */
-  attestConfig: OptionOrNullable<AttestConfigArgs>;
-  attempts: AttemptsArgs;
+  attempts: OptionOrNullable<AttemptsArgs>;
   /** `None` while Pending. */
   answer: OptionOrNullable<AnswerArgs>;
   decidedBy: OptionOrNullable<DeciderArgs>;
@@ -159,16 +137,13 @@ export function getQuestionEncoder(): Encoder<QuestionArgs> {
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["creator", getAddressEncoder()],
       ["state", getQuestionStateEncoder()],
-      ["route", getRouteEncoder()],
+      ["route", getRouteConfigEncoder()],
       ["id", getU64Encoder()],
       ["specification", getSpecificationEncoder()],
       ["outcomeCount", getU8Encoder()],
       ["askTime", getI64Encoder()],
       ["deadline", getI64Encoder()],
-      ["panelConfig", getOptionEncoder(getPanelConfigEncoder())],
-      ["reviewConfig", getOptionEncoder(getReviewConfigEncoder())],
-      ["attestConfig", getOptionEncoder(getAttestConfigEncoder())],
-      ["attempts", getAttemptsEncoder()],
+      ["attempts", getOptionEncoder(getAttemptsEncoder())],
       ["answer", getOptionEncoder(getAnswerEncoder())],
       ["decidedBy", getOptionEncoder(getDeciderEncoder())],
       ["postedAt", getOptionEncoder(getI64Encoder())],
@@ -185,16 +160,13 @@ export function getQuestionDecoder(): Decoder<Question> {
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["creator", getAddressDecoder()],
     ["state", getQuestionStateDecoder()],
-    ["route", getRouteDecoder()],
+    ["route", getRouteConfigDecoder()],
     ["id", getU64Decoder()],
     ["specification", getSpecificationDecoder()],
     ["outcomeCount", getU8Decoder()],
     ["askTime", getI64Decoder()],
     ["deadline", getI64Decoder()],
-    ["panelConfig", getOptionDecoder(getPanelConfigDecoder())],
-    ["reviewConfig", getOptionDecoder(getReviewConfigDecoder())],
-    ["attestConfig", getOptionDecoder(getAttestConfigDecoder())],
-    ["attempts", getAttemptsDecoder()],
+    ["attempts", getOptionDecoder(getAttemptsDecoder())],
     ["answer", getOptionDecoder(getAnswerDecoder())],
     ["decidedBy", getOptionDecoder(getDeciderDecoder())],
     ["postedAt", getOptionDecoder(getI64Decoder())],

@@ -26,12 +26,9 @@ import {
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
 	type AnswerArgs,
-	type AttestConfigArgs,
 	findQuestionPda,
-	getCreateIndependentPanelQuestionInstructionAsync,
-	getCreateReviewedPanelQuestionInstructionAsync,
-	getCreateTrustedAttesterQuestionInstructionAsync,
 	getAttestInstruction,
+	getCreateQuestionInstructionAsync,
 	getInitializeConfigInstructionAsync,
 	getInitializeRouteSettingsInstructionAsync,
 	getRequestAttemptInstruction,
@@ -39,9 +36,8 @@ import {
 	MAX_DEADLINE_AFTER_ASK_TIME,
 	MIN_DEADLINE_AFTER_ASK_TIME,
 	OPAL_ERROR__ASK_TIME_IN_PAST,
-	type PanelConfigArgs,
-	type ReviewConfigArgs,
 	Route,
+	type RouteConfigArgs,
 	type SpecificationArgs,
 } from '../opal-client'
 import { ensureError } from '../errors'
@@ -164,13 +160,11 @@ export type QuestionInput = {
 	askTime?: bigint
 	// Opal's default applies when it is left out.
 	deadline?: bigint
-} & RouteInput
+	route: RouteConfigArgs
+}
 
-// Opal's defaults apply to the Panel configuration when it is left out.
-export type RouteInput =
-	| { route: Route.IndependentPanel; panelConfig?: PanelConfigArgs }
-	| { route: Route.ReviewedPanel; panelConfig?: PanelConfigArgs; reviewConfig: ReviewConfigArgs }
-	| { route: Route.TrustedAttester; attestConfig: AttestConfigArgs }
+/** The Route of a Route configuration, whose byte seeds the Route's account. */
+const getRoute = (route: RouteConfigArgs): Route => Route[route.__kind]
 
 // Opal refuses an Ask time in the past, and the cluster's clock moves on while
 // a creation is sent, so a Question asked now takes an Ask time this many
@@ -240,9 +234,9 @@ export const createQuestion = async (
 	const id = BigInt(Date.now())
 	const [question] = await findQuestionPda({ creator: integrator.address, id })
 	const payerTokenAccount = await createUsdcAccount(solana, integrator, integrator.address)
-	const routeSettings = await findRouteSettingsPda(input.route)
-	const getInstruction = (askTime: bigint) => {
-		const creation = {
+	const routeSettings = await findRouteSettingsPda(getRoute(input.route))
+	const getInstruction = (askTime: bigint) =>
+		getCreateQuestionInstructionAsync({
 			creator: integrator,
 			payer: integrator,
 			routeSettings,
@@ -251,29 +245,12 @@ export const createQuestion = async (
 			treasury,
 			tokenProgram: TOKEN_PROGRAM_ADDRESS,
 			id,
-			questionConfig: {
-				specification: input.specification,
-				outcomeCount: input.outcomeCount,
-				askTime,
-				deadline: input.deadline ?? null,
-			},
-		}
-		switch (input.route) {
-			case Route.IndependentPanel:
-				return getCreateIndependentPanelQuestionInstructionAsync({
-					...creation,
-					panelConfig: input.panelConfig ?? null,
-				})
-			case Route.ReviewedPanel:
-				return getCreateReviewedPanelQuestionInstructionAsync({
-					...creation,
-					panelConfig: input.panelConfig ?? null,
-					reviewConfig: input.reviewConfig,
-				})
-			case Route.TrustedAttester:
-				return getCreateTrustedAttesterQuestionInstructionAsync({ ...creation, attestConfig: input.attestConfig })
-		}
-	}
+			specification: input.specification,
+			outcomeCount: input.outcomeCount,
+			askTime,
+			deadline: input.deadline ?? null,
+			route: input.route,
+		})
 	if (input.askTime !== undefined) {
 		await solana.sendTransaction(integrator, [await getInstruction(input.askTime)])
 		return question

@@ -16,8 +16,8 @@ import {
 } from "@solana/kit";
 
 /**
- * How a Question gets its Answer. The Integrator picks it by calling that
- * Route's creation instruction, and it never changes.
+ * How a Question gets its Answer, without the configuration of its Steps.
+ * Its byte seeds the Route's account.
  */
 export enum Route {
   IndependentPanel,

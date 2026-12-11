@@ -7,13 +7,15 @@ import { parseArgs } from 'node:util'
 import { address, createSolanaRpc, isSome, type Option, unwrapOption } from '@solana/kit'
 import {
 	type Answer,
-	type AttestConfig,
+	type Attempts,
 	Decider,
+	DEFAULT_ATTEMPT_INTERVAL,
+	DEFAULT_MINIMUM_CONFIDENCE,
 	fetchQuestion,
 	type PanelConfig,
 	QuestionState,
 	type ReviewConfig,
-	Route,
+	type RouteConfig,
 } from '../opal-client'
 import { CONNECTION_OPTIONS, exitWithError } from './cli'
 
@@ -38,22 +40,37 @@ const formatAnswer = (answer: Option<Answer>) => {
 const formatPanelConfig = (panelConfig: Option<PanelConfig>) => {
 	const config = unwrapOption(panelConfig)
 	return config === null
-		? 'none'
+		? `Opal's defaults (attempt interval ${DEFAULT_ATTEMPT_INTERVAL} s, minimum confidence ${DEFAULT_MINIMUM_CONFIDENCE}%)`
 		: `attempt interval ${config.attemptInterval} s, minimum confidence ${config.minimumConfidence}%`
 }
 
-const formatReviewConfig = (reviewConfig: Option<ReviewConfig>) => {
-	const config = unwrapOption(reviewConfig)
-	if (config === null) {
-		return 'none'
-	}
+const formatReviewConfig = (config: ReviewConfig) => {
 	const overrule = config.reviewerCanOverrule ? 'can' : "can't"
 	return `Reviewer ${config.reviewer}, who ${overrule} Overrule, Review window ${config.reviewWindow} s`
 }
 
-const formatAttestConfig = (attestConfig: Option<AttestConfig>) => {
-	const config = unwrapOption(attestConfig)
-	return config === null ? 'none' : `Attester ${config.attester}`
+/** The Route's line, then a line for the configuration of each of its Steps. */
+const formatRoute = (route: RouteConfig) => {
+	const routeLine = `  route: ${route.__kind}`
+	switch (route.__kind) {
+		case 'IndependentPanel':
+			return [routeLine, `  panel config: ${formatPanelConfig(route.panel)}`]
+		case 'ReviewedPanel':
+			return [
+				routeLine,
+				`  panel config: ${formatPanelConfig(route.panel)}`,
+				`  review config: ${formatReviewConfig(route.review)}`,
+			]
+		case 'TrustedAttester':
+			return [routeLine, `  attest config: Attester ${route.attest.attester}`]
+	}
+}
+
+const formatAttempts = (storedAttempts: Option<Attempts>) => {
+	const attempts = unwrapOption(storedAttempts)
+	return attempts === null
+		? 'none, as the Route has no Panel Step'
+		: `${attempts.counted} counted, request ${attempts.requestNumber} open since ${formatTime(attempts.requestedAt)}`
 }
 
 const rpc = createSolanaRpc(options.rpc)
@@ -63,13 +80,10 @@ for (const question of positionals) {
 	console.log(
 		[
 			`Question ${question}`,
-			`  route: ${Route[data.route]}`,
-			`  panel config: ${formatPanelConfig(data.panelConfig)}`,
-			`  review config: ${formatReviewConfig(data.reviewConfig)}`,
-			`  attest config: ${formatAttestConfig(data.attestConfig)}`,
+			...formatRoute(data.route),
 			`  state: ${QuestionState[data.state]}`,
 			`  answer: ${formatAnswer(data.answer)}, decided by ${decider === null ? 'nobody' : Decider[decider]}, posted ${formatTime(data.postedAt)}, final at ${formatTime(data.finalAt)}`,
-			`  attempts: ${data.attempts.counted} counted, request ${data.attempts.requestNumber} open since ${formatTime(data.attempts.requestedAt)}`,
+			`  attempts: ${formatAttempts(data.attempts)}`,
 			`  ask time ${formatTime(data.askTime)}, deadline ${formatTime(data.deadline)}`,
 		].join('\n'),
 	)

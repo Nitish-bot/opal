@@ -8,10 +8,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe } from 'node:test'
 import { CryptoHasher } from 'bun'
-import { type Address, createKeyPairSignerFromBytes, getBase58Encoder, type Signature } from '@solana/kit'
+import { type Address, createKeyPairSignerFromBytes, getBase58Encoder, isSome, type Signature } from '@solana/kit'
 import devnetConfig from '../config.devnet.json'
-import { fetchQuestion, type Question, Route, type SpecificationArgs } from '../opal-client'
-import { createQuestion, requestAttempts, type RouteInput } from '../devnet/opal'
+import {
+	type Attempts,
+	fetchQuestion,
+	type Question,
+	type RouteConfigArgs,
+	type SpecificationArgs,
+} from '../opal-client'
+import { createQuestion, requestAttempts } from '../devnet/opal'
 import { getMissingPrerequisites, simulate } from '../devnet/simulator'
 import { startSurfpoolWithOpal, TARGET } from './environment'
 import { getFreePort } from './surfpool'
@@ -40,10 +46,17 @@ export const encodeSpecification = (specification: unknown) => new TextEncoder()
 export const REVIEW_WINDOW_SECONDS = 3600n
 
 /** The Reviewed panel, with `reviewer` as a Reviewer that can't Overrule and an hour's Review window. */
-export const getReviewedPanel = (reviewer: Address): Extract<RouteInput, { route: Route.ReviewedPanel }> => ({
-	route: Route.ReviewedPanel,
-	reviewConfig: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
+export const getReviewedPanel = (reviewer: Address): Extract<RouteConfigArgs, { __kind: 'ReviewedPanel' }> => ({
+	__kind: 'ReviewedPanel',
+	panel: null,
+	review: { reviewer, reviewerCanOverrule: false, reviewWindow: REVIEW_WINDOW_SECONDS },
 })
+
+/** The Attempts of a Question on a Route with a Panel Step. */
+export const getAttempts = ({ attempts }: Question): Attempts => {
+	assert.ok(isSome(attempts), 'the Question has no Attempts')
+	return attempts.value
+}
 
 /** A Decisions answer picking `choice` with the given probability. */
 export const getChoiceResponse = (choice: string, probability: number) => ({
@@ -112,8 +125,8 @@ export type AttemptRequest = {
 }
 
 export type AskInput = {
-	// The Independent panel unless given.
-	routeInput?: RouteInput
+	// The Independent panel with Opal's defaults unless given.
+	route?: RouteConfigArgs
 	// SPECIFICATION, stored with the Arweave stand-in, unless given.
 	specification?: SpecificationArgs
 	outcomeCount?: number
@@ -268,17 +281,11 @@ export const startWorkflow = async () => {
 
 		/** Creates a Question asked now. */
 		const ask = ({
-			routeInput = { route: Route.IndependentPanel },
+			route = { __kind: 'IndependentPanel', panel: null },
 			specification = arweaveStandIn.storeSpecification(encodeSpecification(SPECIFICATION)),
 			outcomeCount = SPECIFICATION.outcomes.length,
 			deadline,
-		}: AskInput = {}) =>
-			createQuestion(solana, integrator, treasury, {
-				specification,
-				outcomeCount,
-				deadline,
-				...routeInput,
-			})
+		}: AskInput = {}) => createQuestion(solana, integrator, treasury, { specification, outcomeCount, deadline, route })
 
 		const requestAttempt = async (question: Address): Promise<AttemptRequest> => ({
 			question,
