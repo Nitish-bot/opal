@@ -77,9 +77,12 @@ export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x178c; // 6028
 export const OPAL_ERROR__NO_ATTEST_STEP = 0x178d; // 6029
 /** NotAttester: Only the Question's Attester can post its Answer */
 export const OPAL_ERROR__NOT_ATTESTER = 0x178e; // 6030
+/** AskTimeInPast: The Ask time is in the past */
+export const OPAL_ERROR__ASK_TIME_IN_PAST = 0x178f; // 6031
 
 export type OpalError =
   | typeof OPAL_ERROR__ANSWER_FINAL
+  | typeof OPAL_ERROR__ASK_TIME_IN_PAST
   | typeof OPAL_ERROR__AT_OR_AFTER_DEADLINE
   | typeof OPAL_ERROR__ATTEMPT_INTERVAL_NOT_PASSED
   | typeof OPAL_ERROR__BEFORE_ASK_TIME
@@ -115,6 +118,7 @@ let opalErrorMessages: Record<OpalError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   opalErrorMessages = {
     [OPAL_ERROR__ANSWER_FINAL]: `The Question's Answer is final`,
+    [OPAL_ERROR__ASK_TIME_IN_PAST]: `The Ask time is in the past`,
     [OPAL_ERROR__AT_OR_AFTER_DEADLINE]: `The Question's Deadline has been reached`,
     [OPAL_ERROR__ATTEMPT_INTERVAL_NOT_PASSED]: `The Question's Attempt interval hasn't passed since its last counted Attempt`,
     [OPAL_ERROR__BEFORE_ASK_TIME]: `The Question's Ask time hasn't come`,

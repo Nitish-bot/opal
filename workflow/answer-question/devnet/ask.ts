@@ -10,13 +10,17 @@
 //     [--reviewer <address>] [--reviewer-can-overrule] [--review-window <seconds>]
 //     [--attester <address>]
 //
-// The Panel flags are for the two Routes with a Panel Step, and Opal's
-// defaults fill them in when they are left out. The Review flags are for the
-// Reviewed panel only, which needs --reviewer and gives the Reviewer a day
-// unless --review-window says otherwise. The Trusted attester needs
-// --attester and takes neither the Panel nor the Review flags.
+// The Question is asked now unless --ask-time says otherwise. The Panel flags
+// are for the two Routes with a Panel Step, and Opal's defaults fill them in
+// when they are left out. The Review flags are for the Reviewed panel only,
+// which needs --reviewer and gives the Reviewer a day unless --review-window
+// says otherwise. The Trusted attester needs --attester and takes neither the
+// Panel nor the Review flags. Before uploading anything, `ask` refuses what
+// Opal would refuse: it checks each range against the limits Opal publishes
+// in its IDL, and refuses an Ask time in the past.
 //
-// Turbo stores the file for free: a Specification, at most 5,000 bytes, is within
+// Turbo stores the file for free: a Specification, at most
+// `MAX_SPECIFICATION_LENGTH` bytes, is within
 // the per-file free limit Turbo publishes as `freeUploadLimitBytes` at
 // https://upload.ardrive.io/info. The upload is signed with the same private
 // key that creates the Question.
@@ -30,12 +34,19 @@ import {
 	DEFAULT_MINIMUM_CONFIDENCE,
 	fetchConfig,
 	findConfigPda,
+	MAX_ATTEMPT_INTERVAL,
+	MAX_MINIMUM_CONFIDENCE,
+	MAX_REVIEW_WINDOW,
+	MAX_SPECIFICATION_LENGTH,
+	MIN_ATTEMPT_INTERVAL,
+	MIN_MINIMUM_CONFIDENCE,
+	MIN_REVIEW_WINDOW,
 	Route,
 } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
-import { connectToSolana, createQuestion, type RouteInput } from './opal'
+import { connectToSolana, createQuestion, getDeadlineRefusal, type RouteInput } from './opal'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
@@ -54,13 +65,6 @@ const { values: options, positionals } = parseArgs({
 })
 
 const workflowConfig = await readCheckedWorkflowConfig()
-
-// Opal refuses a longer Specification on every Route.
-const MAX_SPECIFICATION_LENGTH = 5000
-
-// Opal refuses any other minimum confidence.
-const MIN_MINIMUM_CONFIDENCE = 51
-const MAX_MINIMUM_CONFIDENCE = 100
 
 // The Reviewer's time on the Reviewed panel when --review-window is left out.
 const DEFAULT_REVIEW_WINDOW = 86_400n
@@ -89,30 +93,64 @@ const checkFile = (file: Uint8Array): Specification => {
 	return check.specification
 }
 
-const parseTime = (isoTime: string) => BigInt(Math.floor(new Date(isoTime).getTime() / 1000))
+const MILLISECONDS_PER_SECOND = 1000
 
-const parseOptionalTime = (isoTime: string | undefined) => (isoTime === undefined ? undefined : parseTime(isoTime))
+/** Returns a time option in Unix seconds, or exits unless it is an ISO 8601 time. */
+const parseOptionalTime = (flag: string, isoTime: string | undefined) => {
+	if (isoTime === undefined) {
+		return undefined
+	}
+	const milliseconds = new Date(isoTime).getTime()
+	if (Number.isNaN(milliseconds)) {
+		return exitWithError(`--${flag} must be an ISO 8601 time`)
+	}
+	return BigInt(Math.floor(milliseconds / MILLISECONDS_PER_SECOND))
+}
 
-const parseOptionalInteger = (value: string | undefined) => (value === undefined ? undefined : BigInt(value))
-
-/** Returns the minimum confidence option, or exits unless it is a whole percent Opal accepts. */
-const parseMinimumConfidence = (value: string | undefined) => {
+/** Returns a whole-number option, or exits unless it is in the range Opal accepts. */
+const parseOptionalInteger = (flag: string, value: string | undefined, min: bigint, max: bigint) => {
 	if (value === undefined) {
 		return undefined
 	}
-	const percent = Number(value)
-	if (!Number.isInteger(percent) || percent < MIN_MINIMUM_CONFIDENCE || percent > MAX_MINIMUM_CONFIDENCE) {
-		return exitWithError(
-			`--minimum-confidence must be a whole number from ${MIN_MINIMUM_CONFIDENCE} to ${MAX_MINIMUM_CONFIDENCE}`,
-		)
+	const integer = /^\d+$/.test(value) ? BigInt(value) : undefined
+	if (integer === undefined || integer < min || integer > max) {
+		return exitWithError(`--${flag} must be a whole number from ${min} to ${max}`)
 	}
-	return percent
+	return integer
+}
+
+/**
+ * Returns the Ask time and the Deadline, or exits unless Opal would accept
+ * them. A Question asked now is checked against the current time here, and
+ * `createQuestion` checks it again against the Ask time it is sent with.
+ */
+const getTimes = () => {
+	const now = BigInt(Math.floor(Date.now() / MILLISECONDS_PER_SECOND))
+	const askTime = parseOptionalTime('ask-time', options['ask-time'])
+	const deadline = parseOptionalTime('deadline', options.deadline)
+	if (askTime !== undefined && askTime < now) {
+		return exitWithError('--ask-time is in the past')
+	}
+	const deadlineRefusal = getDeadlineRefusal(askTime ?? now, deadline)
+	if (deadlineRefusal !== undefined) {
+		return exitWithError(`--deadline is out of range: ${deadlineRefusal}`)
+	}
+	return { askTime, deadline }
 }
 
 /** Returns the Panel configuration, with Opal's defaults for any option left out. */
 const getPanelConfig = () => ({
-	attemptInterval: parseOptionalInteger(options['attempt-interval']) ?? DEFAULT_ATTEMPT_INTERVAL,
-	minimumConfidence: parseMinimumConfidence(options['minimum-confidence']) ?? DEFAULT_MINIMUM_CONFIDENCE,
+	attemptInterval:
+		parseOptionalInteger('attempt-interval', options['attempt-interval'], MIN_ATTEMPT_INTERVAL, MAX_ATTEMPT_INTERVAL) ??
+		DEFAULT_ATTEMPT_INTERVAL,
+	minimumConfidence: Number(
+		parseOptionalInteger(
+			'minimum-confidence',
+			options['minimum-confidence'],
+			BigInt(MIN_MINIMUM_CONFIDENCE),
+			BigInt(MAX_MINIMUM_CONFIDENCE),
+		) ?? DEFAULT_MINIMUM_CONFIDENCE,
+	),
 })
 
 /** Returns the Route with its Step configurations, or exits unless the options name a Route and fit it. */
@@ -152,7 +190,9 @@ const getRouteInput = (): RouteInput => {
 		const reviewConfig = {
 			reviewer: address(reviewer),
 			reviewerCanOverrule,
-			reviewWindow: parseOptionalInteger(reviewWindow) ?? DEFAULT_REVIEW_WINDOW,
+			reviewWindow:
+				parseOptionalInteger('review-window', reviewWindow, MIN_REVIEW_WINDOW, MAX_REVIEW_WINDOW) ??
+				DEFAULT_REVIEW_WINDOW,
 		}
 		return { route: Route.ReviewedPanel, panelConfig: getPanelConfig(), reviewConfig }
 	}
@@ -203,6 +243,7 @@ const waitUntilServed = async (transactionId: string, file: Uint8Array) => {
 const ask = async (path: string) => {
 	const file = new Uint8Array(await Bun.file(path).arrayBuffer())
 	const specification = checkFile(file)
+	const times = getTimes()
 	const routeInput = getRouteInput()
 
 	const keypair = await readKeypair(options.keypair)
@@ -223,8 +264,7 @@ const ask = async (path: string) => {
 			sha256: new CryptoHasher('sha256').update(file).digest(),
 		},
 		outcomeCount: specification.outcomes.length,
-		askTime: parseOptionalTime(options['ask-time']) ?? BigInt(Math.floor(Date.now() / 1000)),
-		deadline: parseOptionalTime(options.deadline),
+		...times,
 		...routeInput,
 	})
 	console.log(`Created Question ${question}`)

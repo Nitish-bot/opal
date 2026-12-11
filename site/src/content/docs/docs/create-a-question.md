@@ -56,7 +56,7 @@ Creation moves the chosen Route's Fee, as the Config holds it then, from the pay
 | --- | --- | --- | --- |
 | `specification` | The Specification's Arweave transaction ID (its 32 bytes), byte length and SHA-256 hash | 1 to 5,000 bytes | |
 | `outcome_count` | How many Outcomes the Specification lists | 2 to 32 | |
-| `ask_time` | The Ask time, in Unix seconds: when the first Attempt may run, usually when your market closes | | |
+| `ask_time` | The Ask time, in Unix seconds: when the first Attempt may run, usually when your market closes | Now or later | |
 | `deadline` | The Deadline, in Unix seconds, or `None` for the default | 1 second to 100 years after the Ask time | 7 days after the Ask time |
 
 ## Panel configuration
@@ -65,10 +65,10 @@ Creation moves the chosen Route's Fee, as the Config holds it then, from the pay
 
 | Field | What it sets | Allowed | Default |
 | --- | --- | --- | --- |
-| `attempt_interval` | Seconds between counted Attempts | 15 minutes to 10 days | 12 hours |
+| `attempt_interval` | Seconds between counted Attempts | 0 to 10 days | 12 hours |
 | `minimum_confidence` | The Minimum confidence: how sure the Panel must be, as a whole percent | 51 to 100 | 67 |
 
-The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`. The Question stores the Panel configuration it was created with, the defaults included.
+The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`. The Question stores the Panel configuration it was created with, the defaults included. With an Attempt interval of 0, the next Attempt can be requested as soon as one is counted, which suits testing and demos.
 
 The Minimum confidence is how sure the Panel must be of its pick before it becomes the Answer. A higher value means fewer wrong Answers but more "no Answer" reports, and so more Questions ending Void.
 
@@ -80,7 +80,9 @@ The Minimum confidence is how sure the Panel must be of its pick before it becom
 | --- | --- | --- |
 | `reviewer` | The Reviewer's address | |
 | `reviewer_can_overrule` | Whether the Reviewer may Overrule, not only Veto | |
-| `review_window` | The Review window, in seconds | 1 second to 10 days |
+| `review_window` | The Review window, in seconds | 0 to 10 days |
+
+With a Review window of 0, the Panel's Answer is final as soon as it is posted. The Reviewer can still Veto while the Question is Pending.
 
 ## Attest configuration
 
@@ -90,16 +92,28 @@ The Minimum confidence is how sure the Panel must be of its pick before it becom
 | --- | --- |
 | `attester` | The Attester's address: any address that can sign, directly or through a CPI |
 
+## Limits in the IDL
+
+The IDL publishes each range above as a pair of constants, so your client can check against Opal's own numbers. The Kit client that Codama generates from the IDL exports them too.
+
+- `MIN_OUTCOME_COUNT` and `MAX_OUTCOME_COUNT`;
+- `MIN_SPECIFICATION_LENGTH` and `MAX_SPECIFICATION_LENGTH`, in bytes;
+- `MIN_DEADLINE_AFTER_ASK_TIME` and `MAX_DEADLINE_AFTER_ASK_TIME`, in seconds;
+- `MIN_ATTEMPT_INTERVAL` and `MAX_ATTEMPT_INTERVAL`, in seconds;
+- `MIN_MINIMUM_CONFIDENCE` and `MAX_MINIMUM_CONFIDENCE`, in whole percent;
+- `MIN_REVIEW_WINDOW` and `MAX_REVIEW_WINDOW`, in seconds.
+
 ## Errors
 
 Creation fails with:
 
 - `InvalidOutcomeCount` unless there are 2 to 32 Outcomes;
 - `InvalidSpecificationLength` unless the Specification is 1 to 5,000 bytes;
+- `AskTimeInPast` if the Ask time is before the current time;
 - `InvalidDeadline` unless the Deadline is 1 second to 100 years after the Ask time;
-- `InvalidAttemptInterval`, on a Route with the Panel, unless Attempts are 15 minutes to 10 days apart;
+- `InvalidAttemptInterval`, on a Route with the Panel, unless Attempts are 0 to 10 days apart;
 - `InvalidMinimumConfidence`, on a Route with the Panel, unless the Minimum confidence is 51 to 100;
-- `InvalidReviewWindow`, on the Reviewed panel, unless the Review window is 1 second to 10 days.
+- `InvalidReviewWindow`, on the Reviewed panel, unless the Review window is 0 to 10 days.
 
 ## Transaction size
 

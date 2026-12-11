@@ -29,7 +29,7 @@ export type ReviewConfig = {
   reviewerCanOverrule: boolean;
   /**
    * Seconds after the Answer is posted during which the Reviewer can act,
-   * from 1 second to 10 days.
+   * from `MIN_REVIEW_WINDOW` to `MAX_REVIEW_WINDOW`.
    */
   reviewWindow: bigint;
 };
@@ -39,7 +39,7 @@ export type ReviewConfigArgs = {
   reviewerCanOverrule: boolean;
   /**
    * Seconds after the Answer is posted during which the Reviewer can act,
-   * from 1 second to 10 days.
+   * from `MIN_REVIEW_WINDOW` to `MAX_REVIEW_WINDOW`.
    */
   reviewWindow: number | bigint;
 };

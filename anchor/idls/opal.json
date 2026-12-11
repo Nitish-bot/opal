@@ -933,6 +933,11 @@
       "code": 6030,
       "name": "NotAttester",
       "msg": "Only the Question's Attester can post its Answer"
+    },
+    {
+      "code": 6031,
+      "name": "AskTimeInPast",
+      "msg": "The Ask time is in the past"
     }
   ],
   "types": [
@@ -1155,14 +1160,15 @@
           {
             "name": "attempt_interval",
             "docs": [
-              "Seconds between counted Attempts, from 15 minutes to 10 days."
+              "Seconds between counted Attempts, from `MIN_ATTEMPT_INTERVAL` to",
+              "`MAX_ATTEMPT_INTERVAL`."
             ],
             "type": "u64"
           },
           {
             "name": "minimum_confidence",
             "docs": [
-              "Whole percent, from 51 to 100."
+              "Whole percent, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`."
             ],
             "type": "u8"
           }
@@ -1404,7 +1410,7 @@
             "name": "review_window",
             "docs": [
               "Seconds after the Answer is posted during which the Reviewer can act,",
-              "from 1 second to 10 days."
+              "from `MIN_REVIEW_WINDOW` to `MAX_REVIEW_WINDOW`."
             ],
             "type": "u64"
           }
@@ -1519,12 +1525,100 @@
       "value": "[102, 111, 114, 119, 97, 114, 100, 101, 114]"
     },
     {
+      "name": "MAX_ATTEMPT_INTERVAL",
+      "type": "u64",
+      "value": "864000"
+    },
+    {
       "name": "MAX_COUNTED_ATTEMPTS",
       "docs": [
         "Counted Attempts a Question gets before its Answer is Void."
       ],
       "type": "u8",
       "value": "3"
+    },
+    {
+      "name": "MAX_DEADLINE_AFTER_ASK_TIME",
+      "docs": [
+        "The most seconds from the Ask time to the Deadline."
+      ],
+      "type": "i64",
+      "value": "3153600000"
+    },
+    {
+      "name": "MAX_MINIMUM_CONFIDENCE",
+      "docs": [
+        "Whole percent."
+      ],
+      "type": "u8",
+      "value": "100"
+    },
+    {
+      "name": "MAX_OUTCOME_COUNT",
+      "type": "u8",
+      "value": "32"
+    },
+    {
+      "name": "MAX_REVIEW_WINDOW",
+      "type": "u64",
+      "value": "864000"
+    },
+    {
+      "name": "MAX_SPECIFICATION_LENGTH",
+      "docs": [
+        "Byte length of the longest Specification file. The workflow puts the file's",
+        "text in one Parallel Decisions question, which Parallel's docs cap at 5,000",
+        "characters (https://docs.parallel.ai/decisions/question-types)."
+      ],
+      "type": "u32",
+      "value": "5000"
+    },
+    {
+      "name": "MIN_ATTEMPT_INTERVAL",
+      "docs": [
+        "The shortest Attempt interval: with it, the next Attempt can be requested",
+        "as soon as one is counted."
+      ],
+      "type": "u64",
+      "value": "0"
+    },
+    {
+      "name": "MIN_DEADLINE_AFTER_ASK_TIME",
+      "docs": [
+        "The fewest seconds from the Ask time to the Deadline."
+      ],
+      "type": "i64",
+      "value": "1"
+    },
+    {
+      "name": "MIN_MINIMUM_CONFIDENCE",
+      "docs": [
+        "Whole percent."
+      ],
+      "type": "u8",
+      "value": "51"
+    },
+    {
+      "name": "MIN_OUTCOME_COUNT",
+      "type": "u8",
+      "value": "2"
+    },
+    {
+      "name": "MIN_REVIEW_WINDOW",
+      "docs": [
+        "The shortest Review window: with it, an Answer is final when it is posted,",
+        "so the Reviewer can only Veto while the Question is Pending."
+      ],
+      "type": "u64",
+      "value": "0"
+    },
+    {
+      "name": "MIN_SPECIFICATION_LENGTH",
+      "docs": [
+        "Byte length of the shortest Specification file."
+      ],
+      "type": "u32",
+      "value": "1"
     },
     {
       "name": "QUESTION_SEED",
@@ -1544,7 +1638,7 @@
       "name": "VOID_ANSWER",
       "docs": [
         "The Answer a Void Question stores in place of an Outcome index. A Question",
-        "has at most 32 Outcomes, so no index reaches it."
+        "has at most `MAX_OUTCOME_COUNT` Outcomes, so no index reaches it."
       ],
       "type": "u8",
       "value": "255"

@@ -16,7 +16,7 @@ pub const WORKFLOW_OWNER_LENGTH: usize = 20;
 pub const WORKFLOW_NAME_LENGTH: usize = 10;
 
 /// The Answer a Void Question stores in place of an Outcome index. A Question
-/// has at most 32 Outcomes, so no index reaches it.
+/// has at most `MAX_OUTCOME_COUNT` Outcomes, so no index reaches it.
 #[constant]
 pub const VOID_ANSWER: u8 = 255;
 
@@ -34,16 +34,29 @@ pub const QUESTION_SEED: &[u8] = b"question";
 
 pub const DEFAULT_DEADLINE_AFTER_ASK_TIME: i64 = 7 * SECONDS_PER_DAY as i64;
 
-pub const OUTCOME_COUNT_RANGE: std::ops::RangeInclusive<u8> = 2..=32;
+#[constant]
+pub const MIN_OUTCOME_COUNT: u8 = 2;
 
-/// Byte lengths of a Specification file. The workflow puts the file's text in
-/// one Parallel Decisions question, which Parallel's docs cap at 5,000 characters
-/// (https://docs.parallel.ai/decisions/question-types).
-pub const SPECIFICATION_LENGTH_RANGE: std::ops::RangeInclusive<u32> = 1..=5_000;
+#[constant]
+pub const MAX_OUTCOME_COUNT: u8 = 32;
 
-/// Seconds from the Ask time to the Deadline.
-pub const DEADLINE_AFTER_ASK_TIME_RANGE: std::ops::RangeInclusive<i64> =
-    1..=100 * SECONDS_PER_YEAR as i64;
+/// Byte length of the shortest Specification file.
+#[constant]
+pub const MIN_SPECIFICATION_LENGTH: u32 = 1;
+
+/// Byte length of the longest Specification file. The workflow puts the file's
+/// text in one Parallel Decisions question, which Parallel's docs cap at 5,000
+/// characters (https://docs.parallel.ai/decisions/question-types).
+#[constant]
+pub const MAX_SPECIFICATION_LENGTH: u32 = 5_000;
+
+/// The fewest seconds from the Ask time to the Deadline.
+#[constant]
+pub const MIN_DEADLINE_AFTER_ASK_TIME: i64 = 1;
+
+/// The most seconds from the Ask time to the Deadline.
+#[constant]
+pub const MAX_DEADLINE_AFTER_ASK_TIME: i64 = 100 * SECONDS_PER_YEAR as i64;
 
 pub(crate) const SECONDS_PER_MINUTE: u64 = 60;
 

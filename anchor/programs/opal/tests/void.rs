@@ -62,15 +62,22 @@ fn anyone_voids_a_pending_independent_panel_question_at_its_deadline() {
 fn a_void_at_the_deadline_is_final_when_the_review_window_ends_or_at_once_without_a_review_step() {
     let mut env = set_up_with_zero_fees();
     let anyone = env.create_funded_keypair();
-    for test_route in get_test_routes() {
-        let arguments = test_route.default_arguments;
-        let review_window = arguments
-            .route
-            .review_config()
-            .map(|review_config| review_config.review_window);
-        let question = create_question(&mut env, 1, arguments);
+    // Every Question is created before the clock reaches their Ask time.
+    let questions: Vec<_> = get_test_routes()
+        .into_iter()
+        .map(|test_route| {
+            let review_window = test_route
+                .default_arguments
+                .route
+                .review_config()
+                .map(|review_config| review_config.review_window);
+            let question = create_question(&mut env, 1, test_route.default_arguments);
+            (test_route.route, question, review_window)
+        })
+        .collect();
 
-        env.set_unix_timestamp(DEADLINE);
+    env.set_unix_timestamp(DEADLINE);
+    for (route, question, review_window) in questions {
         env.send_transaction(
             &[build_void_after_deadline_instruction(&question)],
             &[&anyone],
@@ -85,10 +92,10 @@ fn a_void_at_the_deadline_is_final_when_the_review_window_ends_or_at_once_withou
             None => (QuestionState::Resolved, DEADLINE),
         };
         let stored = env.read_account::<Question>(&question);
-        assert_eq!(stored.state, state, "{:?}", test_route.route);
+        assert_eq!(stored.state, state, "{route:?}");
         assert_eq!(stored.answer, Some(VOID_ANSWER));
         assert_eq!(stored.decided_by, Some(Decider::DeadlineExceeded));
         assert_eq!(stored.posted_at, Some(DEADLINE));
-        assert_eq!(stored.final_at, Some(final_at), "{:?}", test_route.route);
+        assert_eq!(stored.final_at, Some(final_at), "{route:?}");
     }
 }

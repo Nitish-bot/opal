@@ -24,16 +24,22 @@ import {
  * gives none gets `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`.
  */
 export type PanelConfig = {
-  /** Seconds between counted Attempts, from 15 minutes to 10 days. */
+  /**
+   * Seconds between counted Attempts, from `MIN_ATTEMPT_INTERVAL` to
+   * `MAX_ATTEMPT_INTERVAL`.
+   */
   attemptInterval: bigint;
-  /** Whole percent, from 51 to 100. */
+  /** Whole percent, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`. */
   minimumConfidence: number;
 };
 
 export type PanelConfigArgs = {
-  /** Seconds between counted Attempts, from 15 minutes to 10 days. */
+  /**
+   * Seconds between counted Attempts, from `MIN_ATTEMPT_INTERVAL` to
+   * `MAX_ATTEMPT_INTERVAL`.
+   */
   attemptInterval: number | bigint;
-  /** Whole percent, from 51 to 100. */
+  /** Whole percent, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`. */
   minimumConfidence: number;
 };
 

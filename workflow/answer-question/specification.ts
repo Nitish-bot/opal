@@ -1,14 +1,14 @@
 // The Specification check. The workflow runs it in CRE's QuickJS runtime, and
 // the devnet tooling runs it in Bun before uploading a Specification, so it
 // imports nothing from CRE at runtime. The bindings' import is type-only, which
-// Bun and the workflow's bundler erase.
+// Bun and the workflow's bundler erase, and Opal's constants come from the
+// Kit client's constants module, which imports only types.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { z } from 'zod'
 import { ensureError } from './errors'
 import type { Question } from './generated/Opal'
+import { MAX_OUTCOME_COUNT, MIN_OUTCOME_COUNT } from './opal-client/constants'
 
-const MIN_OUTCOMES = 2
-const MAX_OUTCOMES = 32
 const MAX_OUTCOME_NAME_LENGTH = 100
 
 // Parallel builds its web search from the start of the question, which opens
@@ -118,8 +118,8 @@ const specificationSchema = z
 		title: shortText(MAX_TITLE_LENGTH),
 		outcomes: z
 			.array(outcomeSchema)
-			.min(MIN_OUTCOMES)
-			.max(MAX_OUTCOMES)
+			.min(MIN_OUTCOME_COUNT)
+			.max(MAX_OUTCOME_COUNT)
 			.refine(hasUniqueNames, 'Outcome names must be unique, ignoring case, invisible characters and lookalike forms'),
 		rules: z.string(),
 	})

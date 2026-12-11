@@ -4,7 +4,6 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Address, generateKeyPairSigner, some, writeKeyPairSigner } from '@solana/kit'
-import { fetchSysvarClock } from '@solana/sysvars'
 import { Decider, fetchQuestion, QuestionState, Route } from '../opal-client'
 import { createQuestion } from '../devnet/opal'
 import { describeWithSurfpool, type Environment, startSurfpoolWithOpal } from './environment'
@@ -52,13 +51,11 @@ describeWithSurfpool('the devnet attest command, against Surfpool', () => {
 		return { exitCode, stderr }
 	}
 
-	const createAttestedQuestion = async () => {
+	const createAttestedQuestion = () => {
 		const { solana, integrator, treasury } = environment
-		const clock = await fetchSysvarClock(solana.rpc)
 		return createQuestion(solana, integrator, treasury, {
 			specification: SPECIFICATION,
 			outcomeCount: 2,
-			askTime: clock.unixTimestamp,
 			route: Route.TrustedAttester,
 			attestConfig: { attester },
 		})

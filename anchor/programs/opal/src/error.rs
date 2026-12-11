@@ -64,4 +64,6 @@ pub enum OpalError {
     NoAttestStep,
     #[msg("Only the Question's Attester can post its Answer")]
     NotAttester,
+    #[msg("The Ask time is in the past")]
+    AskTimeInPast,
 }

@@ -5,3 +5,6 @@ node_modules/
 # `cre workflow simulate` compiles the workflow here.
 .cre_build_tmp.js
 .cre_build_tmp.wasm
+# and copies the workflow's entry file here while it does, left behind if a run
+# is stopped.
+.workflow-temp-*.ts

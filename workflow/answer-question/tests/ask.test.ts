@@ -3,6 +3,17 @@ import assert from 'node:assert'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import {
+	MAX_ATTEMPT_INTERVAL,
+	MAX_DEADLINE_AFTER_ASK_TIME,
+	MAX_MINIMUM_CONFIDENCE,
+	MAX_REVIEW_WINDOW,
+	MAX_SPECIFICATION_LENGTH,
+	MIN_ATTEMPT_INTERVAL,
+	MIN_DEADLINE_AFTER_ASK_TIME,
+	MIN_MINIMUM_CONFIDENCE,
+	MIN_REVIEW_WINDOW,
+} from '../opal-client'
 
 const ASK_PATH = new URL('../devnet/ask.ts', import.meta.url).pathname
 
@@ -36,10 +47,36 @@ const refusals: Array<[string, unknown, Array<string>, RegExp]> = [
 		/rules check: title: Must be at most 200 characters/,
 	],
 	[
-		'a Specification over 5,000 bytes',
-		{ ...VALID_SPECIFICATION, rules: 'x'.repeat(5000) },
+		`a Specification over ${MAX_SPECIFICATION_LENGTH} bytes`,
+		{ ...VALID_SPECIFICATION, rules: 'x'.repeat(MAX_SPECIFICATION_LENGTH) },
 		[],
-		/byte length check: the file is \d+ bytes, over Opal's 5000/,
+		new RegExp(`byte length check: the file is \\d+ bytes, over Opal's ${MAX_SPECIFICATION_LENGTH}`),
+	],
+	[
+		'an Ask time in the past',
+		VALID_SPECIFICATION,
+		['--route', 'independent-panel', '--ask-time', '2020-01-01T00:00:00Z'],
+		/--ask-time is in the past/,
+	],
+	[
+		'a Deadline at the Ask time',
+		VALID_SPECIFICATION,
+		['--route', 'independent-panel', '--ask-time', '2100-01-01T00:00:00Z', '--deadline', '2100-01-01T00:00:00Z'],
+		new RegExp(
+			`The Deadline must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME} seconds after the Ask time`,
+		),
+	],
+	[
+		'an Attempt interval over the maximum',
+		VALID_SPECIFICATION,
+		['--route', 'independent-panel', '--attempt-interval', String(MAX_ATTEMPT_INTERVAL + 1n)],
+		new RegExp(`--attempt-interval must be a whole number from ${MIN_ATTEMPT_INTERVAL} to ${MAX_ATTEMPT_INTERVAL}`),
+	],
+	[
+		'a Review window over the maximum',
+		VALID_SPECIFICATION,
+		['--route', 'reviewed-panel', '--reviewer', REVIEWER, '--review-window', String(MAX_REVIEW_WINDOW + 1n)],
+		new RegExp(`--review-window must be a whole number from ${MIN_REVIEW_WINDOW} to ${MAX_REVIEW_WINDOW}`),
 	],
 	[
 		'a missing Route',
@@ -57,7 +94,7 @@ const refusals: Array<[string, unknown, Array<string>, RegExp]> = [
 		'a minimum confidence that is not a whole number',
 		VALID_SPECIFICATION,
 		['--route', 'independent-panel', '--minimum-confidence', '67.9'],
-		/--minimum-confidence must be a whole number from 51 to 100/,
+		new RegExp(`--minimum-confidence must be a whole number from ${MIN_MINIMUM_CONFIDENCE} to ${MAX_MINIMUM_CONFIDENCE}`),
 	],
 	...[['--reviewer', REVIEWER], ['--reviewer-can-overrule'], ['--review-window', '3600']].map(
 		(reviewOption): [string, unknown, Array<string>, RegExp] => [
