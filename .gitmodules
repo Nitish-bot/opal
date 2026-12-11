@@ -1,0 +1,4 @@
+[submodule "cre-cli"]
+	path = cre-cli
+	url = https://github.com/Nitish-bot/cre-cli.git
+	branch = opal
