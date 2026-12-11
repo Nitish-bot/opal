@@ -1,5 +1,5 @@
-// Runs the workflow in CRE's simulator, which needs the `cre` CLI and a CRE
-// account.
+// Runs the workflow in CRE's simulator, which needs Opal's fork of the CRE CLI
+// and a CRE account.
 // Unprefixed: with the devnet tools' dependencies, which bring several copies
 // of @types/node, `tsc -p devnet` types `node:fs/promises` and `node:os`
 // imports as `never`.
@@ -8,6 +8,11 @@ import { tmpdir } from 'os'
 import { join } from 'node:path'
 
 const PROJECT_ROOT = new URL('../..', import.meta.url).pathname
+
+// The build of the fork's commit that the `cre-cli` submodule pins, which the
+// package scripts make with `bun run build-cli`. A `cre` on PATH may be the
+// official CLI or another build of the fork.
+const CRE = new URL('../../../cre-cli/cre', import.meta.url).pathname
 
 const WORKFLOW_FOLDER = 'answer-question'
 
@@ -39,8 +44,8 @@ export const getConfigPath = async (target: string) =>
 
 /** Why the simulator can't run here, or an empty list if it can. */
 export const getMissingPrerequisites = (): Array<string> => {
-	if (!Bun.which('cre')) {
-		return ['the `cre` CLI isn\'t on PATH; install it from https://docs.chain.link/cre']
+	if (!Bun.which(CRE)) {
+		return ['the CRE CLI fork isn\'t built; run `git submodule update --init`, then `bun run build-cli`']
 	}
 	const missing: Array<string> = []
 	for (const name of ['CRE_SOLANA_PRIVATE_KEY', 'CRE_ETH_PRIVATE_KEY']) {
@@ -48,8 +53,8 @@ export const getMissingPrerequisites = (): Array<string> => {
 			missing.push(`${name} isn't set`)
 		}
 	}
-	if (!process.env.CRE_API_KEY && Bun.spawnSync(['cre', 'whoami']).exitCode !== 0) {
-		missing.push('CRE_API_KEY isn\'t set and `cre whoami` fails; set it or run `cre login`')
+	if (!process.env.CRE_API_KEY && Bun.spawnSync([CRE, 'whoami']).exitCode !== 0) {
+		missing.push('CRE_API_KEY isn\'t set and `cre whoami` fails; set it or run `bun run cre login`')
 	}
 	return missing
 }
@@ -68,7 +73,7 @@ type Limits = { ConfidentialHTTP: Record<string, string> }
  * adding to them, so it starts from the exported production limits.
  */
 const writeLimits = async () => {
-	const exported = Bun.spawnSync(['cre', 'workflow', 'limits', 'export'])
+	const exported = Bun.spawnSync([CRE, 'workflow', 'limits', 'export'])
 	if (exported.exitCode !== 0) {
 		throw new Error(`cre workflow limits export failed: ${exported.stderr.toString()}`)
 	}
@@ -102,7 +107,7 @@ export const simulate = async (simulation: Simulation) => {
 	limitsFile ??= writeLimits()
 	const simulator = Bun.spawn(
 		[
-			'cre',
+			CRE,
 			'workflow',
 			'simulate',
 			WORKFLOW_FOLDER,

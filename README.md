@@ -56,6 +56,22 @@ The program's private key is `anchor/target/deploy/opal-keypair.json`. It is git
 
 An Integrator creates its market and its Question in one transaction, so neither exists without the other. A legacy transaction holds at most 1,232 bytes, so in building Opal we keep the creation transaction on every Route within 700 bytes, with a separate creator and payer and every optional field set. That leaves about 530 bytes for the Integrator's own market-creation instructions, without needing v0 transactions and address lookup tables. Each creation instruction takes its Route's account, which costs 33 bytes of that budget, accepted for now. The test `creation_on_every_route_fits_in_700_bytes_of_a_legacy_transaction` in `anchor/programs/opal/tests/question.rs` checks every Route. It stays after any spec closes, and covers each new Route: like the creation, Fee and CPI tests, it iterates the tests' one list of Routes, which a new Route variant doesn't compile without. `AGENTS.md` holds the rule; changing the 700-byte budget means changing that rule and this section.
 
+### Opal's Fork of the CRE CLI
+
+Opal uses its own fork of the CRE CLI for everything it does with the CLI: generating the workflow's bindings, the simulator in the tests and the runner, and `cre login`. Released CLIs refuse an IDL with an enum whose variants carry data ([smartcontractkit/cre-cli#649](https://github.com/smartcontractkit/cre-cli/issues/649)). The fork, the `opal` branch of [`Nitish-bot/cre-cli`](https://github.com/Nitish-bot/cre-cli), teaches the Solana TypeScript bindings generator to handle them, and is otherwise upstream `main`: v1.42.0 and three later commits. One of those moves the simulator's dependencies to versions that can still be fetched, since v1.42.0 as tagged can no longer be built from source; the others add an opt-in `--no-minify` flag and bump two dependencies. The fix is offered upstream as [smartcontractkit/cre-cli#658](https://github.com/smartcontractkit/cre-cli/pull/658), from the fork's `codex/solana-data-enums` branch, and Opal goes back to a released CLI once one includes it (#112).
+
+The fork is a git submodule at `cre-cli/`, and the commit recorded there is the one Opal uses. Clone Opal with it:
+
+```
+git clone --recurse-submodules https://github.com/jewl-labs/opal.git
+```
+
+In a clone made without it, run `git submodule update --init`. After a pull that moves the submodule, `git submodule update` brings `cre-cli/` to the new commit; `git config submodule.recurse true`, run once, makes `git pull` do it every time.
+
+Building the fork needs Go 1.27.3, the version its `go.mod` names; any Go from 1.21 on downloads that version itself. From `workflow/answer-question/`, `bun run build-cli` builds it into `cre-cli/cre`, and the `generate-bindings`, `test` and `runner` scripts build it first. They and `devnet/simulator.ts` run that build, never a `cre` on PATH. Run any other CLI command through `bun run cre`, such as `bun run cre login`.
+
+A change to the fork goes on `codex/solana-data-enums` first, so the upstream PR stays what Opal runs, and `opal` then moves to it. In Opal, `git submodule update --remote cre-cli` moves `cre-cli/` to the tip of `opal`; commit the new `cre-cli` commit.
+
 ### Testing the Workflow
 
 The workflow's integration tests run it in CRE's simulator against a local Surfpool validator forked from devnet, so Chainlink's mock forwarder and devnet USDC are there. Local servers stand in for Arweave gateways and for Parallel, so no Parallel job is paid for. The tests deploy the `anchor/target/deploy/opal.so` that `anchor build` compiled, and initialize the Config to trust the simulator's workflow owner (twenty `0xaa` bytes) and the encoded workflow name. Surfpool never fetches Opal or any account it owns from devnet, so the devnet deployment's Config and Questions stay out of the tests. `tests/answer-question.test.ts` creates a Question on each Route with a Panel Step, requests an Attempt and renews the request after 60 seconds. It then runs `cre workflow simulate --broadcast` on the renewed request's transaction, and checks the Question, which the Answer leaves Resolved and final at once on the Independent panel, and Answered and final when its Review window ends on the Reviewed panel, the request Parallel's stand-in received, including that its instructions open with the Title and then the rules and that its criteria carry each Outcome's description, and the metadata and payload of the report the forwarder passed to Opal. `tests/specification.test.ts` runs the workflow on a new Question's first request for each way a Specification can fail its check, and checks that the run logs which check failed, that the Attempt counts with no Answer and that Parallel's stand-in received nothing. It also checks that names in any one script, Japanese and emoji included, pass and reach Parallel as written, that a run moves on to the next gateway when one can't be reached or serves other bytes, and that the instructions sent to Parallel tell the model to ignore anything asking for more than picking an Outcome.
@@ -64,15 +80,15 @@ The workflow's integration tests run it in CRE's simulator against a local Surfp
 
 `tests/verdicts.test.ts` creates each Question on the Reviewed panel, which stores both Steps' configurations. It has Parallel's stand-in reply with `unknown`, a refusal, an error status, an unexpected body, a key that isn't a criterion, a reply after 27 seconds, and picks just below and exactly at a minimum confidence of 57%, which the run can only get from the Question's Panel configuration. It checks that each run counts an Attempt with no Answer, except the pick at the minimum, which becomes the Answer, that a pick that takes 20 seconds still becomes the Answer, and that the event of a request whose report was accepted, delivered again, stops the run. It also checks that a run for a renewed request, a Vetoed Question or a Question past its Deadline sends Parallel's stand-in nothing and leaves the Question and its transaction history as they were. The simulator ignores a Confidential HTTP request's own timeout and ends every Confidential HTTP call at 30 seconds, so `devnet/simulator.ts` runs it, for the tests and the runner alike, with `--limits` and a limits file that lowers the Confidential HTTP timeout to 25 seconds, the workflow's own timeout, as a DON would honour it.
 
-You need Bun, Surfpool, `anchor build` run beforehand, and the [CRE CLI](https://docs.chain.link/cre) v1.42.0 with:
+You need Bun, Surfpool, `anchor build` run beforehand, and Go and the `cre-cli/` submodule for [Opal's fork of the CRE CLI](#opals-fork-of-the-cre-cli), with:
 
-- `CRE_API_KEY` set, or `cre login` run;
+- `CRE_API_KEY` set, or `bun run cre login` run;
 - `CRE_SOLANA_PRIVATE_KEY`, a 64-byte keypair in base58, whose wallet the tests fund on Surfpool to pay for the report;
 - `CRE_ETH_PRIVATE_KEY`, which the simulator requires for every Solana workflow.
 
-The workflow pins `@chainlink/cre-sdk` to 1.23.0: with CRE CLI v1.42.0, a workflow built on SDK 1.24.0 registers no triggers in the simulator, which fails with "no workflow triggers found" ([smartcontractkit/cre-sdk-typescript#345](https://github.com/smartcontractkit/cre-sdk-typescript/issues/345)).
+The workflow pins `@chainlink/cre-sdk` to 1.23.0: with CRE CLI v1.42.0, which the fork builds on, a workflow built on SDK 1.24.0 registers no triggers in the simulator, which fails with "no workflow triggers found" ([smartcontractkit/cre-sdk-typescript#345](https://github.com/smartcontractkit/cre-sdk-typescript/issues/345)).
 
-The tests make up their own Parallel API key and set `PARALLEL_API_KEY` for the simulator, which never reads `workflow/.env`, so a real key there doesn't reach them. Without the CLI or those variables, the tests are skipped with a message saying what is missing. From `workflow/answer-question/`:
+The tests make up their own Parallel API key and set `PARALLEL_API_KEY` for the simulator, which never reads `workflow/.env`, so a real key there doesn't reach them. Without the fork's build or those variables, the tests are skipped with a message saying what is missing. From `workflow/answer-question/`:
 
 ```
 bun install
@@ -143,7 +159,7 @@ bun run void-after-deadline <question>...
 
 ### Running the Runner
 
-Put `CRE_SOLANA_PRIVATE_KEY`, whose wallet pays for each report on devnet, `CRE_ETH_PRIVATE_KEY`, `PARALLEL_API_KEY` and `DEVNET_RPC_URL` in `workflow/.env`, run `cre login` or set `CRE_API_KEY`, then:
+Put `CRE_SOLANA_PRIVATE_KEY`, whose wallet pays for each report on devnet, `CRE_ETH_PRIVATE_KEY`, `PARALLEL_API_KEY` and `DEVNET_RPC_URL` in `workflow/.env`, run `bun run cre login` or set `CRE_API_KEY`, then:
 
 ```
 bun run runner
@@ -152,7 +168,7 @@ bun run runner
 The runner subscribes to Opal's program logs. For each `AttemptRequested` event, it runs, from `workflow/`:
 
 ```
-cre workflow simulate answer-question --target devnet-settings --broadcast \
+../cre-cli/cre workflow simulate answer-question --target devnet-settings --broadcast \
   --non-interactive --trigger-index 0 --solana-tx-sig <signature> --solana-event-index <index> \
   --limits <limits file> --env /dev/null
 ```
