@@ -170,8 +170,29 @@ const ASK_NOW_TRIES = 3
 
 const CLOCK_POLL_MILLISECONDS = 200
 
+// Waiting for the Ask time reads the clock many times, and once the Question
+// exists a failed read is retried this many times in a row before giving up.
+const CLOCK_READ_TRIES = 3
+
 const getClusterTime = async (solana: Solana) =>
 	(await fetchSysvarClock(solana.rpc, { commitment: 'processed' })).unixTimestamp
+
+const waitForClusterTime = async (solana: Solana, time: bigint) => {
+	for (let failedReads = 0; ; ) {
+		try {
+			if ((await getClusterTime(solana)) >= time) {
+				return
+			}
+			failedReads = 0
+		} catch (thrownObject) {
+			failedReads++
+			if (failedReads === CLOCK_READ_TRIES) {
+				throw thrownObject
+			}
+		}
+		await Bun.sleep(CLOCK_POLL_MILLISECONDS)
+	}
+}
 
 /** Returns why Opal would refuse `deadline` for a Question asked at `askTime`, or `undefined` if it wouldn't. */
 export const getDeadlineRefusal = (askTime: bigint, deadline: bigint | undefined) => {
@@ -258,9 +279,7 @@ export const createQuestion = async (
 			throw thrownObject
 		}
 		try {
-			while ((await getClusterTime(solana)) < askTime) {
-				await Bun.sleep(CLOCK_POLL_MILLISECONDS)
-			}
+			await waitForClusterTime(solana, askTime)
 		} catch (thrownObject) {
 			throw new Error(
 				`Created Question ${question}, but couldn't wait for its Ask time: ${ensureError(thrownObject).message}`,
