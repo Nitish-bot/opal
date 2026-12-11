@@ -36,6 +36,23 @@ pub mod opal {
         instructions::admin::update_config::handle_update_config(context, params)
     }
 
+    pub fn initialize_route_settings(
+        context: Context<InitializeRouteSettingsAccountConstraints>,
+        route: Route,
+        params: RouteParams,
+    ) -> Result<()> {
+        instructions::admin::initialize_route_settings::handle_initialize_route_settings(
+            context, route, params,
+        )
+    }
+
+    pub fn update_route_settings(
+        context: Context<UpdateRouteSettingsAccountConstraints>,
+        params: RouteParams,
+    ) -> Result<()> {
+        instructions::admin::update_route_settings::handle_update_route_settings(context, params)
+    }
+
     // TODO(jewl-labs/opal#97): one creation instruction per Route, so that
     // none takes configurations its Route doesn't use. One instruction taking
     // a Route enum whose variants carry their configurations might replace

@@ -41,12 +41,13 @@ The Question lives at the PDA with seeds `question`, the creator's address and `
 The creator signs: a keypair, or a PDA your program signs for with `invoke_signed`, which is then recorded as the creator. A payer, which may be the same signer, pays the account's rent and the [Fee](/docs/admin-and-fee/). All three instructions take the same accounts. Besides the creator, the payer and the Question, they are:
 
 - the Config, at the PDA with seed `config`;
+- the chosen Route's account, at the PDA with seeds `route` and the Route's byte, as [the Admin and the Fee](/docs/admin-and-fee/) describes;
 - the Fee mint, as the Config names it;
 - the payer's token account of the Fee mint;
 - the treasury, as the Config names it;
 - the token program and the System Program.
 
-Creation moves the chosen Route's Fee, as the Config holds it then, from the payer's token account to the treasury with `transfer_checked`, so it fails if the payer holds less than that Fee. With a Fee of zero it makes no transfer, but the payer still passes a token account of the Fee mint.
+Creation moves the Fee that the chosen Route's account holds then from the payer's token account to the treasury with `transfer_checked`, so it fails if the payer holds less than that Fee. With a Fee of zero it makes no transfer, but the payer still passes a token account of the Fee mint.
 
 ## Question configuration
 
@@ -107,6 +108,8 @@ The IDL publishes each range above as a pair of constants, so your client can ch
 
 Creation fails with:
 
+- Anchor's `AccountNotInitialized` if the Admin hasn't created the Route's account yet;
+- `WrongRouteSettings` if the Route account passed is another Route's;
 - `InvalidOutcomeCount` unless there are 2 to 32 Outcomes;
 - `InvalidSpecificationLength` unless the Specification is 1 to 5,000 bytes;
 - `AskTimeInPast` if the Ask time is before the current time;

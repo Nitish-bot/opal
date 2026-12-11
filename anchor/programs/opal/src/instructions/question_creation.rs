@@ -1,10 +1,10 @@
 //! What every Route's creation instruction shares: its accounts, the checks
-//! on the Question configuration and the Fee.
+//! on the Question configuration and the Fee its Route's account holds.
 
 use {
     crate::{
         error::OpalError, Config, Question, QuestionConfig, QuestionState, RouteConfig,
-        CONFIG_SEED, DEFAULT_DEADLINE_AFTER_ASK_TIME, MAX_DEADLINE_AFTER_ASK_TIME,
+        RouteSettings, CONFIG_SEED, DEFAULT_DEADLINE_AFTER_ASK_TIME, MAX_DEADLINE_AFTER_ASK_TIME,
         MAX_OUTCOME_COUNT, MAX_SPECIFICATION_LENGTH, MIN_DEADLINE_AFTER_ASK_TIME,
         MIN_OUTCOME_COUNT, MIN_SPECIFICATION_LENGTH, QUESTION_SEED,
     },
@@ -34,6 +34,11 @@ pub struct CreateQuestionAccountConstraints<'info> {
 
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, Config>,
+
+    /// The account of the instruction's Route, which holds its Fee. Opal
+    /// creates each at the PDA for its Route, so the handler only checks
+    /// which Route it is for.
+    pub route_settings: Account<'info, RouteSettings>,
 
     #[account(address = config.params.fee_mint)]
     pub fee_mint: InterfaceAccount<'info, Mint>,
@@ -95,7 +100,9 @@ pub fn create_question(
     );
 
     let route = route_config.get_route();
-    let fee = context.accounts.config.params.get_fee(route);
+    let route_settings = &context.accounts.route_settings;
+    require!(route_settings.route == route, OpalError::WrongRouteSettings);
+    let fee = route_settings.params.fee;
     let step_configs = route_config.into_step_configs();
     context.accounts.question.set_inner(Question {
         creator: context.accounts.creator.key(),

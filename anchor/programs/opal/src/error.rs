@@ -4,7 +4,7 @@ use anchor_lang::prelude::*;
 pub enum OpalError {
     #[msg("Only the program's upgrade authority can initialize the Config")]
     NotUpgradeAuthority,
-    #[msg("Only the Admin can update the Config")]
+    #[msg("Only the Admin can update the Config or a Route's account")]
     NotAdmin,
     #[msg("A time, duration or count is too large")]
     Overflow,
@@ -66,4 +66,6 @@ pub enum OpalError {
     NotAttester,
     #[msg("The Ask time is in the past")]
     AskTimeInPast,
+    #[msg("The Route account is another Route's")]
+    WrongRouteSettings,
 }

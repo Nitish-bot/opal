@@ -17,7 +17,7 @@ import { OPAL_PROGRAM_ADDRESS } from "../programs";
 
 /** NotUpgradeAuthority: Only the program's upgrade authority can initialize the Config */
 export const OPAL_ERROR__NOT_UPGRADE_AUTHORITY = 0x1770; // 6000
-/** NotAdmin: Only the Admin can update the Config */
+/** NotAdmin: Only the Admin can update the Config or a Route's account */
 export const OPAL_ERROR__NOT_ADMIN = 0x1771; // 6001
 /** Overflow: A time, duration or count is too large */
 export const OPAL_ERROR__OVERFLOW = 0x1772; // 6002
@@ -79,6 +79,8 @@ export const OPAL_ERROR__NO_ATTEST_STEP = 0x178d; // 6029
 export const OPAL_ERROR__NOT_ATTESTER = 0x178e; // 6030
 /** AskTimeInPast: The Ask time is in the past */
 export const OPAL_ERROR__ASK_TIME_IN_PAST = 0x178f; // 6031
+/** WrongRouteSettings: The Route account is another Route's */
+export const OPAL_ERROR__WRONG_ROUTE_SETTINGS = 0x1790; // 6032
 
 export type OpalError =
   | typeof OPAL_ERROR__ANSWER_FINAL
@@ -111,6 +113,7 @@ export type OpalError =
   | typeof OPAL_ERROR__REVIEW_WINDOW_OPEN
   | typeof OPAL_ERROR__WRONG_FORWARDER_AUTHORITY
   | typeof OPAL_ERROR__WRONG_FORWARDER_STATE
+  | typeof OPAL_ERROR__WRONG_ROUTE_SETTINGS
   | typeof OPAL_ERROR__WRONG_WORKFLOW_NAME
   | typeof OPAL_ERROR__WRONG_WORKFLOW_OWNER;
 
@@ -135,7 +138,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__NO_ATTEST_STEP]: `The Question's Route has no Attest Step`,
     [OPAL_ERROR__NO_PANEL_STEP]: `The Question's Route has no Panel Step`,
     [OPAL_ERROR__NO_REVIEW_STEP]: `The Question's Route has no Review Step`,
-    [OPAL_ERROR__NOT_ADMIN]: `Only the Admin can update the Config`,
+    [OPAL_ERROR__NOT_ADMIN]: `Only the Admin can update the Config or a Route's account`,
     [OPAL_ERROR__NOT_ATTESTER]: `Only the Question's Attester can post its Answer`,
     [OPAL_ERROR__NOT_REVIEWER]: `Only the Question's Reviewer can Veto or Overrule it`,
     [OPAL_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority can initialize the Config`,
@@ -147,6 +150,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__REVIEW_WINDOW_OPEN]: `The Question's Review window hasn't ended`,
     [OPAL_ERROR__WRONG_FORWARDER_AUTHORITY]: `The report wasn't signed by the forwarder's authority for Opal`,
     [OPAL_ERROR__WRONG_FORWARDER_STATE]: `The report didn't come from the forwarder state in the Config`,
+    [OPAL_ERROR__WRONG_ROUTE_SETTINGS]: `The Route account is another Route's`,
     [OPAL_ERROR__WRONG_WORKFLOW_NAME]: `The report came from a workflow name the Config doesn't trust`,
     [OPAL_ERROR__WRONG_WORKFLOW_OWNER]: `The report came from a workflow owner the Config doesn't trust`,
   };

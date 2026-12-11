@@ -1,8 +1,8 @@
 // Initializes Opal's Config on devnet after the program is deployed, signed by
 // the program's upgrade authority, which becomes the Admin. The Config trusts
 // Chainlink's mock forwarder and the simulator's reports for the workflow
-// named in workflow.yaml's devnet-settings target, and sets every Route's Fee
-// to zero.
+// named in workflow.yaml's devnet-settings target. It also creates every
+// Route's account, with a Fee of zero.
 // Run it from workflow/answer-question with `bun run initialize-config`.
 import { parseArgs } from 'node:util'
 import { createKeyPairSignerFromBytes } from '@solana/kit'
@@ -29,5 +29,5 @@ const treasury = await initializeConfig(
 	workflowConfig.forwarderState,
 )
 console.log(
-	`Initialized Opal's Config at ${workflowConfig.opalConfig}, with ${upgradeAuthority.address} as Admin and ${treasury} as treasury`,
+	`Initialized Opal's Config at ${workflowConfig.opalConfig}, with ${upgradeAuthority.address} as Admin and ${treasury} as treasury, and every Route's account with a Fee of zero`,
 )

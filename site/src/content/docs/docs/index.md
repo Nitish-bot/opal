@@ -19,6 +19,6 @@ Opal is live on Solana devnet, at program ID `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2M
 ## How Opal works
 
 - [The Question lifecycle](/docs/question-lifecycle/): every instruction, state and error, from creation to the Answer.
-- [The Admin and the Fee](/docs/admin-and-fee/): Opal's Config account and the Fee each Question pays.
+- [The Admin and the Fee](/docs/admin-and-fee/): Opal's Config account, and each Route's account, which holds the Fee a Question on that Route pays.
 
 Opal is open source. The program is in [`anchor/`](https://github.com/jewl-labs/opal/tree/main/anchor) on GitHub, and the words these docs use are defined in its [glossary](https://github.com/jewl-labs/opal/blob/main/GLOSSARY.md).

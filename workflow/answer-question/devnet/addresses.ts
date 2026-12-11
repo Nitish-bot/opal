@@ -4,7 +4,14 @@
 // `crypto.subtle`, which CRE's QuickJS runtime lacks, so its config holds the
 // ones it needs and the devnet tools check them against these.
 import { type Address, address, getAddressEncoder, getProgramDerivedAddress } from '@solana/kit'
-import { FORWARDER_AUTHORITY_SEED, findConfigPda, OPAL_PROGRAM_ADDRESS } from '../opal-client'
+import {
+	FORWARDER_AUTHORITY_SEED,
+	findConfigPda,
+	getRouteEncoder,
+	OPAL_PROGRAM_ADDRESS,
+	type Route,
+	ROUTE_SEED,
+} from '../opal-client'
 
 // Every target in workflow.yaml delivers reports through Chainlink's mock
 // forwarder, and `initialize-config` has Opal's Config trust it.
@@ -19,6 +26,15 @@ export const findProgramDataPda = async () => {
 		seeds: [getAddressEncoder().encode(OPAL_PROGRAM_ADDRESS)],
 	})
 	return programData
+}
+
+/** A Route's account, which holds the Route's Fee, at its seed and the Route's byte. */
+export const findRouteSettingsPda = async (route: Route) => {
+	const [routeSettings] = await getProgramDerivedAddress({
+		programAddress: OPAL_PROGRAM_ADDRESS,
+		seeds: [ROUTE_SEED, getRouteEncoder().encode(route)],
+	})
+	return routeSettings
 }
 
 /**

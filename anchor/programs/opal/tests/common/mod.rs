@@ -22,7 +22,7 @@ use {
         types::{TransactionMetadata, TransactionResult},
         LiteSVM,
     },
-    opal::{error::OpalError, Config, ConfigParams, Route},
+    opal::{error::OpalError, Config, ConfigParams, Route, RouteParams},
     solana_keypair::Keypair,
     solana_message::{Message, VersionedMessage},
     solana_signer::Signer,
@@ -136,6 +136,14 @@ impl TestEnv {
             .unwrap();
     }
 
+    /// Creates a Route's account with `fee`, signed by the upgrade authority,
+    /// which `create_mock_forwarder_config_params` makes the Admin.
+    pub fn initialize_route_settings(&mut self, route: Route, fee: u64) {
+        let admin = self.upgrade_authority.insecure_clone();
+        let instruction = build_initialize_route_settings_instruction(&admin, route, fee);
+        self.send_transaction(&[instruction], &[&admin]).unwrap();
+    }
+
     pub fn set_unix_timestamp(&mut self, unix_timestamp: i64) {
         let mut clock = self.svm.get_sysvar::<Clock>();
         clock.unix_timestamp = unix_timestamp;
@@ -208,6 +216,46 @@ pub fn assert_refused(result: TransactionResult, error: OpalError, route: Route)
 
 pub fn get_config_address() -> Pubkey {
     Pubkey::find_program_address(&[opal::CONFIG_SEED], &opal::ID).0
+}
+
+pub fn get_route_settings_address(route: Route) -> Pubkey {
+    Pubkey::find_program_address(&[opal::ROUTE_SEED, &[route as u8]], &opal::ID).0
+}
+
+pub fn build_initialize_route_settings_instruction(
+    admin: &Keypair,
+    route: Route,
+    fee: u64,
+) -> Instruction {
+    let accounts = opal::accounts::InitializeRouteSettingsAccountConstraints {
+        admin: admin.pubkey(),
+        config: get_config_address(),
+        route_settings: get_route_settings_address(route),
+        system_program: system_program::ID,
+    };
+    let data = opal::instruction::InitializeRouteSettings {
+        route,
+        params: RouteParams { fee },
+    }
+    .data();
+    Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
+}
+
+pub fn build_update_route_settings_instruction(
+    admin: &Keypair,
+    route: Route,
+    fee: u64,
+) -> Instruction {
+    let accounts = opal::accounts::UpdateRouteSettingsAccountConstraints {
+        admin: admin.pubkey(),
+        config: get_config_address(),
+        route_settings: get_route_settings_address(route),
+    };
+    let data = opal::instruction::UpdateRouteSettings {
+        params: RouteParams { fee },
+    }
+    .data();
+    Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
 }
 
 pub fn build_initialize_config_instruction(signer: &Keypair, params: ConfigParams) -> Instruction {

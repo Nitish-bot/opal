@@ -16,8 +16,6 @@ import {
   getBytesEncoder,
   getStructDecoder,
   getStructEncoder,
-  getU64Decoder,
-  getU64Encoder,
   type Address,
   type FixedSizeCodec,
   type FixedSizeDecoder,
@@ -28,10 +26,8 @@ import {
 
 export type ConfigParams = {
   admin: Address;
+  /** The mint of every Route's Fee. */
   feeMint: Address;
-  independentPanelFee: bigint;
-  reviewedPanelFee: bigint;
-  trustedAttesterFee: bigint;
   /** Token account of `fee_mint` that receives Fees. */
   treasury: Address;
   forwarderProgram: Address;
@@ -42,10 +38,8 @@ export type ConfigParams = {
 
 export type ConfigParamsArgs = {
   admin: Address | HasAddress;
+  /** The mint of every Route's Fee. */
   feeMint: Address | HasAddress;
-  independentPanelFee: number | bigint;
-  reviewedPanelFee: number | bigint;
-  trustedAttesterFee: number | bigint;
   /** Token account of `fee_mint` that receives Fees. */
   treasury: Address | HasAddress;
   forwarderProgram: Address | HasAddress;
@@ -58,9 +52,6 @@ export function getConfigParamsEncoder(): FixedSizeEncoder<ConfigParamsArgs> {
   return getStructEncoder([
     ["admin", getAddressEncoder()],
     ["feeMint", getAddressEncoder()],
-    ["independentPanelFee", getU64Encoder()],
-    ["reviewedPanelFee", getU64Encoder()],
-    ["trustedAttesterFee", getU64Encoder()],
     ["treasury", getAddressEncoder()],
     ["forwarderProgram", getAddressEncoder()],
     ["forwarderState", getAddressEncoder()],
@@ -73,9 +64,6 @@ export function getConfigParamsDecoder(): FixedSizeDecoder<ConfigParams> {
   return getStructDecoder([
     ["admin", getAddressDecoder()],
     ["feeMint", getAddressDecoder()],
-    ["independentPanelFee", getU64Decoder()],
-    ["reviewedPanelFee", getU64Decoder()],
-    ["trustedAttesterFee", getU64Decoder()],
     ["treasury", getAddressDecoder()],
     ["forwarderProgram", getAddressDecoder()],
     ["forwarderState", getAddressDecoder()],

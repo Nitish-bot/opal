@@ -32,6 +32,7 @@ import {
 	getCreateTrustedAttesterQuestionInstructionAsync,
 	getAttestInstruction,
 	getInitializeConfigInstructionAsync,
+	getInitializeRouteSettingsInstructionAsync,
 	getRequestAttemptInstruction,
 	isOpalError,
 	MAX_DEADLINE_AFTER_ASK_TIME,
@@ -43,7 +44,10 @@ import {
 	type SpecificationArgs,
 } from '../opal-client'
 import { ensureError } from '../errors'
-import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
+import { findProgramDataPda, findRouteSettingsPda, MOCK_FORWARDER_PROGRAM } from './addresses'
+
+/** Every Route, in the order of its byte. */
+const ROUTES = Object.values(Route).filter((route) => typeof route === 'number')
 
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
 
@@ -108,11 +112,11 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
 }
 
 /**
- * Initializes Opal's Config with zero Fees on every Route, naming the upgrade
- * authority as the Admin and its USDC account as the treasury. The Config
- * trusts reports that the mock forwarder delivers through the forwarder state
- * `forwarderState`, when the simulator's workflow owner and the named workflow
- * sent them.
+ * Initializes Opal's Config and every Route's account, with a Fee of zero on
+ * each Route, naming the upgrade authority as the Admin and its USDC account
+ * as the treasury. The Config trusts reports that the mock forwarder delivers
+ * through the forwarder state `forwarderState`, when the simulator's workflow
+ * owner and the named workflow sent them.
  */
 export const initializeConfig = async (
 	solana: Solana,
@@ -122,6 +126,16 @@ export const initializeConfig = async (
 ) => {
 	const programData = await findProgramDataPda()
 	const treasury = await createUsdcAccount(solana, upgradeAuthority, upgradeAuthority.address)
+	const initializeRouteSettingsInstructions = await Promise.all(
+		ROUTES.map(async (route) =>
+			getInitializeRouteSettingsInstructionAsync({
+				admin: upgradeAuthority,
+				routeSettings: await findRouteSettingsPda(route),
+				route,
+				params: { fee: 0n },
+			}),
+		),
+	)
 	await solana.sendTransaction(upgradeAuthority, [
 		await getInitializeConfigInstructionAsync({
 			upgradeAuthority,
@@ -130,9 +144,6 @@ export const initializeConfig = async (
 			params: {
 				admin: upgradeAuthority.address,
 				feeMint: DEVNET_USDC,
-				independentPanelFee: 0n,
-				reviewedPanelFee: 0n,
-				trustedAttesterFee: 0n,
 				treasury,
 				forwarderProgram: MOCK_FORWARDER_PROGRAM,
 				forwarderState,
@@ -140,6 +151,7 @@ export const initializeConfig = async (
 				workflowName: encodeWorkflowName(workflowName),
 			},
 		}),
+		...initializeRouteSettingsInstructions,
 	])
 	return treasury
 }
@@ -213,10 +225,10 @@ const isAskTimeInPast = (thrownObject: unknown, instruction: Instruction) =>
 	)
 
 /**
- * Creates a Question on the Route in `input`, as an Integrator paying its own
- * Fee from its USDC account. A Question asked now is returned once its Ask
- * time has come, so Attempts can be requested at once. Its Deadline is
- * checked against the Ask time it is sent with.
+ * Creates a Question on the Route in `input`, as an Integrator paying the Fee
+ * its Route's account holds from its own USDC account. A Question asked now is
+ * returned once its Ask time has come, so Attempts can be requested at once.
+ * Its Deadline is checked against the Ask time it is sent with.
  */
 export const createQuestion = async (
 	solana: Solana,
@@ -227,10 +239,12 @@ export const createQuestion = async (
 	const id = BigInt(Date.now())
 	const [question] = await findQuestionPda({ creator: integrator.address, id })
 	const payerTokenAccount = await createUsdcAccount(solana, integrator, integrator.address)
+	const routeSettings = await findRouteSettingsPda(input.route)
 	const getInstruction = (askTime: bigint) => {
 		const creation = {
 			creator: integrator,
 			payer: integrator,
+			routeSettings,
 			feeMint: DEVNET_USDC,
 			payerTokenAccount,
 			treasury,

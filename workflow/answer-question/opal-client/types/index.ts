@@ -14,4 +14,5 @@ export * from "./questionConfig";
 export * from "./questionState";
 export * from "./reviewConfig";
 export * from "./route";
+export * from "./routeParams";
 export * from "./specification";

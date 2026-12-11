@@ -17,7 +17,7 @@ Any program that creates **Questions** and acts on their **Answers**. Usually it
 _Avoid_: Operator, customer
 
 **Admin**:
-Opal's own address. It sets each **Route**'s **Fee** and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
+Opal's own address. It sets each **Route**'s **Fee**, in that Route's account, and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
 _Avoid_: Owner, authority, operator
 
 **Threshold**:
@@ -53,7 +53,7 @@ The period after an **Answer** is posted during which the **Reviewer** can still
 _Avoid_: Veto window, liveness, challenge period, timelock
 
 **Fee**:
-What the **Integrator** pays Opal in USDC when it creates a **Question**. The **Admin** sets a Fee for each **Route**. It covers getting an **Answer** however many **Attempts** that takes, and Opal keeps it if the Answer is **Void**.
+What the **Integrator** pays Opal in USDC when it creates a **Question**. The **Admin** sets a Fee for each **Route**, in that Route's own account, and a Route is offered only once it has one. It covers getting an **Answer** however many **Attempts** that takes, and Opal keeps it if the Answer is **Void**.
 _Avoid_: Bond, reward
 
 ### Routes
@@ -61,6 +61,10 @@ _Avoid_: Bond, reward
 **Route**:
 How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel**, the **Reviewed panel** or the **Trusted attester** when creating a Question. The Route and its **Step configuration** are fixed for that Question.
 _Avoid_: Path, strategy, pipeline, flow, mode
+
+**Route account**:
+The account that holds what applies to every **Question** on one **Route**: its **Fee**. The **Admin** creates and updates it, and a Question is created on a Route only once the Route has one. In the program it is `RouteSettings`, at a PDA with seeds `"route"` and the Route's one-byte index.
+_Avoid_: Route config, which reads as the **Step configuration** an Integrator picks
 
 **Step**:
 One part of a **Route**. The first Step posts an **Answer**, and a later Step can still change it during its own window.

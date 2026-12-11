@@ -1,14 +1,15 @@
 use {
-    super::{forwarder::create_mock_forwarder_config_params, get_config_address, TestEnv},
+    super::{
+        forwarder::create_mock_forwarder_config_params, get_config_address,
+        get_route_settings_address, TestEnv,
+    },
     anchor_lang::{
         prelude::Pubkey,
         solana_program::{instruction::Instruction, system_program},
         AnchorDeserialize, InstructionData, Space, ToAccountMetas,
     },
     anchor_spl::token::spl_token,
-    opal::{
-        AttestConfig, ConfigParams, PanelConfig, QuestionConfig, ReviewConfig, Route, Specification,
-    },
+    opal::{AttestConfig, PanelConfig, QuestionConfig, ReviewConfig, Route, Specification},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -64,6 +65,14 @@ pub fn create_yes_no_arguments(route: RouteArguments) -> CreationArguments {
 }
 
 impl RouteArguments {
+    pub fn get_route(&self) -> Route {
+        match self {
+            RouteArguments::Independent => Route::IndependentPanel,
+            RouteArguments::Reviewed(_) => Route::ReviewedPanel,
+            RouteArguments::TrustedAttester(_) => Route::TrustedAttester,
+        }
+    }
+
     pub fn review_config(&self) -> Option<&ReviewConfig> {
         match self {
             RouteArguments::Reviewed(review_config) => Some(review_config),
@@ -197,26 +206,26 @@ pub fn get_test_route(route: Route) -> TestRoute {
         .unwrap()
 }
 
-fn get_fee_mut(params: &mut ConfigParams, route: Route) -> &mut u64 {
-    match route {
-        Route::IndependentPanel => &mut params.independent_panel_fee,
-        Route::ReviewedPanel => &mut params.reviewed_panel_fee,
-        Route::TrustedAttester => &mut params.trusted_attester_fee,
-    }
-}
-
 pub fn set_up_with_zero_fees() -> TestEnv {
     set_up_with_fees(|_| 0)
 }
 
-/// Sets up a Config whose Fee on each Route is `get_fee` of that Route.
-pub fn set_up_with_fees(get_fee: impl Fn(&TestRoute) -> u64) -> TestEnv {
+/// Sets up a Config whose Admin is the upgrade authority, and no Route
+/// accounts.
+pub fn set_up_without_route_settings() -> TestEnv {
     let mut env = TestEnv::new();
-    let mut params = create_mock_forwarder_config_params(&mut env);
-    for test_route in get_test_routes() {
-        *get_fee_mut(&mut params, test_route.route) = get_fee(&test_route);
-    }
+    let params = create_mock_forwarder_config_params(&mut env);
     env.initialize_config(params);
+    env
+}
+
+/// Sets up a Config and every Route's account, whose Fee is `get_fee` of
+/// that Route.
+pub fn set_up_with_fees(get_fee: impl Fn(&TestRoute) -> u64) -> TestEnv {
+    let mut env = set_up_without_route_settings();
+    for test_route in get_test_routes() {
+        env.initialize_route_settings(test_route.route, get_fee(&test_route));
+    }
     env
 }
 
@@ -239,8 +248,8 @@ pub fn create_payer(env: &mut TestEnv, balance: u64) -> Payer {
     }
 }
 
-/// Builds the creation instruction for the arguments' Route, for the
-/// initialized Config's Fee mint and treasury.
+/// Builds the creation instruction for the arguments' Route, with that
+/// Route's account and the initialized Config's Fee mint and treasury.
 pub fn build_create_question_instruction(
     env: &TestEnv,
     creator: &Pubkey,
@@ -254,6 +263,7 @@ pub fn build_create_question_instruction(
         payer: payer.keypair.pubkey(),
         question: get_question_address(creator, id),
         config: get_config_address(),
+        route_settings: get_route_settings_address(arguments.route.get_route()),
         fee_mint: config.fee_mint,
         payer_token_account: payer.token_account,
         treasury: config.treasury,
