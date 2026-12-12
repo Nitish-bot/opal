@@ -31,7 +31,10 @@ jobs:
       run:
         working-directory: anchor
     steps:
+      # No later step needs git's token, so it isn't left where the job's scripts can read it.
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       # The Solana CLI, and the platform-tools `anchor build` downloads on first use.
       - uses: actions/cache@v5
         with:
@@ -79,7 +82,10 @@ jobs:
       run:
         working-directory: workflow/answer-question
     steps:
+      # No later step needs git's token, so it isn't left where the job's scripts can read it.
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       # tests/surfpool.ts deploys the program this run built.
       - uses: actions/download-artifact@v8
         with:
