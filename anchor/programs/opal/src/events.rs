@@ -1,5 +1,5 @@
 use {
-    crate::{Answer, Decider},
+    crate::{Answer, Decider, Report},
     anchor_lang::prelude::*,
 };
 
@@ -42,4 +42,14 @@ pub struct AnswerPosted {
     pub question: Pubkey,
     pub answer: Answer,
     pub decided_by: Decider,
+}
+
+/// Emitted when Opal accepts a report for a Question's open Attempt request:
+/// an Attempt result, which counted an Attempt, or an uncounted run, after
+/// which a new request can be made at once.
+#[event]
+#[derive(PartialEq, Debug)]
+pub struct ReportAccepted {
+    pub question: Pubkey,
+    pub report: Report,
 }

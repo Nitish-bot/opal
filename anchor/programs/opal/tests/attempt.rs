@@ -5,7 +5,7 @@ use {
     common::{
         attempt::{
             count_attempt, request_attempt, send_report, send_request_attempt, set_up_question,
-            ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
+            ATTEMPT_INTERVAL, DEADLINE,
         },
         get_events,
         question::{
@@ -19,7 +19,7 @@ use {
     opal::{
         error::OpalError, Answer, AnswerPosted, AttemptRequested, Decider, PanelConfig, Question,
         QuestionState, ReviewConfig, RouteConfig, DEFAULT_MINIMUM_CONFIDENCE, MAX_ATTEMPT_REQUESTS,
-        MAX_COUNTED_ATTEMPTS, RENEWAL_DELAY,
+        MAX_COUNTED_ATTEMPTS, NO_ANSWER, RENEWAL_DELAY,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,

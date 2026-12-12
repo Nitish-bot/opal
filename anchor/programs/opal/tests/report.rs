@@ -7,12 +7,13 @@ use {
     },
     common::{
         attempt::{
-            request_attempt, send_report, set_up_question, ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
+            count_attempt, request_attempt, send_report, send_uncounted_run, set_up_question,
+            ATTEMPT_INTERVAL, DEADLINE,
         },
         forwarder::{
-            build_forwarder_report_instruction, build_report_metadata, build_report_payload,
-            create_forwarder_state, get_forwarder_authority, Workflow, CONFIGURED_WORKFLOW,
-            WORKFLOW_NAME, WORKFLOW_OWNER,
+            build_forwarder_report_instruction, build_report_metadata, create_forwarder_state,
+            encode_report, get_forwarder_authority, Workflow, CONFIGURED_WORKFLOW, WORKFLOW_NAME,
+            WORKFLOW_OWNER,
         },
         get_config_address, get_error_code, get_events,
         question::{
@@ -22,7 +23,8 @@ use {
         TestEnv, MOCK_FORWARDER_STATE,
     },
     opal::{
-        error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState, RENEWAL_DELAY,
+        error::OpalError, Answer, AnswerPosted, Decider, Question, QuestionState, Report,
+        ReportAccepted, NO_ANSWER, RENEWAL_DELAY,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -31,6 +33,11 @@ use {
 const REPORT_TIME: i64 = ASK_TIME + 90;
 
 const NO: u8 = 1;
+
+const YES_FOR_REQUEST_1: Report = Report::AttemptResult {
+    request_number: 1,
+    answer: YES,
+};
 
 /// A Config trusting the mock forwarder, and a Yes/No Question on the
 /// Independent panel with an open Attempt request, number 1. Returns the
@@ -74,7 +81,7 @@ fn build_direct_report_instruction(question: &Pubkey, forwarder_authority: &Pubk
     };
     let data = opal::instruction::OnReport {
         metadata: build_report_metadata(&CONFIGURED_WORKFLOW),
-        report: build_report_payload(1, YES),
+        report: encode_report(YES_FOR_REQUEST_1),
     }
     .data();
     Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None))
@@ -86,6 +93,23 @@ fn assert_still_pending(env: &TestEnv, question: &Pubkey) {
     assert_eq!(stored.answer, None);
 }
 
+/// Sends an Attempt result with an Answer and an uncounted run for
+/// `request_number`, and checks that Opal ignores both, as each transaction
+/// succeeds without a `ReportAccepted` event.
+fn send_ignored_reports(
+    env: &mut TestEnv,
+    question: &Pubkey,
+    transmitter: &Keypair,
+    request_number: u32,
+) {
+    for transaction in [
+        send_report(env, question, transmitter, request_number, YES),
+        send_uncounted_run(env, question, transmitter, request_number),
+    ] {
+        assert!(get_events::<ReportAccepted>(&transaction).is_empty());
+    }
+}
+
 #[test]
 fn a_panel_answer_resolves_an_independent_panel_question_at_once() {
     let (mut env, question, transmitter) = set_up_open_request();
@@ -95,12 +119,25 @@ fn a_panel_answer_resolves_an_independent_panel_question_at_once() {
         &MOCK_FORWARDER_STATE,
         &question,
         &CONFIGURED_WORKFLOW,
-        build_report_payload(1, NO),
+        encode_report(Report::AttemptResult {
+            request_number: 1,
+            answer: NO,
+        }),
     );
     let transaction = env
         .send_transaction(&[instruction], &[&transmitter])
         .unwrap();
 
+    assert_eq!(
+        get_events::<ReportAccepted>(&transaction),
+        vec![ReportAccepted {
+            question,
+            report: Report::AttemptResult {
+                request_number: 1,
+                answer: NO,
+            },
+        }]
+    );
     assert_eq!(
         get_events::<AnswerPosted>(&transaction),
         vec![AnswerPosted {
@@ -132,7 +169,7 @@ fn reports_through_another_forwarder_state_fail() {
         &other_forwarder_state,
         &question,
         &CONFIGURED_WORKFLOW,
-        build_report_payload(1, YES),
+        encode_report(YES_FOR_REQUEST_1),
     );
 
     assert_eq!(error_code, u32::from(OpalError::WrongForwarderState));
@@ -177,7 +214,7 @@ fn reports_from_another_workflow_fail() {
         &MOCK_FORWARDER_STATE,
         &question,
         &other_owner,
-        build_report_payload(1, YES),
+        encode_report(YES_FOR_REQUEST_1),
     );
     assert_eq!(error_code, u32::from(OpalError::WrongWorkflowOwner));
 
@@ -191,7 +228,7 @@ fn reports_from_another_workflow_fail() {
         &MOCK_FORWARDER_STATE,
         &question,
         &other_name,
-        build_report_payload(1, YES),
+        encode_report(YES_FOR_REQUEST_1),
     );
     assert_eq!(error_code, u32::from(OpalError::WrongWorkflowName));
 
@@ -199,23 +236,61 @@ fn reports_from_another_workflow_fail() {
 }
 
 #[test]
-fn report_payloads_must_be_exactly_five_bytes() {
+fn reports_that_are_not_a_report_fail() {
     let (mut env, question, transmitter) = set_up_open_request();
-    let five_bytes = build_report_payload(1, YES);
+    let attempt_result = encode_report(YES_FOR_REQUEST_1);
+    let uncounted_run = encode_report(Report::UncountedRun { request_number: 1 });
+    let unknown_kind = [&[2], &uncounted_run[1..]].concat();
 
-    for payload in [five_bytes[..4].to_vec(), [five_bytes, vec![0]].concat()] {
+    for report in [
+        attempt_result[..attempt_result.len() - 1].to_vec(),
+        [attempt_result, vec![0]].concat(),
+        [uncounted_run, vec![0]].concat(),
+        unknown_kind,
+    ] {
         let error_code = send_failing_report(
             &mut env,
             &transmitter,
             &MOCK_FORWARDER_STATE,
             &question,
             &CONFIGURED_WORKFLOW,
-            payload,
+            report,
         );
-        assert_eq!(error_code, u32::from(OpalError::InvalidReportPayload));
+        assert_eq!(error_code, u32::from(OpalError::InvalidReport));
     }
 
     assert_still_pending(&env, &question);
+}
+
+#[test]
+fn an_uncounted_run_closes_the_request_without_counting_an_attempt() {
+    let (mut env, question, transmitter) = set_up_question();
+    count_attempt(&mut env, &question, &transmitter, ASK_TIME, NO_ANSWER);
+    let requested_at = ASK_TIME + ATTEMPT_INTERVAL;
+    let request_number = request_attempt(&mut env, &question, &transmitter, requested_at).unwrap();
+
+    let transaction = send_uncounted_run(&mut env, &question, &transmitter, request_number);
+
+    assert_eq!(
+        get_events::<ReportAccepted>(&transaction),
+        vec![ReportAccepted {
+            question,
+            report: Report::UncountedRun { request_number },
+        }]
+    );
+    assert!(get_events::<AnswerPosted>(&transaction).is_empty());
+    assert_still_pending(&env, &question);
+    let attempts = env.read_account::<Question>(&question).attempts.unwrap();
+    assert_eq!(attempts.counted, 1);
+    assert_eq!(attempts.last_counted_at, Some(ASK_TIME));
+    assert_eq!(attempts.requested_at, None);
+    // Neither the request, which can't be renewed for a minute, nor the
+    // Attempt interval, which runs from the counted Attempt, holds back the
+    // next request.
+    assert_eq!(
+        request_attempt(&mut env, &question, &transmitter, requested_at),
+        Ok(request_number + 1)
+    );
 }
 
 #[test]
@@ -275,7 +350,7 @@ fn reports_for_another_request_change_nothing() {
     let before = env.read_account::<Question>(&question);
 
     for request_number in [1, 3] {
-        send_report(&mut env, &question, &transmitter, request_number, YES);
+        send_ignored_reports(&mut env, &question, &transmitter, request_number);
     }
 
     assert_eq!(env.read_account::<Question>(&question), before);
@@ -291,7 +366,7 @@ fn reports_for_a_question_without_a_panel_step_change_nothing() {
     let before = env.read_account::<Question>(&question);
 
     for request_number in [0, 1] {
-        send_report(&mut env, &question, &transmitter, request_number, YES);
+        send_ignored_reports(&mut env, &question, &transmitter, request_number);
     }
 
     assert_eq!(env.read_account::<Question>(&question), before);
@@ -315,7 +390,7 @@ fn reports_for_a_question_that_is_not_pending_change_nothing() {
     send_report(&mut env, &question, &transmitter, 1, YES);
     let before = env.read_account::<Question>(&question);
 
-    send_report(&mut env, &question, &transmitter, 1, NO);
+    send_ignored_reports(&mut env, &question, &transmitter, 1);
 
     assert_eq!(env.read_account::<Question>(&question), before);
 }
@@ -326,9 +401,8 @@ fn reports_at_or_after_the_deadline_change_nothing() {
     env.set_unix_timestamp(DEADLINE);
     let before = env.read_account::<Question>(&question);
 
-    for answer in [YES, NO_ANSWER] {
-        send_report(&mut env, &question, &transmitter, 1, answer);
-    }
+    send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
+    send_ignored_reports(&mut env, &question, &transmitter, 1);
 
     assert_eq!(env.read_account::<Question>(&question), before);
 }

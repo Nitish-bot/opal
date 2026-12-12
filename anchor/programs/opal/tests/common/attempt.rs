@@ -1,8 +1,6 @@
 use {
     super::{
-        forwarder::{
-            build_forwarder_report_instruction, build_report_payload, CONFIGURED_WORKFLOW,
-        },
+        forwarder::{build_forwarder_report_instruction, encode_report, CONFIGURED_WORKFLOW},
         get_error_code, get_events,
         question::{
             build_request_attempt_instruction, create_yes_no_question, set_up_with_zero_fees,
@@ -12,7 +10,7 @@ use {
     },
     anchor_lang::prelude::Pubkey,
     litesvm::types::{TransactionMetadata, TransactionResult},
-    opal::{AttemptRequested, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME},
+    opal::{AttemptRequested, Report, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -20,8 +18,6 @@ use {
 pub const DEADLINE: i64 = ASK_TIME + DEFAULT_DEADLINE_AFTER_ASK_TIME;
 
 pub const ATTEMPT_INTERVAL: i64 = DEFAULT_ATTEMPT_INTERVAL as i64;
-
-pub const NO_ANSWER: u8 = 255;
 
 /// A Config trusting the mock forwarder with a Fee of zero, and a Yes/No
 /// Question on the Independent panel with no requests yet. Returns the
@@ -60,7 +56,26 @@ pub fn request_attempt(
     }
 }
 
-/// Sends a report through the mock forwarder, which Opal accepts.
+/// Sends a report of either kind through the mock forwarder, and checks that
+/// the transaction succeeds, as it does whether Opal accepts or ignores the
+/// report.
+pub fn deliver_report(
+    env: &mut TestEnv,
+    question: &Pubkey,
+    signer: &Keypair,
+    report: Report,
+) -> TransactionMetadata {
+    let instruction = build_forwarder_report_instruction(
+        &signer.pubkey(),
+        &MOCK_FORWARDER_STATE,
+        question,
+        &CONFIGURED_WORKFLOW,
+        encode_report(report),
+    );
+    env.send_transaction(&[instruction], &[signer]).unwrap()
+}
+
+/// Sends an Attempt result through the mock forwarder.
 pub fn send_report(
     env: &mut TestEnv,
     question: &Pubkey,
@@ -68,14 +83,26 @@ pub fn send_report(
     request_number: u32,
     answer: u8,
 ) -> TransactionMetadata {
-    let instruction = build_forwarder_report_instruction(
-        &signer.pubkey(),
-        &MOCK_FORWARDER_STATE,
+    let report = Report::AttemptResult {
+        request_number,
+        answer,
+    };
+    deliver_report(env, question, signer, report)
+}
+
+/// Sends an uncounted-run report through the mock forwarder.
+pub fn send_uncounted_run(
+    env: &mut TestEnv,
+    question: &Pubkey,
+    signer: &Keypair,
+    request_number: u32,
+) -> TransactionMetadata {
+    deliver_report(
+        env,
         question,
-        &CONFIGURED_WORKFLOW,
-        build_report_payload(request_number, answer),
-    );
-    env.send_transaction(&[instruction], &[signer]).unwrap()
+        signer,
+        Report::UncountedRun { request_number },
+    )
 }
 
 /// Requests an Attempt at `now` and reports it at the same time, which counts

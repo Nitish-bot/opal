@@ -10,7 +10,7 @@ use {
         solana_program::{instruction::Instruction, system_program},
         AnchorSerialize,
     },
-    opal::{ConfigParams, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH},
+    opal::{ConfigParams, Report, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH},
     solana_keypair::Keypair,
     solana_sha256_hasher::hash,
     solana_signer::Signer,
@@ -114,9 +114,9 @@ pub fn build_report_metadata(workflow: &Workflow) -> Vec<u8> {
     .concat()
 }
 
-/// Builds the payload Opal reads: the request number, then the Answer byte.
-pub fn build_report_payload(request_number: u32, answer: u8) -> Vec<u8> {
-    [request_number.to_le_bytes().as_slice(), &[answer]].concat()
+/// Encodes the report Opal reads, as the workflow does.
+pub fn encode_report(report: Report) -> Vec<u8> {
+    borsh::to_vec(&report).unwrap()
 }
 
 /// Builds the mock forwarder's `report` instruction, which calls Opal's

@@ -8,9 +8,7 @@ use {
     },
     common::{
         assert_refused,
-        attempt::{
-            count_attempt, request_attempt, send_report, ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
-        },
+        attempt::{count_attempt, request_attempt, send_report, ATTEMPT_INTERVAL, DEADLINE},
         get_error_code, get_events,
         question::{
             add_seconds, build_void_after_deadline_instruction, create_question,
@@ -23,7 +21,7 @@ use {
     litesvm::types::TransactionResult,
     opal::{
         error::OpalError, Answer, Decider, Finalized, Overruled, Question, QuestionState,
-        ReviewConfig, Vetoed,
+        ReviewConfig, Vetoed, NO_ANSWER,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
