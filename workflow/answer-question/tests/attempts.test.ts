@@ -26,14 +26,13 @@ import {
 	DEFAULT_DEADLINE,
 	getEvents,
 	getRoutes,
-	hasStep,
+	REVIEWED_PANEL_ROUTES,
 	OUTCOME_COUNT,
 	type RouteKind,
 } from './chain'
 
 const BOB = 1
 const PANEL_ROUTES = getRoutes('Panel')
-const REVIEWED_PANEL_ROUTES = getRoutes('Review').filter((route) => hasStep(route, 'Panel'))
 
 const getAttemptResult = (requestNumber: number, answer = BOB): ReportArgs => ({
 	__kind: 'AttemptResult',
@@ -216,9 +215,12 @@ for (const { name, routes, setUp } of IGNORED_REPORTS) {
 			const question = await chain.ask({ route })
 			const report = await setUp(chain, question)
 			const before = chain.svm.getAccount(question)
-			const transaction = await chain.sendReport(question, report)
-			expect(getEvents(transaction)).toEqual([])
-			expect(chain.svm.getAccount(question)).toEqual(before)
+			const uncounted: ReportArgs = { __kind: 'UncountedRun', requestNumber: report.requestNumber }
+			for (const ignored of [report, uncounted]) {
+				const transaction = await chain.sendReport(question, ignored)
+				expect(getEvents(transaction)).toEqual([])
+				expect(chain.svm.getAccount(question)).toEqual(before)
+			}
 		})
 	}
 }

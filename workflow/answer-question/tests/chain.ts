@@ -62,6 +62,7 @@ import {
 	ROUTE_SEED,
 	type SpecificationArgs,
 } from '../opal-client'
+import testCaller from '../../../anchor/idls/opal_test_caller.json'
 import forwarderStateFixture from './fixtures/devnet-mock-forwarder-state.json'
 import usdcMintFixture from './fixtures/devnet-usdc-mint.json'
 import wrappedSolMintFixture from './fixtures/devnet-wrapped-sol-mint.json'
@@ -121,6 +122,8 @@ export const hasStep = (route: RouteKind, step: Step) => (ROUTES[route].steps as
 /** The Routes with `step`, or without it. */
 export const getRoutes = (step: Step, withStep = true) => ROUTE_KINDS.filter((route) => hasStep(route, step) === withStep)
 
+export const REVIEWED_PANEL_ROUTES = getRoutes('Review').filter((route) => hasStep(route, 'Panel'))
+
 /** Every optional creation field set, which makes the creation instruction largest. */
 export const LARGEST = { panel: { attemptInterval: HOUR, minimumConfidence: 90 }, deadline: ASK_TIME + DAY }
 
@@ -130,11 +133,14 @@ export const USDC = address(usdcMintFixture.pubkey)
 export const WRAPPED_SOL = address(wrappedSolMintFixture.pubkey)
 export const TOKEN_EXTENSIONS_PROGRAM = address('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb')
 // Stands in for an Integrator's program; see anchor/programs/opal-test-caller.
-const TEST_CALLER_PROGRAM = address('6ZQzy59FijvqXnwkg26gL7NPwjt5ty9wXAtvNj5tHu8')
+const TEST_CALLER_PROGRAM = address(testCaller.address)
 const BPF_LOADER_UPGRADEABLE = address('BPFLoaderUpgradeab1e11111111111111111111111')
 const SYSTEM_PROGRAM = address('11111111111111111111111111111111')
 // The test caller's own error.
-export const TEST_CALLER_ERROR__ANSWER_NOT_FINAL = 6000
+export const TEST_CALLER_ERROR__ANSWER_NOT_FINAL = testCaller.errors.find(({ name }) => name === 'AnswerNotFinal')!.code
+
+const testCallerDiscriminator = (instruction: string) =>
+	new Uint8Array(testCaller.instructions.find(({ name }) => name === instruction)!.discriminator)
 
 const DEPLOY = new URL('../../../anchor/target/deploy/', import.meta.url).pathname
 const FIXTURES = new URL('fixtures/', import.meta.url).pathname
@@ -263,7 +269,7 @@ export const forwardThroughTestCaller = ({ accounts, data }: Instruction): Instr
 		})),
 		{ address: OPAL_PROGRAM_ADDRESS, role: AccountRole.READONLY },
 	],
-	data: concatBytes(getAnchorDiscriminator('create_question'), encodeVector(data ?? new Uint8Array())),
+	data: concatBytes(testCallerDiscriminator('create_question'), encodeVector(data ?? new Uint8Array())),
 })
 
 /** The test caller's instruction posting an Answer, with its PDA signing as the Attester. */
@@ -274,7 +280,7 @@ export const attestThroughTestCaller = (question: Address, answer: AnswerArgs): 
 		{ address: question, role: AccountRole.WRITABLE },
 		{ address: OPAL_PROGRAM_ADDRESS, role: AccountRole.READONLY },
 	],
-	data: concatBytes(getAnchorDiscriminator('attest'), getAnswerEncoder().encode(answer)),
+	data: concatBytes(testCallerDiscriminator('attest'), getAnswerEncoder().encode(answer)),
 })
 
 const EVENT_DECODERS = {
@@ -351,11 +357,7 @@ export type QuestionOptions = {
 	attester?: Address
 }
 
-/**
- * Starts a chain with Opal's Config and every Route's account, whose Admin is
- * the upgrade authority, and whose clock reads the Ask time.
- */
-export const createChain = async ({ config = true, routeAccounts = true } = {}) => {
+const loadProgramsAndFixtures = () => {
 	// The workflow's report write must return synchronously, and Solana Kit
 	// signs asynchronously, so LiteSVM doesn't check signatures: each signer is
 	// a random address, and each transaction carries random bytes for its
@@ -377,7 +379,11 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 			space: BigInt(data.length),
 		})
 	}
+	return svm
+}
 
+const createTestRuntime = () => {
+	const svm = loadProgramsAndFixtures()
 	const setTime = (unixTimestamp: bigint) => {
 		const clock = svm.getClock()
 		clock.unixTimestamp = unixTimestamp
@@ -418,6 +424,10 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 	const getRefusal = (instructions: ReadonlyArray<Instruction>, feePayer?: Address) =>
 		getErrorCode(trySend(instructions, feePayer))
 
+	return { svm, setTime, now, createSigner, anyone, buildTransaction, trySend, send, getRefusal }
+}
+
+const createTokenAccounts = (svm: LiteSVM, createSigner: () => TransactionSigner) => {
 	// Token accounts are the Token Program's, so tests write them directly,
 	// which also gives a payer devnet USDC, whose mint authority is Circle's.
 	const tokenAccountSpace = BigInt(getTokenSize())
@@ -453,6 +463,19 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 		const signer = createSigner()
 		return { signer, tokenAccount: createTokenAccount(signer.address, amount) }
 	}
+
+	return { createTokenAccount, getTokenBalance, createPayer }
+}
+
+/**
+ * Starts a chain with Opal's Config and every Route's account, whose Admin is
+ * the upgrade authority, and whose clock reads the Ask time.
+ */
+export const createChain = async ({ config = true, routeAccounts = true } = {}) => {
+	const runtime = createTestRuntime()
+	const { svm, createSigner, send, trySend, anyone, now, setTime } = runtime
+	const tokens = createTokenAccounts(svm, createSigner)
+	const { createTokenAccount, createPayer } = tokens
 
 	// LiteSVM deploys Opal with no upgrade authority, so the Admin becomes it.
 	// ProgramData is a 4-byte tag, an 8-byte slot, then an Option<Address>.
@@ -607,7 +630,7 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 			{
 				programAddress: TEST_CALLER_PROGRAM,
 				accounts: [{ address: question, role: AccountRole.READONLY }],
-				data: getAnchorDiscriminator('settle'),
+				data: testCallerDiscriminator('settle'),
 			},
 		])
 		return result instanceof FailedTransactionMetadata
@@ -616,24 +639,14 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 	}
 
 	return {
-		svm,
+		...runtime,
+		...tokens,
 		admin,
-		anyone,
 		integrator,
 		reviewer,
 		attester,
 		treasury,
 		configParams,
-		setTime,
-		now,
-		createSigner,
-		createPayer,
-		createTokenAccount,
-		getTokenBalance,
-		buildTransaction,
-		trySend,
-		send,
-		getRefusal,
 		getInitializeConfigInstruction,
 		getInitializeRouteAccountInstruction,
 		getCreateQuestionInstruction,

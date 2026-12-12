@@ -54,7 +54,7 @@ export const getChoiceResponse = (choice: string, probability: number) => ({
 
 type WorkflowConfig = Parameters<typeof initWorkflow>[0]
 
-const PARALLEL_DECISIONS_URL = 'https://parallel.test/v1/decisions'
+export const PARALLEL_DECISIONS_URL = 'https://parallel.test/v1/decisions'
 const GATEWAY_URL = /^https:\/\/gateway-(\d+)\.test\/raw\/(.+)$/
 const MILLISECONDS_PER_SECOND = 1000
 

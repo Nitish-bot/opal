@@ -5,7 +5,6 @@
 import { describe, expect } from 'bun:test'
 import { test } from '@chainlink/cre-sdk/test'
 import { type Address, none, some } from '@solana/kit'
-import { DECISIONS_TIMEOUT_SECONDS } from '../decisions'
 import {
 	answer,
 	Decider,
@@ -27,7 +26,7 @@ import {
 	storeSpecification,
 	WORKFLOW,
 } from './chain'
-import { getChoiceResponse, type ParallelReply, type Replies, type Run, runWorkflow } from './workflow'
+import { getChoiceResponse, PARALLEL_DECISIONS_URL, type ParallelReply, type Replies, type Run, runWorkflow } from './workflow'
 
 // The Vault DON secret main.ts names for the Parallel API key.
 const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
@@ -215,13 +214,17 @@ for (const route of getRoutes('Panel')) {
 
 test('asks Parallel with the API key only in the header CRE fills from the Vault, and with a timeout', async () => {
 	const { run } = await askAndRun()
+	const body = getDecisionsBody(run)
+	expect(JSON.stringify(body)).not.toContain(PARALLEL_API_KEY_SECRET)
 	const [{ vaultDonSecrets, request }] = run.parallelRequests
+	expect(request?.url).toBe(PARALLEL_DECISIONS_URL)
+	expect(request?.method).toBe('POST')
 	expect(vaultDonSecrets).toEqual([expect.objectContaining({ key: PARALLEL_API_KEY_SECRET })])
 	const headers = Object.entries(request?.multiHeaders ?? {}).map(([name, { values }]) => [name, values])
 	expect(headers).toContainEqual(['x-api-key', [`{{.${PARALLEL_API_KEY_SECRET}}}`]])
 	const otherValues = headers.filter(([name]) => name !== 'x-api-key').flatMap(([, values]) => values)
 	expect(otherValues.join()).not.toContain(PARALLEL_API_KEY_SECRET)
-	expect(Number(request?.timeout?.seconds)).toBe(DECISIONS_TIMEOUT_SECONDS)
+	expect(Number(request?.timeout?.seconds)).toBe(25)
 })
 
 test('throws when the report write fails, so CRE fails the run', async () => {
