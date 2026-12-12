@@ -138,7 +138,7 @@ const faq = [
   </script>
 
   <section class="hero wrap">
-    <div class="copy">
+    <div>
       <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
       <h1>Your market asks.<br />Opal answers.</h1>
       <p class="summary">
@@ -283,7 +283,7 @@ const faq = [
     visibility: hidden;
   }
 
-
+  /* Each section is at least one screen under the nav. */
   .section,
   .band {
     min-height: calc(100svh - 4.625rem);
@@ -302,7 +302,6 @@ const faq = [
     right: 0;
     width: 61%;
     height: auto;
-    transform: scaleX(-1);
   }
 
   .status a {
@@ -588,6 +587,7 @@ const faq = [
 
   @media (max-width: 899px) {
     .hero {
+      /* The stacked artwork is 100% wide at 972:492, about 51vw tall. */
       padding-top: 51vw;
     }
 
