@@ -117,15 +117,19 @@ When the first **Attempt** for a **Question** may run. The **Integrator** sets i
 _Avoid_: End time, expiry
 
 **Attempt**:
-A run to answer a **Question**, counted only when the run goes in full and as intended and Opal accepts its report. A run that ends with no **Answer** still counts: when the **Specification** fails its checks, when every gateway that answered served other bytes, or when the **Panel** says it is too early to answer, refuses, or picks below the **Minimum confidence**. A run that fails through Opal's or a provider's fault is an **Uncounted run** instead. Anyone can request one from the **Ask time** onward, and a Question gets at most three counted Attempts.
+A run to answer a **Question**, counted only when the run goes in full and as intended and Opal accepts its report. A run that ends with no **Answer** still counts: when the **Specification** fails its checks, when every gateway that answered served other bytes or had no file, or when the **Panel** says it is too early to answer, refuses, or picks below the **Minimum confidence**. A run that fails through Opal's or a provider's fault is an **Uncounted run** instead. Anyone can request one from the **Ask time** onward, and a Question gets at most three counted Attempts.
 _Avoid_: Retry, round
 
 **Attempt request**:
-A call asking for an **Attempt**. It has a number. An **Uncounted run** closes it, so the next request can be made at once. A run that dies inside CRE before reporting leaves it without a report, and after 60 seconds without one the next request renews it. It becomes a counted Attempt only when Opal accepts a report for it that isn't an **Uncounted run**. A **Question** gets at most 10 Attempt requests, renewals included. The request after the tenth gives it a **Void** **Answer** decided by `RequestsExceeded`, which is Opal's fault, not the **Integrator**'s or the **Panel**'s.
+A call asking for an **Attempt**. It has a number. An **Uncounted run** closes it, so the next request can be made at once. A run that dies inside CRE before reporting leaves it without a report, and after 60 seconds without one the next request renews it. It becomes a counted Attempt only when Opal accepts an **Attempt result** for it. A **Question** gets at most 10 Attempt requests, renewals included. The request after the tenth gives it a **Void** **Answer** decided by `RequestsExceeded`, which is Opal's fault, not the **Integrator**'s or the **Panel**'s.
 _Avoid_: Job, trigger
 
+**Attempt result**:
+The report for a run that went in full and as intended: its **Attempt request**'s number and an Answer byte, an **Outcome** index or `NO_ANSWER` for no **Answer**. Opal counts the **Attempt** and posts any Answer it names.
+_Avoid_: Verdict, result report
+
 **Uncounted run**:
-A run for an **Attempt request** that fails through Opal's or a downstream provider's fault, not the **Integrator**'s: no Arweave gateway serves the **Specification**, or Parallel times out, replies with an error status, replies with something that isn't an answer, or can't be reached. The workflow reports it, and Opal closes the request without counting an **Attempt** or moving the Attempt interval, so a new request can be made at once.
+A run for an **Attempt request** that fails through Opal's or a provider's fault, not the **Integrator**'s: no Arweave gateway answers, because each can't be reached, answers with a 5xx status or is rate limiting, or Parallel times out, replies with an error status, replies with something that isn't an answer, or can't be reached. The workflow reports it, and Opal closes the request without counting an **Attempt** or moving the Attempt interval, so a new request can be made at once.
 _Avoid_: Failed Attempt, retry
 
 **Deadline**:
