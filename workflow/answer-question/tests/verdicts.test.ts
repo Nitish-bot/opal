@@ -114,18 +114,18 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		assertNoAnswer(question)
 	})
 
-	test('reports an uncounted run when Parallel replies with an error status', async () => {
+	test('reports an Uncounted run when Parallel replies with an error status', async () => {
 		assertUncountedRun(await workflow.run(await askAndRequest(), { parallel: { body: ERROR_RESPONSE, status: 500 } }))
 	})
 
-	test('reports an uncounted run when Parallel replies with an unexpected body', async () => {
+	test('reports an Uncounted run when Parallel replies with an unexpected body', async () => {
 		const run = await workflow.run(await askAndRequest(), {
 			parallel: { body: { ...getChoiceResponse('1', 0.9), answers: {} } },
 		})
 		assertUncountedRun(run)
 	})
 
-	test("reports an uncounted run when Parallel can't be reached", async () => {
+	test("reports an Uncounted run when Parallel can't be reached", async () => {
 		const request = await askAndRequest()
 		assertUncountedRun(await workflow.run(request, { parallel: 'unreachable' }))
 		// The report closed the request, so a new one can be made at once.
@@ -138,7 +138,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		assertNoAnswer(question)
 	})
 
-	test('reports an uncounted run when Parallel replies after the timeout', async () => {
+	test('reports an Uncounted run when Parallel replies after the timeout', async () => {
 		const run = await workflow.run(await askAndRequest(), {
 			parallel: { body: getChoiceResponse('1', 0.9), delayMilliseconds: LATE_REPLY_MILLISECONDS },
 		})

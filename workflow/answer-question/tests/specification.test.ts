@@ -169,7 +169,7 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		assert.deepEqual(question.answer, some(answer('Outcome', [1])))
 	})
 
-	test('reports an uncounted run without calling Parallel when no gateway answers', async () => {
+	test('reports an Uncounted run without calling Parallel when no gateway answers', async () => {
 		const run = await runAttempt({}, { gateways: ['unreachable', { status: 503 }, { status: 429 }] })
 		assert.equal(run.parallelRequests.length, 0)
 		assertUncountedRun(run)

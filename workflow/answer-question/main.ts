@@ -11,7 +11,7 @@ import {
 import type { Address } from '@solana/addresses'
 import { getBase58Decoder } from '@solana/codecs'
 import { z } from 'zod'
-import { buildDecisionsRequest, callDecisions, getAnswerByte } from './decisions'
+import { buildDecisionsRequest, callDecisions, getAnswerByte, NO_ANSWER } from './decisions'
 import {
 	type AttemptRequested,
 	decodeQuestionAccount,
@@ -20,7 +20,6 @@ import {
 } from './generated/Opal'
 import { fetchSpecificationFile } from './arweave'
 import { getReasonToStop, writeReport } from './opal'
-import { NO_ANSWER } from './opal-client/constants'
 import { checkSpecification } from './specification'
 
 const configSchema = z.object({
@@ -60,7 +59,7 @@ const readQuestion = (runtime: Runtime<Config>, client: SolanaClient, address: A
 }
 
 /** Writes the report for an Attempt request, and returns its transaction signature. */
-const sendReport = (runtime: Runtime<Config>, event: AttemptRequested, report: Report) => {
+const writeReportFor = (runtime: Runtime<Config>, event: AttemptRequested, report: Report) => {
 	const config = runtime.config
 	const reply = writeReport(runtime, getOpal(config), config, event.question, report)
 	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
@@ -73,12 +72,12 @@ const sendReport = (runtime: Runtime<Config>, event: AttemptRequested, report: R
 
 /** Reports an Attempt that counts, with an Outcome index or `NO_ANSWER`. */
 const reportAttemptResult = (runtime: Runtime<Config>, event: AttemptRequested, answer: number) =>
-	sendReport(runtime, event, { __kind: 'AttemptResult', requestNumber: event.requestNumber, answer })
+	writeReportFor(runtime, event, { __kind: 'AttemptResult', requestNumber: event.requestNumber, answer })
 
 /** Reports a run that failed through Opal's or a provider's fault, which counts no Attempt. */
 const reportUncountedRun = (runtime: Runtime<Config>, event: AttemptRequested) => {
-	runtime.log('Reporting an uncounted run')
-	return sendReport(runtime, event, { __kind: 'UncountedRun', requestNumber: event.requestNumber })
+	runtime.log('Reporting an Uncounted run')
+	return writeReportFor(runtime, event, { __kind: 'UncountedRun', requestNumber: event.requestNumber })
 }
 
 /**

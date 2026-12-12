@@ -67,11 +67,11 @@ export const getAttempts = ({ attempts }: Question): Attempts => {
 }
 
 /**
- * Checks that the run reported an uncounted run, which Opal accepted: the
+ * Checks that the run reported an Uncounted run, which Opal accepted: the
  * request is closed, no Attempt is counted and the Question is still Pending.
  */
 export const assertUncountedRun = ({ question, logs }: Run) => {
-	assert.match(logs, /Reporting an uncounted run/)
+	assert.match(logs, /Reporting an Uncounted run/)
 	const { counted, requestedAt } = getAttempts(question)
 	assert.equal(counted, 0)
 	assert.deepEqual(requestedAt, none())

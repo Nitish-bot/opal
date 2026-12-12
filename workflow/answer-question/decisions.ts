@@ -6,11 +6,11 @@ import {
 	ok,
 	type Runtime,
 	text,
+	Unavailable,
 } from '@chainlink/cre-sdk'
 import { z } from 'zod'
 import { ensureError } from './errors'
 import { OPAL_IDL, type Question } from './generated/Opal'
-import { NO_ANSWER } from './opal-client/constants'
 import { MILLISECONDS_PER_SECOND } from './opal'
 import type { Specification } from './specification'
 
@@ -101,13 +101,20 @@ export const buildDecisionsRequest = (
 	}
 }
 
-// The simulator raises code 3, InvalidArgument, with Go's "context deadline
-// exceeded" in the detail, for a call that outlasts its timeout. Matching that
-// text is a stopgap until a run on a CRE DON shows which error it raises
-// (#77).
-const isTimeout = (error: Error) =>
+/**
+ * Whether the Confidential HTTP call failed because Parallel didn't reply in
+ * time or couldn't be reached, by CRE's error code. The simulator raises code
+ * 3, InvalidArgument, with Go's "context deadline exceeded" in the detail, for
+ * a call that outlasts its timeout, so matching that text is a stopgap until a
+ * run on a CRE DON shows which error it raises (#77). Nobody has confirmed
+ * that a DON gives a refused connection `Unavailable` either: the simulator
+ * gives it InvalidArgument too, so there the run throws and sends no report.
+ */
+const isParallelUnreachable = (error: Error) =>
 	isCapabilityExecutionError(error) &&
-	(error.code === DeadlineExceeded || error.detail.includes('context deadline exceeded'))
+	(error.code === DeadlineExceeded ||
+		error.code === Unavailable ||
+		error.detail.includes('context deadline exceeded'))
 
 /** Parses a reply body as a Decisions answer, or returns `undefined` if it isn't one. */
 const parseDecisions = (body: string) => {
@@ -147,12 +154,8 @@ const sendDecisionsRequest = (
 			.result()
 	} catch (thrownObject) {
 		const error = ensureError(thrownObject)
-		if (isTimeout(error)) {
-			runtime.log(`Parallel didn't reply in time: ${error.message}`)
-			return undefined
-		}
-		if (isCapabilityExecutionError(error)) {
-			runtime.log(`Parallel couldn't be reached: ${error.message}`)
+		if (isParallelUnreachable(error)) {
+			runtime.log(`Parallel didn't reply in time or couldn't be reached: ${error.message}`)
 			return undefined
 		}
 		throw error
@@ -166,8 +169,9 @@ const sendDecisionsRequest = (
  * template engine. Returns `undefined` if the call times out, Parallel can't
  * be reached, replies with an error status, or the reply isn't a Decisions
  * answer to the `outcome` question: each is Parallel's failure, not the
- * Integrator's, so the run reports an uncounted run. Any other failure throws,
- * so the run writes no report and the request can be renewed.
+ * Integrator's, so the run reports an Uncounted run. Any other failure, such
+ * as a missing Vault secret, throws, so the run writes no report and the
+ * request can be renewed.
  */
 export const callDecisions = (
 	runtime: Runtime<unknown>,
@@ -195,19 +199,20 @@ export const callDecisions = (
 	return answer
 }
 
-/**
- * Opal's minimum confidence for a Question created without a Panel
- * configuration, from the IDL in the bindings, so it follows the program's.
- */
-const readDefaultMinimumConfidence = (): number => {
-	const value = OPAL_IDL.constants.find(({ name }) => name === 'DEFAULT_MINIMUM_CONFIDENCE')?.value
+/** A whole-number constant from the IDL in the bindings, so it follows the program's. */
+const readIdlConstant = (name: string): number => {
+	const value = OPAL_IDL.constants.find((constant) => constant.name === name)?.value
 	if (value === undefined || !/^\d+$/.test(value)) {
-		throw new Error(`The IDL's DEFAULT_MINIMUM_CONFIDENCE is ${value}, not a whole number`)
+		throw new Error(`The IDL's ${name} is ${value}, not a whole number`)
 	}
 	return Number(value)
 }
 
-const DEFAULT_MINIMUM_CONFIDENCE = readDefaultMinimumConfidence()
+/** Opal's minimum confidence for a Question created without a Panel configuration. */
+const DEFAULT_MINIMUM_CONFIDENCE = readIdlConstant('DEFAULT_MINIMUM_CONFIDENCE')
+
+/** The Answer byte for "no Answer". */
+export const NO_ANSWER = readIdlConstant('NO_ANSWER')
 
 /** The minimum confidence in the Question's Panel configuration, or Opal's default if it has none. */
 const getMinimumConfidence = ({ route }: Question): number => {
