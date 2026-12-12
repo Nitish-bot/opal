@@ -148,6 +148,9 @@ pub struct AttestAccountConstraints<'info> {
     pub opal_program: Program<'info, Opal>,
 }
 
+/// `Account` checks that Opal owns the account and that it is a Question. An
+/// Integrator's program also checks that it is the Question tied to its market,
+/// which this test caller has none of.
 #[derive(Accounts)]
 pub struct SettleAccountConstraints<'info> {
     pub question: Account<'info, Question>,
