@@ -3,7 +3,7 @@ mod common;
 use {
     anchor_lang::{error::ErrorCode, prelude::Pubkey},
     anchor_spl::{
-        token::spl_token::{error::TokenError, native_mint},
+        token::spl_token::{self, error::TokenError, native_mint},
         token_2022::spl_token_2022,
     },
     common::{
@@ -117,12 +117,15 @@ fn the_treasury_keeps_the_fee_when_the_answer_is_void() {
 }
 
 #[test]
-fn creation_refuses_fee_accounts_other_than_the_configs() {
+fn creation_refuses_other_fee_accounts_and_other_token_programs() {
     let mut env = set_up_with_every_fee();
     let payer = create_payer(&mut env, get_test_route(Route::IndependentPanel).fee);
     let config = env.read_config();
     let other_treasury = env.create_token_account(&DEVNET_USDC, &Pubkey::new_unique());
     let wrapped_sol_account = env.create_token_account(&native_mint::ID, &payer.keypair.pubkey());
+    let token_extensions_mint = env.create_token_extensions_mint();
+    let token_extensions_account =
+        env.create_token_extensions_token_account(&token_extensions_mint, &payer.keypair.pubkey());
     let substitutions = [
         (
             config.treasury,
@@ -139,37 +142,8 @@ fn creation_refuses_fee_accounts_other_than_the_configs() {
             wrapped_sol_account,
             ErrorCode::ConstraintTokenMint,
         ),
-    ];
-
-    for (expected, substitute, error) in substitutions {
-        let mut instruction = build_self_paid_create_question_instruction(
-            &env,
-            &payer,
-            1,
-            create_yes_no_arguments(INDEPENDENT_PANEL),
-        );
-        instruction
-            .accounts
-            .iter_mut()
-            .find(|account| account.pubkey == expected)
-            .unwrap()
-            .pubkey = substitute;
-        let result = env.send_transaction(&[instruction], &[&payer.keypair]);
-        assert_eq!(get_error_code(result), u32::from(error), "{substitute}");
-    }
-}
-
-#[test]
-fn creation_refuses_the_token_extensions_program_and_its_token_accounts() {
-    let mut env = set_up_with_every_fee();
-    let payer = create_payer(&mut env, INDEPENDENT_PANEL_FEE);
-    let config = env.read_config();
-    let token_extensions_mint = env.create_token_extensions_mint();
-    let token_extensions_account =
-        env.create_token_extensions_token_account(&token_extensions_mint, &payer.keypair.pubkey());
-    let substitutions = [
         (
-            anchor_spl::token::ID,
+            spl_token::ID,
             spl_token_2022::ID,
             ErrorCode::InvalidProgramId,
         ),
@@ -190,7 +164,7 @@ fn creation_refuses_the_token_extensions_program_and_its_token_accounts() {
             &env,
             &payer,
             1,
-            create_yes_no_arguments(RouteArguments::Independent),
+            create_yes_no_arguments(INDEPENDENT_PANEL),
         );
         instruction
             .accounts
