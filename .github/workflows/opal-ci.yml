@@ -18,9 +18,6 @@ env:
   # The Solana CLI and Anchor CLI the README's Building and Testing section names.
   SOLANA_VERSION: 4.1.2
   ANCHOR_VERSION: 1.2.2
-  # The workflow tests pass `--features-all` for Surfpool 1.4's default feature
-  # set (see tests/surfpool.ts). Update the pin and that comment together.
-  SURFPOOL_VERSION: 1.4.0
   # Pinned so a new Bun release can't change a run without a commit.
   BUN_VERSION: 1.3.14
 
@@ -67,12 +64,13 @@ jobs:
             exit 1
           fi
       - run: cargo fmt --check
-      # What `anchor test` runs, Anchor.toml's test script, without building again.
-      - run: cargo test
       - uses: actions/upload-artifact@v7
         with:
-          name: opal-program
-          path: anchor/target/deploy/opal.so
+          name: opal-programs
+          path: |
+            anchor/target/deploy/opal.so
+            anchor/target/deploy/opal_test_caller.so
+            anchor/target/idl/opal_test_caller.json
           retention-days: 1
 
   workflow:
@@ -86,23 +84,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      # tests/surfpool.ts deploys the program this run built.
+      # The tests load the programs this run built, and read the test caller's
+      # address, instructions and error from its IDL, which isn't committed.
       - uses: actions/download-artifact@v8
         with:
-          name: opal-program
-          path: anchor/target/deploy
+          name: opal-programs
+          path: anchor/target
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
-      # Without `surfpool` on PATH, the Surfpool tests skip themselves and pass.
-      - name: Install Surfpool
-        run: |
-          mkdir -p ~/.local/bin
-          curl -sSfL "https://github.com/solana-foundation/surfpool/releases/download/v$SURFPOOL_VERSION/surfpool-linux-x64.tar.gz" \
-            | tar -xz -C ~/.local/bin surfpool
-          echo ~/.local/bin >> "$GITHUB_PATH"
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
-      # The CRE simulator's tests need secrets a PR from a fork doesn't get,
-      # so they skip themselves here, saying what is missing (#47).
-      - run: bun test --timeout 600000
+      # What `anchor test` runs after building: Anchor.toml's test script.
+      - run: bun test

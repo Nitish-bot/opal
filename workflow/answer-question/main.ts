@@ -226,7 +226,7 @@ const onAttemptRequested = async (runtime: Runtime<Config>, { data: event }: Sol
 	return report === undefined ? '' : writeReport(runtime, event.question, report)
 }
 
-const initWorkflow = (config: Config) => [
+export const initWorkflow = (config: Config) => [
 	handler(getOpal(config).logTriggerAttemptRequestedLog('opal-attempt-requested'), onAttemptRequested),
 ]
 

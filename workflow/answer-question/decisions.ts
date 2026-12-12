@@ -1,6 +1,5 @@
 // Parallel's Decisions API as the Panel's one member: the request a run sends
-// it, and how its reply becomes an Answer byte. It imports nothing from CRE,
-// so a run hosted in Bun uses it too.
+// it, and how its reply becomes an Answer byte.
 import { z } from 'zod'
 import { MILLISECONDS_PER_SECOND, type QuestionView } from './opal'
 import { NO_ANSWER } from './opal-client/constants'
