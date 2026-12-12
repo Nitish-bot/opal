@@ -6,9 +6,7 @@
 // workflow in CRE's QuickJS runtime and the tools in Bun can both use it.
 import type { Address } from '@solana/addresses'
 import type { Report } from './opal-client/types/report'
-import { DEFAULT_MINIMUM_CONFIDENCE, NO_ANSWER } from './opal-client/constants'
-
-export { NO_ANSWER }
+import { DEFAULT_MINIMUM_CONFIDENCE } from './opal-client/constants'
 
 export const MILLISECONDS_PER_SECOND = 1000
 

@@ -26,7 +26,8 @@ import {
 import type { Address } from '@solana/addresses'
 import { getBase58Decoder } from '@solana/codecs'
 import { z } from 'zod'
-import { type AttemptRunMeans, type Fetched, type PanelReply, runAttempt } from './attempt-run'
+import { type AttemptRunMeans, type PanelReply, runAttempt } from './attempt-run'
+import type { Fetched } from './arweave'
 import { DECISIONS_TIMEOUT_SECONDS, type DecisionsRequest } from './decisions'
 import { ensureError } from './errors'
 import {

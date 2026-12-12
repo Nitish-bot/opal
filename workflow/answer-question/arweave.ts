@@ -1,5 +1,6 @@
 // Fetches a Question's Specification file from Arweave gateways, through
 // whatever means its host gives it to fetch a URL.
+import type { AttemptRunMeans } from './attempt-run'
 import type { QuestionView } from './opal'
 import { findFileMismatch } from './specification'
 
@@ -47,8 +48,7 @@ export type FetchedSpecification =
  * or answers with an error status other than 404 or 410 hasn't answered.
  */
 export const fetchSpecificationFile = async (
-	fetchBytes: (url: string) => Promise<Fetched>,
-	log: (message: string) => void,
+	{ fetchBytes, log }: Pick<AttemptRunMeans, 'fetchBytes' | 'log'>,
 	arweaveGateways: ReadonlyArray<string>,
 	specification: QuestionView['specification'],
 ): Promise<FetchedSpecification> => {

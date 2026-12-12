@@ -14,8 +14,9 @@ import {
 	type Signature,
 	unwrapOption,
 } from '@solana/kit'
-import { type AttemptRunMeans, type Fetched, type PanelReply, runAttempt } from '../attempt-run'
-import { DECISIONS_TIMEOUT_SECONDS } from '../decisions'
+import type { Fetched } from '../arweave'
+import { type AttemptRunMeans, type PanelReply, runAttempt } from '../attempt-run'
+import { DECISIONS_TIMEOUT_SECONDS, type DecisionsRequest } from '../decisions'
 import { MOCK_FORWARDER_PROGRAM } from '../devnet/addresses'
 import { encodeWorkflowName, SIMULATOR_WORKFLOW_OWNER, type Solana } from '../devnet/opal'
 import { getWorkflowName } from '../devnet/simulator'
@@ -99,7 +100,7 @@ const fetchBytes = async (url: string): Promise<Fetched> => {
 	}
 }
 
-const askParallel = async ({ config, parallelApiKey }: BunRun, request: unknown): Promise<PanelReply> => {
+const askParallel = async ({ config, parallelApiKey }: BunRun, request: DecisionsRequest): Promise<PanelReply> => {
 	try {
 		const response = await fetch(config.parallelDecisionsUrl, {
 			method: 'POST',
@@ -112,7 +113,15 @@ const askParallel = async ({ config, parallelApiKey }: BunRun, request: unknown)
 		}
 		return { kind: 'reply', body: await response.text() }
 	} catch (thrownObject) {
-		return ensureError(thrownObject).name === 'TimeoutError' ? { kind: 'timedOut' } : { kind: 'unreachable' }
+		// As in the CRE host, any other failure throws, so the run writes no report.
+		const error = ensureError(thrownObject)
+		if (error.name === 'TimeoutError') {
+			return { kind: 'timedOut' }
+		}
+		if ('code' in error && error.code === 'ConnectionRefused') {
+			return { kind: 'unreachable' }
+		}
+		throw error
 	}
 }
 

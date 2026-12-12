@@ -2,7 +2,8 @@
 // it, and how its reply becomes an Answer byte. It imports nothing from CRE,
 // so a run hosted in Bun uses it too.
 import { z } from 'zod'
-import { MILLISECONDS_PER_SECOND, NO_ANSWER, type QuestionView } from './opal'
+import { MILLISECONDS_PER_SECOND, type QuestionView } from './opal'
+import { NO_ANSWER } from './opal-client/constants'
 import type { Specification } from './specification'
 
 // The workflow's own choice, not a CRE limit: a production DON lets a

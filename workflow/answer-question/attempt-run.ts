@@ -7,10 +7,9 @@ import type { Address } from '@solana/addresses'
 import { type Fetched, fetchSpecificationFile } from './arweave'
 import { buildDecisionsRequest, type DecisionsRequest, getAnswerByte, parseDecisions } from './decisions'
 import type { Report } from './opal-client/types/report'
-import { getAttemptResult, getReasonToIgnore, getUncountedRun, NO_ANSWER, type QuestionView } from './opal'
+import { getAttemptResult, getReasonToIgnore, getUncountedRun, type QuestionView } from './opal'
+import { NO_ANSWER } from './opal-client/constants'
 import { checkSpecification } from './specification'
-
-export type { Fetched }
 
 /** What asking a Panel member gave: its reply's body, an error status, or no reply. */
 export type PanelReply =
@@ -90,7 +89,7 @@ export const runAttempt = async (
 		log(`${reason}; reporting no Answer`)
 		return getAttemptResult(requestNumber, NO_ANSWER)
 	}
-	const specificationFile = await fetchSpecificationFile(means.fetchBytes, log, arweaveGateways, question.specification)
+	const specificationFile = await fetchSpecificationFile(means, arweaveGateways, question.specification)
 	if (specificationFile.status === 'unanswered') {
 		return uncountedRun()
 	}
