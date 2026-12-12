@@ -1,23 +1,13 @@
-// Prints where each Question given stands on devnet: its Route and Step
-// configurations, the Attester included, its state, its Answer, who decided
-// it, when it is final, and its Attempts. Run it from workflow/answer-question
-// with
+// Prints where each Question given stands on devnet: its Route and the
+// configuration of each of its Steps, as the table in devnet/routes.ts prints
+// them, its state, its Answer, who decided it, when it is final, and its
+// Attempts. Run it from workflow/answer-question with
 // `bun run show-question <question>...`.
 import { parseArgs } from 'node:util'
 import { address, createSolanaRpc, isSome, type Option, unwrapOption } from '@solana/kit'
-import {
-	type Answer,
-	type Attempts,
-	Decider,
-	DEFAULT_ATTEMPT_INTERVAL,
-	DEFAULT_MINIMUM_CONFIDENCE,
-	fetchQuestion,
-	type PanelConfig,
-	QuestionState,
-	type ReviewConfig,
-	type RouteConfig,
-} from '../opal-client'
+import { type Answer, type Attempts, Decider, fetchQuestion, QuestionState } from '../opal-client'
 import { CONNECTION_OPTIONS, exitWithError } from './cli'
+import { formatStepConfigs } from './routes'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: CONNECTION_OPTIONS })
 
@@ -37,35 +27,6 @@ const formatAnswer = (answer: Option<Answer>) => {
 	return answer.value.__kind === 'Void' ? 'Void' : `Outcome ${answer.value.fields[0]}`
 }
 
-const formatPanelConfig = (panelConfig: Option<PanelConfig>) => {
-	const config = unwrapOption(panelConfig)
-	return config === null
-		? `Opal's defaults (attempt interval ${DEFAULT_ATTEMPT_INTERVAL} s, minimum confidence ${DEFAULT_MINIMUM_CONFIDENCE}%)`
-		: `attempt interval ${config.attemptInterval} s, minimum confidence ${config.minimumConfidence}%`
-}
-
-const formatReviewConfig = (config: ReviewConfig) => {
-	const overrule = config.reviewerCanOverrule ? 'can' : "can't"
-	return `Reviewer ${config.reviewer}, who ${overrule} Overrule, Review window ${config.reviewWindow} s`
-}
-
-/** The Route's line, then a line for the configuration of each of its Steps. */
-const formatRoute = (route: RouteConfig) => {
-	const routeLine = `  route: ${route.__kind}`
-	switch (route.__kind) {
-		case 'IndependentPanel':
-			return [routeLine, `  panel config: ${formatPanelConfig(route.panel)}`]
-		case 'ReviewedPanel':
-			return [
-				routeLine,
-				`  panel config: ${formatPanelConfig(route.panel)}`,
-				`  review config: ${formatReviewConfig(route.review)}`,
-			]
-		case 'TrustedAttester':
-			return [routeLine, `  attest config: Attester ${route.attest.attester}`]
-	}
-}
-
 const formatAttempts = (storedAttempts: Option<Attempts>) => {
 	const attempts = unwrapOption(storedAttempts)
 	return attempts === null
@@ -80,7 +41,8 @@ for (const question of positionals) {
 	console.log(
 		[
 			`Question ${question}`,
-			...formatRoute(data.route),
+			`  route: ${data.route.__kind}`,
+			...formatStepConfigs(data.route).map((line) => `  ${line}`),
 			`  state: ${QuestionState[data.state]}`,
 			`  answer: ${formatAnswer(data.answer)}, decided by ${decider === null ? 'nobody' : Decider[decider]}, posted ${formatTime(data.postedAt)}, final at ${formatTime(data.finalAt)}`,
 			`  attempts: ${formatAttempts(data.attempts)}`,

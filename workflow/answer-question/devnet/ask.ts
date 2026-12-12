@@ -3,23 +3,16 @@
 // gateway serves it, and creates a Question that references it. Run it from
 // workflow/answer-question:
 //
-//   bun run ask <specification.json>
-//     --route independent-panel|reviewed-panel|trusted-attester
-//     [--ask-time <ISO 8601>] [--deadline <ISO 8601>]
-//     [--attempt-interval <seconds>] [--minimum-confidence <percent>]
-//     [--reviewer <address>] [--reviewer-can-overrule] [--review-window <seconds>]
-//     [--attester <address>]
+//   bun run ask <specification.json> --route <Route>
+//     [--ask-time <ISO 8601>] [--deadline <ISO 8601>] [<Step flags>]
 //
-// The Question is asked now unless --ask-time says otherwise. The Panel flags
-// are for the two Routes with a Panel Step. Opal's default fills in either one
-// left out, and a Question asked with neither stores no Panel configuration,
-// so it follows Opal's defaults whenever they're read. The Review flags are
-// for the Reviewed panel only, which needs --reviewer and gives the Reviewer a
-// day unless --review-window says otherwise. The Trusted attester needs
-// --attester and takes neither the Panel nor the Review flags. Before
-// uploading anything, `ask` refuses what Opal would refuse: it checks each
-// range against the limits Opal publishes in its IDL, and refuses an Ask time
-// in the past.
+// The Question is asked now unless --ask-time says otherwise. `--route` takes
+// the name of a Route in `ROUTES` in devnet/routes.ts, and each Step of that
+// Route takes its flags from `STEPS` there, with Opal's defaults for those left
+// out. `ask` refuses a flag of a Step the Route doesn't have, and a Route
+// without a flag one of its Steps needs. Before uploading anything, `ask`
+// refuses what Opal would refuse: it checks each range against the limits Opal
+// publishes in its IDL, and refuses an Ask time in the past.
 //
 // Turbo stores the file for free: a Specification, at most
 // `MAX_SPECIFICATION_LENGTH` bytes, is within
@@ -29,27 +22,14 @@
 import { parseArgs } from 'node:util'
 import { TurboFactory } from '@ardrive/turbo-sdk'
 import { CryptoHasher } from 'bun'
-import { address, createKeyPairSignerFromBytes } from '@solana/kit'
+import { createKeyPairSignerFromBytes } from '@solana/kit'
 import { getBase58Decoder } from '@solana/codecs'
-import {
-	DEFAULT_ATTEMPT_INTERVAL,
-	DEFAULT_MINIMUM_CONFIDENCE,
-	fetchConfig,
-	findConfigPda,
-	MAX_ATTEMPT_INTERVAL,
-	MAX_MINIMUM_CONFIDENCE,
-	MAX_REVIEW_WINDOW,
-	MAX_SPECIFICATION_LENGTH,
-	MIN_ATTEMPT_INTERVAL,
-	MIN_MINIMUM_CONFIDENCE,
-	MIN_REVIEW_WINDOW,
-	type PanelConfigArgs,
-	type RouteConfigArgs,
-} from '../opal-client'
+import { fetchConfig, findConfigPda, MAX_SPECIFICATION_LENGTH } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
 import { connectToSolana, createQuestion, getDeadlineRefusal } from './opal'
+import { parseRouteConfig, STEP_FLAG_OPTIONS } from './routes'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
@@ -58,19 +38,11 @@ const { values: options, positionals } = parseArgs({
 		route: { type: 'string' },
 		'ask-time': { type: 'string' },
 		deadline: { type: 'string' },
-		'attempt-interval': { type: 'string' },
-		'minimum-confidence': { type: 'string' },
-		reviewer: { type: 'string' },
-		'reviewer-can-overrule': { type: 'boolean', default: false },
-		'review-window': { type: 'string' },
-		attester: { type: 'string' },
+		...STEP_FLAG_OPTIONS,
 	},
 })
 
 const workflowConfig = await readCheckedWorkflowConfig()
-
-// The Reviewer's time on the Reviewed panel when --review-window is left out.
-const DEFAULT_REVIEW_WINDOW = 86_400n
 
 const ARWEAVE_TRANSACTION_ID_LENGTH = 32
 
@@ -110,18 +82,6 @@ const parseOptionalTime = (flag: string, isoTime: string | undefined) => {
 	return BigInt(Math.floor(milliseconds / MILLISECONDS_PER_SECOND))
 }
 
-/** Returns a whole-number option, or exits unless it is in the range Opal accepts. */
-const parseOptionalInteger = (flag: string, value: string | undefined, min: bigint, max: bigint) => {
-	if (value === undefined) {
-		return undefined
-	}
-	const integer = /^\d+$/.test(value) ? BigInt(value) : undefined
-	if (integer === undefined || integer < min || integer > max) {
-		return exitWithError(`--${flag} must be a whole number from ${min} to ${max}`)
-	}
-	return integer
-}
-
 /**
  * Returns the Ask time and the Deadline, or exits unless Opal would accept
  * them. A Question asked now is checked against the current time here, and
@@ -141,76 +101,13 @@ const getTimes = () => {
 	return { askTime, deadline }
 }
 
-/**
- * Returns the Panel configuration, with Opal's default for either option left
- * out, or `null` for Opal's defaults if both are.
- */
-const getPanelConfig = (): PanelConfigArgs | null => {
-	const attemptInterval = parseOptionalInteger(
-		'attempt-interval',
-		options['attempt-interval'],
-		MIN_ATTEMPT_INTERVAL,
-		MAX_ATTEMPT_INTERVAL,
-	)
-	const minimumConfidence = parseOptionalInteger(
-		'minimum-confidence',
-		options['minimum-confidence'],
-		BigInt(MIN_MINIMUM_CONFIDENCE),
-		BigInt(MAX_MINIMUM_CONFIDENCE),
-	)
-	if (attemptInterval === undefined && minimumConfidence === undefined) {
-		return null
+/** Returns the Route with its Step configurations, or exits unless the flags name a Route and fit it. */
+const getRouteConfig = () => {
+	try {
+		return parseRouteConfig(options.route, options)
+	} catch (thrownObject) {
+		return exitWithError(ensureError(thrownObject).message)
 	}
-	return {
-		attemptInterval: attemptInterval ?? DEFAULT_ATTEMPT_INTERVAL,
-		minimumConfidence: Number(minimumConfidence ?? DEFAULT_MINIMUM_CONFIDENCE),
-	}
-}
-
-/** Returns the Route with its Step configurations, or exits unless the options name a Route and fit it. */
-const getRouteConfig = (): RouteConfigArgs => {
-	const {
-		route,
-		reviewer,
-		'reviewer-can-overrule': reviewerCanOverrule,
-		'review-window': reviewWindow,
-		'attempt-interval': attemptInterval,
-		'minimum-confidence': minimumConfidence,
-		attester,
-	} = options
-	const hasReviewFlag = reviewer !== undefined || reviewerCanOverrule || reviewWindow !== undefined
-	if (route === 'trusted-attester') {
-		if (attester === undefined) {
-			return exitWithError('--route trusted-attester needs --attester')
-		}
-		if (hasReviewFlag || attemptInterval !== undefined || minimumConfidence !== undefined) {
-			return exitWithError('--route trusted-attester takes no Panel or Review flags')
-		}
-		return { __kind: 'TrustedAttester', attest: { attester: address(attester) } }
-	}
-	if (attester !== undefined) {
-		return exitWithError('--attester needs --route trusted-attester')
-	}
-	if (route === 'independent-panel') {
-		if (hasReviewFlag) {
-			return exitWithError('--reviewer, --reviewer-can-overrule and --review-window need --route reviewed-panel')
-		}
-		return { __kind: 'IndependentPanel', panel: getPanelConfig() }
-	}
-	if (route === 'reviewed-panel') {
-		if (reviewer === undefined) {
-			return exitWithError('--route reviewed-panel needs --reviewer')
-		}
-		const review = {
-			reviewer: address(reviewer),
-			reviewerCanOverrule,
-			reviewWindow:
-				parseOptionalInteger('review-window', reviewWindow, MIN_REVIEW_WINDOW, MAX_REVIEW_WINDOW) ??
-				DEFAULT_REVIEW_WINDOW,
-		}
-		return { __kind: 'ReviewedPanel', panel: getPanelConfig(), review }
-	}
-	return exitWithError('--route must be independent-panel, reviewed-panel or trusted-attester')
 }
 
 /** Uploads the file through Turbo, signed with the private key in `keypair`, and returns its Arweave transaction ID. */

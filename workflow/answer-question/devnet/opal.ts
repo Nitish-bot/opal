@@ -25,9 +25,7 @@ import {
 } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
-	type AnswerArgs,
 	findQuestionPda,
-	getAttestInstruction,
 	getCreateQuestionInstructionAsync,
 	getInitializeConfigInstructionAsync,
 	getInitializeRouteSettingsInstructionAsync,
@@ -41,10 +39,8 @@ import {
 	type SpecificationArgs,
 } from '../opal-client'
 import { ensureError } from '../errors'
-import { findProgramDataPda, findRouteSettingsPda, MOCK_FORWARDER_PROGRAM } from './addresses'
-
-/** Every Route, in the order of its byte. */
-const ROUTES = Object.values(Route).filter((route) => typeof route === 'number')
+import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
+import { findRouteAccount, ROUTE_KINDS } from './routes'
 
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
 
@@ -124,11 +120,11 @@ export const initializeConfig = async (
 	const programData = await findProgramDataPda()
 	const treasury = await createUsdcAccount(solana, upgradeAuthority, upgradeAuthority.address)
 	const initializeRouteSettingsInstructions = await Promise.all(
-		ROUTES.map(async (route) =>
+		ROUTE_KINDS.map(async (kind) =>
 			getInitializeRouteSettingsInstructionAsync({
 				admin: upgradeAuthority,
-				routeSettings: await findRouteSettingsPda(route),
-				route,
+				routeSettings: await findRouteAccount(kind),
+				route: Route[kind],
 				params: { fee: 0n },
 			}),
 		),
@@ -162,9 +158,6 @@ export type QuestionInput = {
 	deadline?: bigint
 	route: RouteConfigArgs
 }
-
-/** The Route of a Route configuration, whose byte seeds the Route's account. */
-const getRoute = (route: RouteConfigArgs): Route => Route[route.__kind]
 
 // Opal refuses an Ask time in the past, and the cluster's clock moves on while
 // a creation is sent, so a Question asked now takes an Ask time this many
@@ -234,7 +227,7 @@ export const createQuestion = async (
 	const id = BigInt(Date.now())
 	const [question] = await findQuestionPda({ creator: integrator.address, id })
 	const payerTokenAccount = await createUsdcAccount(solana, integrator, integrator.address)
-	const routeSettings = await findRouteSettingsPda(getRoute(input.route))
+	const routeSettings = await findRouteAccount(input.route.__kind)
 	const getInstruction = (askTime: bigint) =>
 		getCreateQuestionInstructionAsync({
 			creator: integrator,
@@ -287,7 +280,3 @@ export const requestAttempts = (solana: Solana, requester: KeyPairSigner, questi
 		requester,
 		questions.map((question) => getRequestAttemptInstruction({ question })),
 	)
-
-/** Posts the Attester's Answer for a Question on the Trusted attester: an Outcome, or Void. */
-export const attest = (solana: Solana, attester: KeyPairSigner, question: Address, answer: AnswerArgs) =>
-	solana.sendTransaction(attester, [getAttestInstruction({ attester, question, answer })])
