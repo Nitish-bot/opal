@@ -7,7 +7,7 @@ description: Read an Opal Question account with Opal's types, and settle on its 
 
 Read the Question account with Opal's types, not by byte offset. Opal's IDL is committed at [`anchor/idls/opal.json`](https://github.com/jewl-labs/opal/blob/main/anchor/idls/opal.json).
 
-- **In an Anchor program,** depend on Opal's crate with its `cpi` feature. That gives you a typed `Account<'info, opal::Question>`, which checks the account's owner and discriminator, and the read that tells you when to settle. Opal's crate pins `anchor-lang` 1.2.2, so your program needs the same version.
+- **In an Anchor program,** depend on Opal's crate with its `cpi` feature. That gives you a typed `Account<'info, opal::Question>`, which checks the account's owner and discriminator, and the read that tells you when to settle. Opal's crate pins `anchor-lang` 1.2.2 in its [`Cargo.toml`](https://github.com/jewl-labs/opal/blob/main/anchor/programs/opal/Cargo.toml), so your program needs the same version.
 
   ```toml
   opal = { git = "https://github.com/jewl-labs/opal", rev = "<commit>", features = ["cpi"] }
