@@ -43,23 +43,6 @@ export const getWorkflowName = async (target: string) =>
 export const getConfigPath = async (target: string) =>
 	join(PROJECT_ROOT, WORKFLOW_FOLDER, (await readWorkflowTarget(target))['workflow-artifacts']['config-path'])
 
-/** Why the simulator can't run here, or an empty list if it can. */
-export const getMissingPrerequisites = (): Array<string> => {
-	if (!Bun.which(CRE)) {
-		return ['the CRE CLI fork isn\'t built; run `git submodule update --init`, then `bun run build-cli`']
-	}
-	const missing: Array<string> = []
-	for (const name of ['CRE_SOLANA_PRIVATE_KEY', 'CRE_ETH_PRIVATE_KEY']) {
-		if (!process.env[name]) {
-			missing.push(`${name} isn't set`)
-		}
-	}
-	if (!process.env.CRE_API_KEY && Bun.spawnSync([CRE, 'whoami']).exitCode !== 0) {
-		missing.push('CRE_API_KEY isn\'t set and `cre whoami` fails; set it or run `bun run cre login`')
-	}
-	return missing
-}
-
 // The simulator ignores a Confidential HTTP request's own timeout and ends a
 // call at 30 seconds, or at the limits file's Confidential HTTP timeout if that
 // is lower, so every run lowers it to the timeout the workflow asks for,
@@ -97,7 +80,6 @@ export type Simulation = {
 	eventIndex: number
 	// Overrides the target's config.
 	configPath?: string
-	environment?: Record<string, string>
 }
 
 /**
@@ -126,15 +108,13 @@ export const simulate = async (simulation: Simulation) => {
 			'--limits',
 			await limitsFile,
 			// The CLI reads workflow/.env by default, and its values override the
-			// environment, so the tests' own API key would lose to a developer's
-			// real one. Every caller passes what the simulator needs in the
-			// environment: the package scripts load workflow/.env for the runner.
+			// environment. The runner's package script loads workflow/.env into
+			// the environment already, so the CLI reads no file of its own.
 			'--env',
 			'/dev/null',
 		],
 		{
 			cwd: PROJECT_ROOT,
-			env: { ...process.env, ...simulation.environment },
 			stdout: 'pipe',
 			stderr: 'pipe',
 		},

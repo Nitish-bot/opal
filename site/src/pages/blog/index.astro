@@ -1,4 +1,5 @@
 ---
+import StrokeIcon from "../../components/StrokeIcon.astro";
 import Base from "../../layouts/Base.astro";
 import PostDate from "../../components/PostDate.astro";
 import { feed, getPosts } from "../../lib/blog";
@@ -11,7 +12,10 @@ const posts = await getPosts();
     <h1>Blog</h1>
     <p>{feed.description}</p>
     <div class="actions">
-      <a class="button" href={feed.path}>Follow the RSS feed</a>
+      <a class="button" href={feed.path}>
+        <StrokeIcon name="rss" />
+        Follow the RSS feed
+      </a>
     </div>
   </section>
 

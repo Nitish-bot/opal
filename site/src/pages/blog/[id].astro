@@ -1,6 +1,7 @@
 ---
 import type { GetStaticPaths } from "astro";
 import { render } from "astro:content";
+import StrokeIcon from "../../components/StrokeIcon.astro";
 import Base from "../../layouts/Base.astro";
 import PostDate from "../../components/PostDate.astro";
 import { getPosts } from "../../lib/blog";
@@ -17,7 +18,7 @@ const { Content } = await render(post);
 <Base title={post.data.title} description={post.data.description}>
   <article class="wrap post">
     <header>
-      <a class="back" href="/blog">Blog</a>
+      <a class="back" href="/blog"><StrokeIcon name="left-arrow" /> Blog</a>
       <h1>{post.data.title}</h1>
       <PostDate date={post.data.date} />
     </header>
@@ -40,17 +41,18 @@ const { Content } = await render(post);
   }
 
   .back {
+    gap: 0.375rem;
     display: inline-flex;
     align-items: center;
     width: fit-content;
     min-height: 44px;
     margin-block: -12px;
-    font-weight: 500;
+    font-family: var(--font-display);
+    font-weight: 600;
   }
 
-  .back::before {
-    content: "← ";
-    white-space: pre;
+  .back:active {
+    text-decoration-thickness: 2px;
   }
 
   h1 {

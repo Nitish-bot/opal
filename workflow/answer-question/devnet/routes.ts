@@ -25,7 +25,7 @@ type RouteConfigOf<Kind extends RouteKind> = Extract<RouteConfig, { __kind: Kind
 /** The Steps a `RouteConfig` variant carries: its fields, each named for its Step. */
 type StepNameOf<Variant> = Variant extends unknown ? Exclude<keyof Variant, '__kind'> : never
 
-export type StepName = StepNameOf<RouteConfig>
+type StepName = StepNameOf<RouteConfig>
 
 /** The type of the field `Name` in the variants of `Variants` that carry it. */
 type FieldOf<Variants, Name extends PropertyKey> = Variants extends Record<Name, infer Value> ? Value : never
@@ -33,7 +33,7 @@ type FieldOf<Variants, Name extends PropertyKey> = Variants extends Record<Name,
 /** The flags `ask` parsed: a string, `true` for a boolean flag given, or `undefined` for a flag left out. */
 export type FlagValues = Record<string, string | boolean | undefined>
 
-export type Flag = {
+type Flag = {
 	type: 'string' | 'boolean'
 	// `ask` refuses a Route with this Step when the flag is left out.
 	required?: true
@@ -155,7 +155,7 @@ export const STEPS = {
 // Widened to the type `STEPS` satisfies, so a Step looked up by a generic name takes its own configuration.
 const getStep = <Name extends StepName>(name: Name) => (STEPS as Steps)[name]
 
-export const STEP_NAMES = Object.keys(STEPS) as Array<StepName>
+const STEP_NAMES = Object.keys(STEPS) as Array<StepName>
 
 export const ROUTES = {
 	IndependentPanel: { label: 'Independent panel', name: 'independent-panel', steps: ['panel'] },

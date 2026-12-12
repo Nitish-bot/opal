@@ -1,11 +1,11 @@
 ---
-import { Icon } from "@astrojs/starlight/components";
+import StrokeIcon from "./StrokeIcon.astro";
 ---
 
 <button type="button" class="theme-switch" role="switch" aria-label="Dark theme" aria-checked="false">
-  <Icon name="sun" size="1rem" />
+  <StrokeIcon name="sun" size="1rem" />
   <span class="track" aria-hidden="true"></span>
-  <Icon name="moon" size="1rem" />
+  <StrokeIcon name="moon" size="1rem" />
 </button>
 
 <script>
@@ -68,6 +68,14 @@ import { Icon } from "@astrojs/starlight/components";
     color: var(--sl-color-white);
     background: transparent;
     cursor: pointer;
+  }
+
+  .theme-switch:is(:hover, :focus-visible) .track {
+    border-color: currentColor;
+  }
+
+  .theme-switch:active .track {
+    box-shadow: inset 0 0 0 1px currentColor;
   }
 
   .track {
