@@ -193,10 +193,19 @@ const getSteps = (kind: RouteKind): ReadonlyArray<StepName> => ROUTES[kind].step
 /** The Route's account, which holds its Fee, at a PDA seeded by the byte of the Route a variant names. */
 export const findRouteAccount = (kind: RouteKind) => findRouteSettingsPda(Route[kind])
 
-/** The `parseArgs` options for every Step's flags. */
-export const STEP_FLAG_OPTIONS = Object.fromEntries(
-	STEP_NAMES.flatMap((name) => Object.entries(getStep(name).flags).map(([flag, { type }]) => [flag, { type }])),
-)
+/** `ask`'s own `parseArgs` options with every Step's flags, or throws if two of them share a name. */
+export const addStepFlagOptions = <Options extends Record<string, unknown>>(askOptions: Options) => {
+	const options: Record<string, unknown> = { ...askOptions }
+	for (const name of STEP_NAMES) {
+		for (const [flag, { type }] of Object.entries(getStep(name).flags)) {
+			if (flag in options) {
+				throw new Error(`--${flag}, a ${getStep(name).label} flag, is also another Step's flag or an \`ask\` option`)
+			}
+			options[flag] = { type }
+		}
+	}
+	return options as Options & Record<string, Pick<Flag, 'type'>>
+}
 
 const formatNames = (names: Array<string>) => `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
 

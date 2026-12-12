@@ -29,17 +29,16 @@ import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
 import { connectToSolana, createQuestion, getDeadlineRefusal } from './opal'
-import { parseRouteConfig, STEP_FLAG_OPTIONS } from './routes'
+import { addStepFlagOptions, parseRouteConfig } from './routes'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
-	options: {
+	options: addStepFlagOptions({
 		...SIGNER_OPTIONS,
 		route: { type: 'string' },
 		'ask-time': { type: 'string' },
 		deadline: { type: 'string' },
-		...STEP_FLAG_OPTIONS,
-	},
+	} as const),
 })
 
 const workflowConfig = await readCheckedWorkflowConfig()
