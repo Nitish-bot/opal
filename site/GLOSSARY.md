@@ -21,7 +21,7 @@ The landing page's sections, in that order. A section's heading on the page may 
 _Avoid_: How it works, pinned section, timeline
 
 **Status line**:
-The line in the **Hero** that says where Opal stands: live on Solana devnet.
+The link above the **Hero** heading to Opal's deployment on Solana devnet in Explorer.
 _Avoid_: Badge, banner, announcement
 
 **Example Question**:
@@ -43,28 +43,12 @@ The docs' theme of paper text on an **Ink** ground, picked with a light and dark
 _Avoid_: Dark mode, Dark band, night mode
 
 **Light**:
-The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Prism**, the **Beam**, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
+The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, header reflections, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
-**Prism**:
-The one live WebGL visual, in the **Hero**. Questions arrive at uneven intervals, in runs, pairs and singles with pauses between, each a pulse of Ink: the **Beam**. A slab of dichroic glass catches each one; every **Route** it could take glows for a moment, then the slab launches it onto one, which lights in its band of **Light**. A second slab catches it and lets it go as one colour: the **Answer**. At rest the Routes are hairlines of Ink; they light only while a Question passes. Successive Questions take different Routes. It shows that a Question can take any of several Routes, not how any one Route works, so it names none.
-_Avoid_: Stone, gem, crystal, orb, scene
-
-**Beam**:
-A pulse that enters the **Prism** as a **Question**, Ink while every **Outcome** is still possible, and leaves as one colour: the **Answer**.
-_Avoid_: Ray, laser, signal
-
 **Bead**:
-A small ring of Ink on one of the **Prism**'s **Routes**, where a **Step** shows. It fills with the Route's colour as a Question reaches it, then fades. Lines carry one, two or three, because Routes have different numbers of Steps. **Routes** draws each live Route the same way, and fills its Beads with **Light** when the visitor hovers over it.
+A small ring of Ink representing one **Step** on a **Route**. Hovering over a Route fills its Beads with **Light**.
 _Avoid_: Pane, Facet, node, block
-
-**Still**:
-One frame of the **Prism**, with several requests on different Routes, drawn once and shown to visitors who prefer reduced motion.
-_Avoid_: Poster, snapshot
-
-**Stand-in**:
-The CSS gradient of **Light** shown where the **Prism** can't run.
-_Avoid_: Fallback, placeholder
 
 ### Contact page
 

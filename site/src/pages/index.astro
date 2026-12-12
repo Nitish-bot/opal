@@ -2,7 +2,6 @@
 import DocsLink from "../components/DocsLink.astro";
 import StrokeIcon from "../components/StrokeIcon.astro";
 import Base from "../layouts/Base.astro";
-import Prism from "../components/Prism.astro";
 import Routes from "../components/Routes.astro";
 
 const explorer =
@@ -141,13 +140,13 @@ const faq = [
   <section class="hero wrap">
     <div class="copy">
       <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
-      <h1>A programmable resolution engine for markets on Solana</h1>
-      <div class="actions">
-        <DocsLink />
-        <a class="button" href="/contact">Contact us</a>
-      </div>
+      <h1>Your market asks.<br />Opal answers.</h1>
+      <p class="summary">
+        Opal resolves questions for prediction markets on Solana.
+        You choose who answers each question.
+      </p>
     </div>
-    <Prism />
+    <img src="/hero.webp" width="972" height="492" alt="" fetchpriority="high" />
   </section>
 
   <section class="section wrap" aria-labelledby="problem">
@@ -284,34 +283,52 @@ const faq = [
     visibility: hidden;
   }
 
-  /* Each section is at least one screen under the nav. */
-  .hero,
+
   .section,
   .band {
     min-height: calc(100svh - 4.625rem);
   }
 
   .hero {
-    display: grid;
-    gap: 1rem;
+    position: relative;
+    isolation: isolate;
+    padding-block: clamp(15rem, 29vw, 23rem) clamp(4rem, 9vw, 7rem);
+  }
+
+  .hero img {
+    position: absolute;
+    z-index: -1;
+    top: 8%;
+    right: 0;
+    width: 61%;
+    height: auto;
+    transform: scaleX(-1);
+  }
+
+  .status a {
+    display: inline-flex;
     align-items: center;
-    padding-block: clamp(3rem, 9vw, 6rem) clamp(2rem, 6vw, 4rem);
-  }
-
-  .copy {
-    display: grid;
-    gap: 1.5rem;
-  }
-
-  .status {
+    min-height: 44px;
     font-family: var(--font-mono);
     font-size: 0.8125rem;
-    font-weight: 500;
+    text-underline-offset: 0.25em;
+  }
+
+  .status a:hover {
+    text-decoration-thickness: 2px;
   }
 
   h1 {
-    font-size: clamp(2.5rem, 6vw, 4.75rem);
-    max-width: 16ch;
+    font-size: clamp(2rem, 6.2vw, 5rem);
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  .summary {
+    margin-top: 1.25rem;
+    max-width: 38ch;
+    font-size: clamp(1.25rem, 2vw, 1.625rem);
+    line-height: 1.25;
   }
 
   h2 {
@@ -569,21 +586,22 @@ const faq = [
     }
   }
 
-  /* Stacked, the Hero starts under the nav, so the Prism fits on the first
-     screen below the headline. */
   @media (max-width: 899px) {
     .hero {
-      align-content: start;
-      padding-top: 2.5rem;
+      padding-top: 51vw;
+    }
+
+    .hero img {
+      width: 100%;
+      top: 1.5rem;
+    }
+
+    h1 {
+      font-size: 9.5vw;
     }
   }
 
   @media (min-width: 900px) {
-    .hero {
-      grid-template-columns: 1fr 1fr;
-      gap: 2rem;
-    }
-
     .band-inner {
       grid-template-columns: 5fr 7fr;
     }
