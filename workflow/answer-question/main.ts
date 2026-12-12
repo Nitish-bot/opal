@@ -101,11 +101,11 @@ const onAttemptRequested = (
 		return ''
 	}
 	const specificationFile = fetchSpecificationFile(runtime, config.arweaveGateways, question.specification)
-	if (specificationFile.status === 'unserved') {
+	if (specificationFile.status === 'unanswered') {
 		return reportUncountedRun(runtime, event)
 	}
-	if (specificationFile.status === 'mismatched') {
-		runtime.log(`The Specification fails its ${specificationFile.error}; reporting no Answer`)
+	if (specificationFile.status === 'notServed') {
+		runtime.log(`${specificationFile.reason}; reporting no Answer`)
 		return reportAttemptResult(runtime, event, NO_ANSWER)
 	}
 	const specificationCheck = checkSpecification(specificationFile.file, question)

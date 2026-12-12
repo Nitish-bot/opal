@@ -116,10 +116,10 @@ type ReceivedRequest = {
 
 /**
  * What one gateway in the config serves: the files stored with
- * `storeSpecification`, one file for every transaction ID, or nothing, at an
- * address no server listens on.
+ * `storeSpecification`, one file for every transaction ID, one error status
+ * for every transaction ID, or nothing, at an address no server listens on.
  */
-type GatewayReply = 'stored' | { file: Uint8Array } | 'unreachable'
+type GatewayReply = 'stored' | { file: Uint8Array } | { status: number } | 'unreachable'
 
 /** A reply from Parallel's stand-in, or nothing, at an address no server listens on. */
 type ParallelReply =
@@ -197,6 +197,10 @@ const startArweaveStandIn = () => {
 				const file = gatewayFiles.get(request.params.gateway)
 				return file ? new Response(file) : notFound()
 			},
+			'/status/:status/raw/:transactionId': async (request) => {
+				await receive(requests, request)
+				return new Response(null, { status: Number(request.params.status) })
+			},
 		},
 		fetch: async (request) => {
 			await receive(requests, request)
@@ -218,6 +222,9 @@ const startArweaveStandIn = () => {
 		}
 		if (reply === 'unreachable') {
 			return unreachableUrl
+		}
+		if ('status' in reply) {
+			return `${server.url.origin}/status/${reply.status}`
 		}
 		const gateway = crypto.randomUUID()
 		gatewayFiles.set(gateway, reply.file)
