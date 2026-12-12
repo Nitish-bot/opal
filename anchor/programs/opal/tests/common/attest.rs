@@ -9,7 +9,6 @@ use {
     solana_signer::Signer,
 };
 
-/// Sends `attest` for `answer` at `now`, signed by `signer`.
 pub fn attest(
     env: &mut TestEnv,
     question: &Pubkey,
