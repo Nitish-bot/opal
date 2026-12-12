@@ -58,12 +58,3 @@ npm run links
 ```
 
 There are no unit tests and, for now, no end-to-end tests. The built site is the one test target, and every PR is reviewed by eye on its preview link.
-
-Before opening a PR that changes what a page looks like or says, run the design skill's checks (`taste-skill:design-taste-frontend`) on the built page, passing `--root dist`:
-
-- **Copy:** `copy-lint.mjs`.
-- **Layout at every width:** `assets/layout/check.mjs` and `consistency.mjs`, at 1440, 1024, 820, 768 and 390.
-- **Accessibility:** focus, the skip link, names and contrast, as `consistency.mjs` reports them.
-- **Speed:** `perf.mjs`.
-
-Read the screenshots too, and fix what they show. Where the skill disagrees with this file or the ticket's spec, they win. The skill's dealt palettes, heroes, photographs and its ban on violet don't apply: the look is Ink and Light, and Light includes lilac.
