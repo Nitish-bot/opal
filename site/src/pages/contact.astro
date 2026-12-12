@@ -9,7 +9,7 @@ const channels = [
   { name: "Opal on X", handle: "@opal_hq", href: "https://x.com/opal_hq", Icon: X },
   { name: "Nitish on X", handle: "@nitish_boht", href: "https://x.com/nitish_boht", Icon: X },
   { name: "Telegram", handle: "@qtrsb", href: "https://t.me/qtrsb", Icon: Telegram },
-  { name: "Email", handle: "hello@opalhq.xyz", href: "mailto:hello@opalhq.xyz", Icon: null },
+  { name: "Email", handle: "hello@opalhq.xyz", href: "mailto:hello@opalhq.xyz", Icon: "mail" as const },
   { name: "GitHub", handle: "jewl-labs/opal", href: "https://github.com/jewl-labs/opal", Icon: GitHub },
 ];
 ---
@@ -32,7 +32,11 @@ const channels = [
               >
                 <span class="channel-card">
                   <span class="channel-icon">
-                    {Icon ? <Icon width="100%" height="100%" aria-hidden="true" /> : <StrokeIcon name="mail" size="100%" />}
+                    {Icon === "mail" ? (
+                      <StrokeIcon name={Icon} size="100%" />
+                    ) : (
+                      <Icon width="100%" height="100%" aria-hidden="true" />
+                    )}
                   </span>
                   <StrokeIcon name={opensNewTab ? "external" : "arrow"} size="1.5rem" />
                   <span class="channel-name">{name}</span>
