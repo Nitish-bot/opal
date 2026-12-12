@@ -61,19 +61,6 @@ const problems = [
   },
 ];
 
-const beyond = [
-  {
-    kind: "A DAO decision",
-    question: "Did the grantee ship milestone two by 1 March?",
-    text: "A panel answers from the public record, and the DAO's multisig reviews the answer before the treasury releases the next payment.",
-  },
-  {
-    kind: "An awards vote",
-    question: "Which project wins best new protocol?",
-    text: "The judges you list each vote onchain, and the outcome they pick is the answer.",
-  },
-];
-
 const trust = [
   {
     title: "The specification is fixed by its hash",
@@ -182,22 +169,6 @@ const faq = [
         <figcaption class="mono">Example question · the 2028 US presidential election</figcaption>
         <pre class="code" tabindex="0" aria-label="Creating the example question in TypeScript"><code set:html={highlighted} /></pre>
       </figure>
-    </div>
-  </section>
-
-  <section class="section wrap" aria-labelledby="beyond">
-    <h2 id="beyond" data-reveal>Beyond markets</h2>
-    <p class="lead">Any question with a fixed list of outcomes can get its answer from Opal.</p>
-    <div class="cards">
-      {
-        beyond.map((item) => (
-          <article class="card">
-            <p class="mono">{item.kind}</p>
-            <h3>{item.question}</h3>
-            <p>{item.text}</p>
-          </article>
-        ))
-      }
     </div>
   </section>
 
@@ -351,12 +322,6 @@ const faq = [
     padding-block: clamp(4rem, 10vw, 8rem);
   }
 
-  .lead {
-    margin-top: -1rem;
-    max-width: 46ch;
-    font-size: 1.125rem;
-  }
-
   ol,
   ul {
     margin: 0;
@@ -459,25 +424,6 @@ const faq = [
     color: rgb(255 255 255 / 0.6);
   }
 
-  .cards {
-    display: grid;
-    gap: 1rem;
-  }
-
-  .card {
-    display: grid;
-    gap: 1rem;
-    align-content: start;
-    padding: clamp(1.5rem, 3vw, 2.25rem);
-    border: 1px solid var(--hairline);
-    border-radius: 1.5rem;
-  }
-
-  .card h3 {
-    font-size: clamp(1.375rem, 2.4vw, 1.75rem);
-    max-width: 22ch;
-  }
-
   .trust {
     display: grid;
     gap: 2rem;
@@ -559,8 +505,7 @@ const faq = [
   }
 
   @media (min-width: 768px) {
-    .points,
-    .cards {
+    .points {
       grid-template-columns: 1fr 1fr;
       gap: 2rem;
     }
@@ -585,10 +530,6 @@ const faq = [
     .hero img {
       width: 100%;
       top: 1.5rem;
-    }
-
-    h1 {
-      font-size: 9.5vw;
     }
   }
 

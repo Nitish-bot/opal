@@ -78,15 +78,6 @@ h1#_top {
   text-underline-offset: 0.15em;
 }
 
-.docs-nav a {
-  color: var(--sl-color-white);
-  text-decoration: none;
-}
-
-.docs-nav a[aria-current="page"] {
-  font-weight: 700;
-}
-
 /* The current sidebar page is Ink on a pale ground, not a coloured fill. */
 .sidebar-content ul a[aria-current="page"],
 .sidebar-content ul a[aria-current="page"]:hover,

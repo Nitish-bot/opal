@@ -16,7 +16,7 @@ _Avoid_: Member, delegate, juror
 
 ### Landing page
 
-**Hero**, **Problem**, **Routes**, **Integrators**, **Beyond markets**, **Trust**, **Roadmap**, **FAQ**, **Close**, **Footer**:
+**Hero**, **Problem**, **Routes**, **Integrators**, **Trust**, **Roadmap**, **FAQ**, **Close**, **Footer**:
 The landing page's sections, in that order. A section's heading on the page may differ from its name here.
 _Avoid_: How it works, pinned section, timeline
 
@@ -43,7 +43,7 @@ The docs' theme of paper text on an **Ink** ground, picked with a light and dark
 _Avoid_: Dark mode, Dark band, night mode
 
 **Light**:
-The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, header reflections, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
+The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, glass reflections, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
 **Bead**:
