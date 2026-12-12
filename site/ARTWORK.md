@@ -1,12 +1,16 @@
 # Routes and Footer artwork
 
-Open `/artwork/` on the PR preview or run `npm run dev` in `site/` and open that path. The review page has no navigation entry. It uses the normal site shell so the existing Footer still follows the study.
+Open `/artwork/` on the PR preview or run `npm run dev` in `site/` and open that path. The review page has no navigation entry, is left out of the sitemap and asks search engines not to index it. It uses the normal site shell, so the current Footer, with its flat Ink "Opal", appears below the glass wordmark. Judge the wordmark's framing on its own: it replaces that Footer in #153.
 
 ## Browser checks
 
-Start above Routes with the network panel open. The visible still should load immediately. The browser chooses a lazy wordmark by viewport width and pixel density and can fetch it before it enters view. Only the MP4 waits for intersection.
+Start above Routes with the network panel open. The visible still should load immediately. The browser chooses a lazy wordmark by viewport width and pixel density and can fetch it before it enters view. Only the MP4 waits, until at least half of the mark is in view.
 
-Scroll to Routes. Scroll away mid-play or hide the tab to pause, then return to resume. The browser may continue buffering while paused. Let the sequence finish and scroll away and back again. The final frame should hold. Reload for a fresh run. Block the MP4 request and reload to check the still. With reduced motion enabled before entry, expect no video request at all.
+Scroll to Routes. Playback starts once half the mark shows and pauses when less than half does. Scroll away mid-play or hide the tab to pause, then return to resume. The browser may continue buffering while paused. Let the sequence finish and scroll away and back again. The final frame should hold. Reload for a fresh run. Block the MP4 request and reload to check the still. With reduced motion enabled before entry, expect no video request at all.
+
+## Using the Routes mark
+
+`RoutesMark.astro` drives the first `video[data-routes]` on the page, so use it once per page: a second copy would stay on its still. The still is the final frame, so when playback starts the joined mark gives way to the sequence's opening, which begins with the drops already moving.
 
 ## Rendering
 

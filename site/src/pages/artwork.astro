@@ -6,6 +6,7 @@ import RoutesMark from "../components/RoutesMark.astro";
 <Base
   title="Artwork review"
   description="Motion and framing study for the Routes mark and Footer wordmark."
+  noindex
 >
   <header class="wrap">
     <div>
@@ -60,6 +61,12 @@ import RoutesMark from "../components/RoutesMark.astro";
     width: min(100%, 54rem);
     margin-inline: auto;
   }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-inline: auto;
+  }
   section:last-child {
     overflow: clip;
   }
@@ -67,11 +74,5 @@ import RoutesMark from "../components/RoutesMark.astro";
     width: 108%;
     margin-left: -4%;
     opacity: 0.42;
-  }
-  img {
-    display: block;
-    width: 100%;
-    height: auto;
-    margin-inline: auto;
   }
 </style>

@@ -22,14 +22,14 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let visible = false;
 
-  function finish() {
+  function stopWatching() {
     observer.disconnect();
     reduced.removeEventListener("change", update);
     document.removeEventListener("visibilitychange", update);
   }
 
   function showStill() {
-    finish();
+    stopWatching();
     mark.removeAttribute("src");
     mark.load();
   }
@@ -48,11 +48,16 @@
     }
   }
 
-  const observer = new IntersectionObserver((entries) => {
-    visible = entries[entries.length - 1].isIntersecting;
-    update();
-  });
-  mark.addEventListener("ended", finish, { once: true });
+  // Play only while at least half the mark shows, so the one play isn't spent
+  // with most of it below the fold.
+  const observer = new IntersectionObserver(
+    (entries) => {
+      visible = entries[entries.length - 1].intersectionRatio >= 0.5;
+      update();
+    },
+    { threshold: 0.5 },
+  );
+  mark.addEventListener("ended", stopWatching, { once: true });
   mark.addEventListener("error", showStill, { once: true });
   reduced.addEventListener("change", update);
   document.addEventListener("visibilitychange", update);
