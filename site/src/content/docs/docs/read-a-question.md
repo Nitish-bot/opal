@@ -57,7 +57,7 @@ let answer = question
     .get_final_answer(now)
     .ok_or(MarketError::AnswerNotFinal)?;
 match answer {
-    Answer::Outcome(index) => { /* act on that Outcome, such as paying out a market */ }
+    Answer::Outcome(index) => { /* act on that Outcome */ }
     Answer::Void => { /* whatever Void means for what you built */ }
 }
 ```
