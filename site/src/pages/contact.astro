@@ -2,14 +2,14 @@
 import Base from "../layouts/Base.astro";
 import X from "../icons/x.svg";
 import Telegram from "../icons/telegram.svg";
-import Mail from "../icons/mail.svg";
+import StrokeIcon from "../components/StrokeIcon.astro";
 import GitHub from "../icons/github.svg";
 
 const channels = [
   { name: "Opal on X", handle: "@opal_hq", href: "https://x.com/opal_hq", Icon: X },
   { name: "Nitish on X", handle: "@nitish_boht", href: "https://x.com/nitish_boht", Icon: X },
   { name: "Telegram", handle: "@qtrsb", href: "https://t.me/qtrsb", Icon: Telegram },
-  { name: "Email", handle: "hello@opalhq.xyz", href: "mailto:hello@opalhq.xyz", Icon: Mail },
+  { name: "Email", handle: "hello@opalhq.xyz", href: "mailto:hello@opalhq.xyz", Icon: null },
   { name: "GitHub", handle: "jewl-labs/opal", href: "https://github.com/jewl-labs/opal", Icon: GitHub },
 ];
 ---
@@ -31,10 +31,10 @@ const channels = [
                 rel={opensNewTab ? "noopener" : undefined}
               >
                 <span class="channel-card">
-                  <Icon class="channel-icon" aria-hidden="true" />
-                  <span class="channel-arrow" aria-hidden="true">
-                    {opensNewTab ? "↗" : "→"}
+                  <span class="channel-icon">
+                    {Icon ? <Icon width="100%" height="100%" aria-hidden="true" /> : <StrokeIcon name="mail" size="100%" />}
                   </span>
+                  <StrokeIcon name={opensNewTab ? "external" : "arrow"} size="1.5rem" />
                   <span class="channel-name">{name}</span>
                   <span class="channel-handle">{handle}</span>
                 </span>
@@ -98,7 +98,7 @@ const channels = [
 
   @media (prefers-reduced-motion: no-preference) {
     /* Keep the link stationary so the lift cannot move it away from the pointer. */
-    .channel:hover:not(:focus-visible) .channel-card {
+    .channel:hover:not(:focus-visible, :active) .channel-card {
       transform: translateY(-4px);
     }
   }
@@ -109,9 +109,9 @@ const channels = [
     margin-bottom: 1.5rem;
   }
 
-  .channel-arrow {
-    font-size: 1.25rem;
-    line-height: 1;
+  .channel:active .channel-card {
+    border-color: currentColor;
+    transform: none;
   }
 
   .channel-name {

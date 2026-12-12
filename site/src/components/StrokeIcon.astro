@@ -1,0 +1,43 @@
+---
+import {
+  ArrowRight02Icon,
+  ArrowUpRight01Icon,
+  BookOpen01Icon,
+  Mail01Icon,
+  Moon02Icon,
+  RssIcon,
+  Sun03Icon,
+} from "@hugeicons/core-free-icons";
+
+const icons = {
+  arrow: ArrowRight02Icon,
+  external: ArrowUpRight01Icon,
+  book: BookOpen01Icon,
+  mail: Mail01Icon,
+  moon: Moon02Icon,
+  rss: RssIcon,
+  sun: Sun03Icon,
+};
+
+interface Props {
+  name: keyof typeof icons;
+  size?: string;
+}
+
+const { name, size = "1.25em" } = Astro.props;
+---
+
+<svg
+  aria-hidden="true"
+  focusable="false"
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.5"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  {icons[name].map(([, attrs]) => <path d={attrs.d} />)}
+</svg>

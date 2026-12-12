@@ -1,4 +1,5 @@
 ---
+import StrokeIcon from "../components/StrokeIcon.astro";
 import Base from "../layouts/Base.astro";
 import Prism from "../components/Prism.astro";
 import Routes from "../components/Routes.astro";
@@ -141,7 +142,10 @@ const faq = [
       <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
       <h1>A programmable resolution engine for markets on Solana</h1>
       <div class="actions">
-        <a class="button button-primary" href="/docs">Read the docs</a>
+        <a class="button button-primary" href="/docs">
+          <StrokeIcon name="book" />
+          Read the docs
+        </a>
         <a class="button" href="/contact">Contact us</a>
       </div>
     </div>
@@ -174,7 +178,10 @@ const faq = [
           outcome, then settle as soon as the answer is final.
         </p>
         <div class="actions">
-          <a class="button button-light" href="/docs">Read the docs</a>
+          <a class="button button-light" href="/docs">
+            <StrokeIcon name="book" />
+            Read the docs
+          </a>
         </div>
       </div>
       <figure class="example">
@@ -267,7 +274,10 @@ const faq = [
   <section class="close wrap" aria-labelledby="close">
     <h2 id="close" data-reveal>Pick how your next question gets its answer</h2>
     <div class="actions">
-      <a class="button button-primary" href="/docs">Read the docs</a>
+      <a class="button button-primary" href="/docs">
+        <StrokeIcon name="book" />
+        Read the docs
+      </a>
       <a class="button" href="/contact">Contact us</a>
     </div>
   </section>
