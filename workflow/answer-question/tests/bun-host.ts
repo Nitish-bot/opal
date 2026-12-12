@@ -9,27 +9,23 @@ import {
 	address,
 	containsBytes,
 	getAddressEncoder,
-	isSome,
 	type KeyPairSigner,
 	type Signature,
-	unwrapOption,
 } from '@solana/kit'
 import type { Fetched } from '../arweave'
 import { type AttemptRunMeans, type PanelReply, runAttempt } from '../attempt-run'
 import { DECISIONS_TIMEOUT_SECONDS, type DecisionsRequest } from '../decisions'
 import { MOCK_FORWARDER_PROGRAM } from '../devnet/addresses'
-import { encodeWorkflowName, SIMULATOR_WORKFLOW_OWNER, type Solana } from '../devnet/opal'
+import { encodeWorkflowName, getQuestionView, SIMULATOR_WORKFLOW_OWNER, type Solana } from '../devnet/opal'
 import { getWorkflowName } from '../devnet/simulator'
 import { ensureError } from '../errors'
-import { getMinimumConfidence, getReceiverAccounts, type QuestionView, type ReportAccounts } from '../opal'
+import { getReceiverAccounts, type ReportAccounts } from '../opal'
 import {
 	ATTEMPT_REQUESTED_EVENT_DISCRIMINATOR,
 	fetchQuestion,
 	getAttemptRequestedEventDecoder,
 	getReportEncoder,
 	OPAL_PROGRAM_ADDRESS,
-	type Question,
-	QuestionState,
 	type Report,
 } from '../opal-client'
 import { TARGET } from './environment'
@@ -55,21 +51,6 @@ export type BunRun = {
 const PROGRAM_DATA_PREFIX = 'Program data: '
 
 const sha256 = (bytes: Uint8Array | string) => new CryptoHasher('sha256').update(bytes).digest()
-
-/** Fills the Attempt run's view of a Question from the Kit client's. */
-const getQuestionView = (question: Question): QuestionView => {
-	const attempts = unwrapOption(question.attempts)
-	const { route } = question
-	return {
-		pending: question.state === QuestionState.Pending,
-		openRequestNumber: attempts !== null && isSome(attempts.requestedAt) ? attempts.requestNumber : null,
-		askTime: question.askTime,
-		deadline: question.deadline,
-		outcomeCount: question.outcomeCount,
-		specification: question.specification,
-		minimumConfidence: getMinimumConfidence('panel' in route ? unwrapOption(route.panel) : null),
-	}
-}
 
 /** The first AttemptRequested event in a transaction's logs. */
 const readAttemptRequest = async (solana: Solana, signature: Signature) => {
