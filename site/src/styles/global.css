@@ -110,7 +110,7 @@ pre {
 
 .button-primary {
   color: var(--ink);
-  background-color: var(--lilac);
+  background-color: var(--blue-tint);
   border: 0;
   text-decoration-color: var(--paper);
 }
