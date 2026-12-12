@@ -36,7 +36,7 @@ if (!reduced.matches) {
   const headings = document.documentElement.classList.contains("reveal")
     ? document.querySelectorAll<HTMLElement>("[data-reveal]")
     : [];
-  const splits = [];
+  const splits: SplitText[] = [];
   for (const heading of reduced.matches ? [] : headings) {
     splits.push(SplitText.create(heading, {
       type: "lines",
