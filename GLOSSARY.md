@@ -129,7 +129,7 @@ The report for a run that went in full and as intended: its **Attempt request**'
 _Avoid_: Verdict, result report
 
 **Uncounted run**:
-A run for an **Attempt request** that fails through Opal's or a provider's fault, not the **Integrator**'s: no Arweave gateway answers, because each can't be reached, answers with a 5xx status or is rate limiting, or Parallel times out, replies with an error status, replies with something that isn't an answer, or can't be reached. The workflow reports it, and Opal closes the request without counting an **Attempt** or moving the Attempt interval, so a new request can be made at once.
+A run for an **Attempt request** that fails through Opal's or a provider's fault, not the **Integrator**'s: no Arweave gateway answers, because each can't be reached, answers with a 5xx status or is rate limiting, or Parallel times out, replies with an error status, replies with something that isn't an answer, or can't be reached. The workflow reports it, and Opal closes the request without counting an **Attempt** or moving the Attempt interval, so a new request can be made at once. Only these failures make one: a run that fails inside CRE in any other way sends no report, and its request stays open until it can be renewed.
 _Avoid_: Failed Attempt, retry
 
 **Deadline**:

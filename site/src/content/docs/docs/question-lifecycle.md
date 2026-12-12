@@ -20,7 +20,7 @@ Anyone calls `request_attempt` once the Ask time has passed. It numbers the requ
 - `AttemptIntervalNotPassed` until the Attempt interval has passed since the last counted Attempt;
 - `RequestStillOpen` while another request is open and less than 60 seconds old.
 
-A request left 60 seconds without a report is renewed by the next call, with a new number and no Attempt counted. A run that dies inside CRE before reporting leaves its request without a report. The IDL holds the delay as `RENEWAL_DELAY`. A run that fails through Opal's or a provider's fault reports an Uncounted run instead, which closes the request at once, as [A report arrives](#4-a-report-arrives) describes.
+Only the failures [The Panel answers](#3-the-panel-answers) lists, where no Arweave gateway answers or Parallel fails, send an Uncounted run, which closes the request at once, as [A report arrives](#4-a-report-arrives) describes. Any other failure inside CRE sends no report, so the request stays open until it has gone 60 seconds without one. The next call then renews it, with a new number and no Attempt counted. The IDL holds the delay as `RENEWAL_DELAY`.
 
 A Question gets at most 10 Attempt requests, renewals included, which the IDL holds as `MAX_ATTEMPT_REQUESTS`. The call after the tenth request succeeds without opening one, once the tenth has been answered or has gone 60 seconds without a report, even before the Attempt interval has passed: it posts Void, decided by `RequestsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`. This Void is Opal's fault, not the Integrator's or the Panel's. On the Reviewed panel a Reviewer allowed to Overrule can still do so during the Review window.
 
