@@ -3,7 +3,7 @@ title: Create a Question
 description: Create an Opal Question on a Route alongside your market, configure its Steps and bind your market to one of its Outcomes.
 ---
 
-Create the Question when you create the market. First upload its [Specification](/docs/specification/) to Arweave, tagged `Content-Type: application/json`, and check that a gateway serves the file at its transaction ID. Then call `create_question` with the Route you pick, in the same transaction as your market, or from your own program through a CPI.
+Create the Question when you create the market. First upload its [Specification](/docs/specification/) to Arweave, tagged `Content-Type: application/json`, well before the Ask time, and check that a gateway serves the file at its transaction ID. A gateway can take minutes to serve a new upload, and an Attempt that runs before any gateway serves it counts with no Answer. Then call `create_question` with the Route you pick, in the same transaction as your market, or from your own program through a CPI.
 
 ## Pick a Route
 

@@ -39,13 +39,13 @@ Titles and names are checked as traders see them: without characters that render
 
 ## Check the file before you create the Question
 
-Opal can't check the file at creation, so an invalid one fails every Attempt and ends Void. If no Arweave gateway serves the file, because the transaction ID is wrong or the file was never uploaded, no Attempt counts, but each request uses one of the Question's 10 Attempt requests. The Question ends Void once they run out, or at its Deadline if that comes first.
+Opal can't check the file at creation, so an invalid one fails every Attempt and ends Void. A gateway that answers 404 or 410 has no file, and if every gateway that answers has none, because the transaction ID is wrong or the file was never uploaded, the Attempt counts with no Answer, as it does for a file that fails its checks. Only a run in which no gateway answers at all, because each can't be reached, answers with a 5xx status or is rate limiting with 429, is an Uncounted run. It counts no Attempt, but each request uses one of the Question's 10 Attempt requests. The Question ends Void once they run out, or at its Deadline if that comes first.
 
 Before you create the Question, check that an Arweave gateway serves the exact bytes at `/raw/<transaction ID>`. Use the unpadded base64url transaction ID. The workflow reads the raw endpoint because some gateways redirect the regular transaction URL. Run the Specification check on the file too. `parseSpecification` and `checkSpecification` in [`workflow/answer-question/specification.ts`](https://github.com/jewl-labs/opal/blob/main/workflow/answer-question/specification.ts) are the check Opal's workflow runs, and they import nothing from Chainlink CRE. A frontend can run the same check on a Question's file to tell traders whether it can ever be answered.
 
 ### Allow time for gateways to serve fresh uploads
 
-Allow a few minutes between uploading the Specification and its Ask time. In devnet testing, one gateway served the wrong bytes for several minutes while another served the correct file. If every gateway that responds serves bytes that fail the recorded length or SHA-256 check, the workflow reports "no Answer" and the Attempt counts. Before requesting the first Attempt, check that multiple gateways configured for the workflow serve the exact bytes.
+Upload the Specification well before its Ask time. A gateway can take minutes to serve a new upload, and until then it answers 404 or serves other bytes: in devnet testing, one gateway served the wrong bytes for several minutes while another served the correct file. If every gateway that answers has no file or serves bytes that fail the recorded length or SHA-256 check, the workflow reports "no Answer" and the Attempt counts. Before requesting the first Attempt, check that multiple gateways configured for the workflow serve the exact bytes.
 
 ## Write it for the Panel
 
