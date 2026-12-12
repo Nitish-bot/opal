@@ -103,18 +103,18 @@ export const buildDecisionsRequest = (
 
 /**
  * Whether the Confidential HTTP call failed because Parallel didn't reply in
- * time or couldn't be reached, by CRE's error code. The simulator raises code
- * 3, InvalidArgument, with Go's "context deadline exceeded" in the detail, for
- * a call that outlasts its timeout, so matching that text is a stopgap until a
- * run on a CRE DON shows which error it raises (#77). Nobody has confirmed
- * that a DON gives a refused connection `Unavailable` either: the simulator
- * gives it InvalidArgument too, so there the run throws and sends no report.
+ * time or couldn't be reached. A DON is expected to raise `DeadlineExceeded`
+ * and `Unavailable` for these. The simulator raises code 3, InvalidArgument,
+ * for both, with Go's "context deadline exceeded" or "connection refused" in
+ * the detail, so matching that text is a stopgap until a run on a CRE DON
+ * shows which codes it raises (#77).
  */
 const isParallelUnreachable = (error: Error) =>
 	isCapabilityExecutionError(error) &&
 	(error.code === DeadlineExceeded ||
 		error.code === Unavailable ||
-		error.detail.includes('context deadline exceeded'))
+		error.detail.includes('context deadline exceeded') ||
+		error.detail.includes('connection refused'))
 
 /** Parses a reply body as a Decisions answer, or returns `undefined` if it isn't one. */
 const parseDecisions = (body: string) => {
