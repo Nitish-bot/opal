@@ -27,7 +27,7 @@ import type { Address } from '@solana/addresses'
 import { getBase58Decoder } from '@solana/codecs'
 import { z } from 'zod'
 import { type AttemptRunMeans, type PanelReply, runAttempt } from './attempt-run'
-import type { Fetched } from './arweave'
+import { type Fetched, NO_FILE_STATUSES } from './arweave'
 import { DECISIONS_TIMEOUT_SECONDS, type DecisionsRequest } from './decisions'
 import { ensureError } from './errors'
 import {
@@ -101,9 +101,16 @@ const readQuestion = (runtime: Runtime<Config>, address: Address) => {
 	return getQuestionView(decodeQuestionAccount(reply.value.data.body.value))
 }
 
+// Nodes that hear 404 from a gateway and nodes that hear 410 agree that it
+// has no file, so every no-file status becomes 404 before the nodes compare.
+const NO_FILE_STATUS = 404
+
 const fetchOnNode = (sendRequester: HTTPSendRequester, url: string): Fetched => {
 	const response = sendRequester.sendRequest({ url, method: 'GET' }).result()
-	return ok(response) ? { kind: 'bytes', bytes: response.body } : { kind: 'status', status: response.statusCode }
+	if (ok(response)) {
+		return { kind: 'bytes', bytes: response.body }
+	}
+	return { kind: 'status', status: NO_FILE_STATUSES.has(response.statusCode) ? NO_FILE_STATUS : response.statusCode }
 }
 
 /**

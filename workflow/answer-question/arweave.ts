@@ -30,7 +30,7 @@ const getFileUrl = (arweaveGateway: string, transactionId: string) => `${arweave
 // The statuses with which a gateway answers that it has no file at the URL.
 // Any other error status, such as a 5xx or 429 for being rate limited, means
 // the gateway didn't answer.
-const NO_FILE_STATUSES = new Set([404, 410])
+export const NO_FILE_STATUSES = new Set([404, 410])
 
 /**
  * The Question's Specification file; or, when every gateway that answered

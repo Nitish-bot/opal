@@ -118,7 +118,8 @@ const askParallel = async ({ config, parallelApiKey }: BunRun, request: Decision
 		if (error.name === 'TimeoutError') {
 			return { kind: 'timedOut' }
 		}
-		if ('code' in error && error.code === 'ConnectionRefused') {
+		// Bun names a refused connection `ConnectionRefused`, and newer versions `ECONNREFUSED`.
+		if ('code' in error && (error.code === 'ConnectionRefused' || error.code === 'ECONNREFUSED')) {
 			return { kind: 'unreachable' }
 		}
 		throw error
