@@ -47,7 +47,7 @@ export type Flag = {
 
 type Step<Name extends StepName> = {
 	// The Step's name in Opal's glossary.
-	title: string
+	label: string
 	flags: Record<string, Flag>
 	/**
 	 * Returns the Step configuration the flags give, with a default for any
@@ -59,6 +59,8 @@ type Step<Name extends StepName> = {
 	// Builds an instruction that a signer the Step configuration names can send.
 	actions: Record<string, (...args: never) => Instruction>
 }
+
+type Steps = { [Name in StepName]: Step<Name> }
 
 // The tooling's Review window when --review-window is left out: Opal has no default.
 const DEFAULT_REVIEW_WINDOW = 86_400n
@@ -91,7 +93,7 @@ const parseAddress = (values: FlagValues, flag: string) => {
 
 export const STEPS = {
 	panel: {
-		title: 'Panel',
+		label: 'Panel',
 		flags: { 'attempt-interval': { type: 'string' }, 'minimum-confidence': { type: 'string' } },
 		// With neither flag, the Question stores no Panel configuration, so it
 		// follows Opal's defaults whenever they're read.
@@ -125,7 +127,7 @@ export const STEPS = {
 		actions: {},
 	},
 	review: {
-		title: 'Review',
+		label: 'Review',
 		flags: {
 			reviewer: { type: 'string', required: true },
 			'reviewer-can-overrule': { type: 'boolean' },
@@ -147,7 +149,7 @@ export const STEPS = {
 		},
 	},
 	attest: {
-		title: 'Attest',
+		label: 'Attest',
 		flags: { attester: { type: 'string', required: true } },
 		parse: (values) => ({ attester: parseAddress(values, 'attester') }),
 		format: (config) => `Attester ${config.attester}`,
@@ -156,19 +158,21 @@ export const STEPS = {
 				getAttestInstruction({ attester, question, answer }),
 		},
 	},
-} satisfies { [Name in StepName]: Step<Name> }
+} satisfies Steps
 
-// The same table, typed so that a Step looked up by a generic name takes its own configuration.
-const STEP_TABLE: { [Name in StepName]: Step<Name> } = STEPS
+// Widened to the type `STEPS` satisfies, so a Step looked up by a generic name takes its own configuration.
+const getStep = <Name extends StepName>(name: Name) => (STEPS as Steps)[name]
 
 export const STEP_NAMES = Object.keys(STEPS) as Array<StepName>
 
 export const ROUTES = {
-	IndependentPanel: { name: 'independent-panel', steps: ['panel'] },
-	ReviewedPanel: { name: 'reviewed-panel', steps: ['panel', 'review'] },
-	TrustedAttester: { name: 'trusted-attester', steps: ['attest'] },
+	IndependentPanel: { label: 'Independent panel', name: 'independent-panel', steps: ['panel'] },
+	ReviewedPanel: { label: 'Reviewed panel', name: 'reviewed-panel', steps: ['panel', 'review'] },
+	TrustedAttester: { label: 'Trusted attester', name: 'trusted-attester', steps: ['attest'] },
 } as const satisfies {
 	[Kind in RouteKind]: {
+		// The Route's name in Opal's glossary.
+		label: string
 		// The value of `ask --route`.
 		name: string
 		// In the order `show-question` prints them.
@@ -191,7 +195,7 @@ export const findRouteAccount = (kind: RouteKind) => findRouteSettingsPda(Route[
 
 /** The `parseArgs` options for every Step's flags. */
 export const STEP_FLAG_OPTIONS = Object.fromEntries(
-	STEP_NAMES.flatMap((name) => Object.entries(STEP_TABLE[name].flags).map(([flag, { type }]) => [flag, { type }])),
+	STEP_NAMES.flatMap((name) => Object.entries(getStep(name).flags).map(([flag, { type }]) => [flag, { type }])),
 )
 
 const formatNames = (names: Array<string>) => `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
@@ -208,28 +212,28 @@ export const parseRouteConfig = (routeName: string | undefined, values: FlagValu
 	}
 	const steps = getSteps(kind)
 	for (const name of STEP_NAMES.filter((stepName) => !steps.includes(stepName))) {
-		const { title, flags } = STEP_TABLE[name]
+		const { label, flags } = getStep(name)
 		const givenFlag = Object.keys(flags).find((flag) => values[flag] !== undefined)
 		if (givenFlag !== undefined) {
-			throw new Error(`--${givenFlag} is a ${title} flag, and --route ${routeName} has no ${title} Step`)
+			throw new Error(`--${givenFlag} is a ${label} flag, and --route ${routeName} has no ${label} Step`)
 		}
 	}
 	for (const name of steps) {
-		const { title, flags } = STEP_TABLE[name]
+		const { label, flags } = getStep(name)
 		const missingFlag = Object.keys(flags).find((flag) => flags[flag].required && values[flag] === undefined)
 		if (missingFlag !== undefined) {
-			throw new Error(`--route ${routeName} needs --${missingFlag}, for its ${title} Step`)
+			throw new Error(`--route ${routeName} needs --${missingFlag}, for its ${label} Step`)
 		}
 	}
-	const stepConfigs = Object.fromEntries(steps.map((name) => [name, STEP_TABLE[name].parse(values)]))
+	const stepConfigs = Object.fromEntries(steps.map((name) => [name, getStep(name).parse(values)]))
 	// `ROUTES` lists every Step the variant carries, so these are its fields.
 	return { __kind: kind, ...stepConfigs } as RouteConfigArgs
 }
 
 const formatStepConfig = <Name extends StepName>(name: Name, route: RouteConfig) =>
 	// `ROUTES` lists only Steps the variant carries, so it has this field.
-	STEP_TABLE[name].format((route as unknown as Record<Name, FieldOf<RouteConfig, Name>>)[name])
+	getStep(name).format((route as unknown as Record<Name, FieldOf<RouteConfig, Name>>)[name])
 
 /** A line for each of the Route's Steps, naming it and its Step configuration. */
 export const formatStepConfigs = (route: RouteConfig) =>
-	getSteps(route.__kind).map((name) => `${STEP_TABLE[name].title} config: ${formatStepConfig(name, route)}`)
+	getSteps(route.__kind).map((name) => `${getStep(name).label} configuration: ${formatStepConfig(name, route)}`)

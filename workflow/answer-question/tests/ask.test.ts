@@ -48,7 +48,7 @@ const getRouteFlagRefusals = () =>
 		const getFlagOptions = (flag: string, { type }: Flag) => (type === 'string' ? [`--${flag}`, '1'] : [`--${flag}`])
 		const requiredFlags = routeSteps.flatMap((stepName) => getFlags(stepName).filter(([, { required }]) => required))
 		return STEP_NAMES.flatMap((stepName) => {
-			const { title } = STEPS[stepName]
+			const { label } = STEPS[stepName]
 			return getFlags(stepName).flatMap(([flag, flagType]): Array<Refusal> => {
 				if (!routeSteps.includes(stepName)) {
 					return [
@@ -56,7 +56,7 @@ const getRouteFlagRefusals = () =>
 							`--${flag} on the ${name} Route`,
 							VALID_SPECIFICATION,
 							['--route', name, ...getFlagOptions(flag, flagType)],
-							new RegExp(`--${flag} is a ${title} flag, and --route ${name} has no ${title} Step`),
+							new RegExp(`--${flag} is a ${label} flag, and --route ${name} has no ${label} Step`),
 						],
 					]
 				}
@@ -69,7 +69,7 @@ const getRouteFlagRefusals = () =>
 							`the ${name} Route without --${flag}`,
 							VALID_SPECIFICATION,
 							['--route', name, ...otherRequiredOptions],
-							new RegExp(`--route ${name} needs --${flag}, for its ${title} Step`),
+							new RegExp(`--route ${name} needs --${flag}, for its ${label} Step`),
 						],
 					]
 				}

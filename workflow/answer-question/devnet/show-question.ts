@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util'
 import { address, createSolanaRpc, isSome, type Option, unwrapOption } from '@solana/kit'
 import { type Answer, type Attempts, Decider, fetchQuestion, QuestionState } from '../opal-client'
 import { CONNECTION_OPTIONS, exitWithError } from './cli'
-import { formatStepConfigs } from './routes'
+import { formatStepConfigs, ROUTES } from './routes'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: CONNECTION_OPTIONS })
 
@@ -41,7 +41,7 @@ for (const question of positionals) {
 	console.log(
 		[
 			`Question ${question}`,
-			`  route: ${data.route.__kind}`,
+			`  route: ${ROUTES[data.route.__kind].label}`,
 			...formatStepConfigs(data.route).map((line) => `  ${line}`),
 			`  state: ${QuestionState[data.state]}`,
 			`  answer: ${formatAnswer(data.answer)}, decided by ${decider === null ? 'nobody' : Decider[decider]}, posted ${formatTime(data.postedAt)}, final at ${formatTime(data.finalAt)}`,
