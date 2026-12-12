@@ -36,6 +36,19 @@ The `AnswerPosted` event carries the same `answer`, with the Question's address 
 
 Settle with one read, `get_final_answer`. It returns nothing while the Question is Pending and nothing before `final_at`, and the Answer once `final_at` has passed: `Answer::Outcome` with an Outcome index, or `Answer::Void`.
 
+Check that the Question is the one your program tied to what it built, such as a market. `Account<'info, opal::Question>` checks only that Opal owns the account and that it is a Question, so any other final Question would pass it. Store the Question's address when you create the market, and require it with `address`:
+
+```rust
+#[derive(Accounts)]
+pub struct SettleAccountConstraints<'info> {
+    pub market: Account<'info, Market>,
+    #[account(address = market.question)]
+    pub question: Account<'info, opal::Question>,
+}
+```
+
+Then read the Answer:
+
 ```rust
 use opal::Answer;
 
@@ -49,7 +62,7 @@ match answer {
 }
 ```
 
-`MarketError::AnswerNotFinal` stands for your own program's error. With `declare_program!(opal)` instead of Opal's crate, the same check is:
+`Market`, `market.question` and `MarketError::AnswerNotFinal` stand for your own program's account, field and error. With `declare_program!(opal)` instead of Opal's crate, the same check is:
 
 ```rust
 question.answer.filter(|_| question.final_at.is_some_and(|final_at| now >= final_at))
