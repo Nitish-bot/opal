@@ -104,7 +104,8 @@ pre {
 
 .button-primary {
   color: var(--paper);
-  background: var(--ink);
+  background: var(--purple);
+  border-color: var(--purple);
 }
 
 .sweep {

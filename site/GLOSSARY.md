@@ -35,7 +35,7 @@ _Avoid_: Dark mode, dark section, Dark theme
 ### Look
 
 **Ink**:
-The near-black that carries all text and interface. In the **Dark theme** it is the ground instead.
+The near-black used for text and controls on white. Primary buttons use the design study’s purple shade on white and a pale purple tint on Ink. In the **Dark theme** it is the ground instead.
 _Avoid_: Black, primary, foreground
 
 **Dark theme**:
