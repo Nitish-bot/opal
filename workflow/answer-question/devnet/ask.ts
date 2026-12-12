@@ -8,9 +8,9 @@
 //
 // The Question is asked now unless --ask-time says otherwise. `--route` takes
 // the name of a Route in `ROUTES` in devnet/routes.ts, and each Step of that
-// Route takes its flags from `STEPS` there, with Opal's defaults for those left
-// out. `ask` refuses a flag of a Step the Route doesn't have, and a Route
-// without a flag one of its Steps needs. Before uploading anything, `ask`
+// Route takes its flags from `STEPS` there, with defaults for those left out.
+// `ask` refuses a flag of a Step the Route doesn't have, and a Route without a
+// flag one of its Steps needs. Before uploading anything, `ask`
 // refuses what Opal would refuse: it checks each range against the limits Opal
 // publishes in its IDL, and refuses an Ask time in the past.
 //

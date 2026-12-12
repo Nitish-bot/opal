@@ -1,6 +1,6 @@
 // The devnet tooling's table of Routes and Steps. `STEPS` describes each Step
 // once: its `ask` flags, how they parse into its Step configuration with
-// Opal's defaults, how `show-question` prints that configuration, and the
+// defaults for those left out, how `show-question` prints that configuration, and the
 // instructions the Step offers. `ROUTES` lists each Route's Steps under its
 // `RouteConfig` variant, which also names its Route account. `ask`,
 // `show-question`, `veto`, `attest` and the tests of `ask` read the table, so a
@@ -50,9 +50,9 @@ type Step<Name extends StepName> = {
 	title: string
 	flags: Record<string, Flag>
 	/**
-	 * Returns the Step configuration the flags give, with Opal's default for
-	 * any left out, or throws unless Opal would accept it. Its required flags
-	 * are given.
+	 * Returns the Step configuration the flags give, with a default for any
+	 * left out, or throws unless Opal would accept it. Its required flags are
+	 * given.
 	 */
 	parse: (values: FlagValues) => FieldOf<RouteConfigArgs, Name>
 	format: (config: FieldOf<RouteConfig, Name>) => string
@@ -60,7 +60,7 @@ type Step<Name extends StepName> = {
 	actions: Record<string, (...args: never) => Instruction>
 }
 
-// The Reviewer's time on a Route with a Review Step when --review-window is left out.
+// The tooling's Review window when --review-window is left out: Opal has no default.
 const DEFAULT_REVIEW_WINDOW = 86_400n
 
 const readString = (values: FlagValues, flag: string) => {
