@@ -30,7 +30,7 @@ fn answer_not_final() -> Result<Answer, u32> {
 
 /// Settles through the test caller at `now`: the Answer it settled on, or the
 /// error code it refused with.
-fn settle(env: &mut TestEnv, question: &Pubkey, signer: &Keypair, now: i64) -> Result<Answer, u32> {
+fn settle(env: &mut TestEnv, question: &Pubkey, payer: &Keypair, now: i64) -> Result<Answer, u32> {
     env.set_unix_timestamp(now);
     let accounts = opal_test_caller::accounts::SettleAccountConstraints {
         question: *question,
@@ -38,10 +38,9 @@ fn settle(env: &mut TestEnv, question: &Pubkey, signer: &Keypair, now: i64) -> R
     let data = opal_test_caller::instruction::Settle {}.data();
     let instruction =
         Instruction::new_with_bytes(opal_test_caller::ID, &data, accounts.to_account_metas(None));
-    let result = env.send_transaction(&[instruction], &[signer]);
-    match result {
+    match env.send_transaction(&[instruction], &[payer]) {
         Ok(transaction) => Ok(Answer::try_from_slice(&transaction.return_data.data).unwrap()),
-        Err(_) => Err(get_error_code(result)),
+        Err(failure) => Err(get_error_code(Err(failure))),
     }
 }
 
