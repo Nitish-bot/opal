@@ -14,12 +14,12 @@ import {
 	MIN_MINIMUM_CONFIDENCE,
 	MIN_REVIEW_WINDOW,
 } from '../opal-client'
+import { type Flag, ROUTE_KINDS, ROUTES, STEP_NAMES, type StepName, STEPS } from '../devnet/routes'
 
 const ASK_PATH = new URL('../devnet/ask.ts', import.meta.url).pathname
 
-// Any valid addresses: no refusal gets as far as using them.
+// Any valid address: no refusal gets as far as using it.
 const REVIEWER = '11111111111111111111111111111111'
-const ATTESTER = '11111111111111111111111111111111'
 
 const VALID_SPECIFICATION = { version: 1, title: 'Will it rain?', outcomes: [{ name: 'Yes' }, { name: 'No' }], rules: '' }
 
@@ -32,8 +32,54 @@ const runAsk = async (specification: unknown, options: Array<string> = []) => {
 	return { exitCode, stderr }
 }
 
+const ROUTE_NAMES = ROUTE_KINDS.map((kind) => ROUTES[kind].name)
+
+const ROUTE_REFUSAL = new RegExp(`--route must be ${ROUTE_NAMES.slice(0, -1).join(', ')} or ${ROUTE_NAMES.at(-1)}`)
+
+type Refusal = [cause: string, specification: unknown, options: Array<string>, error: RegExp]
+
+const getFlags = (stepNames: ReadonlyArray<StepName>) =>
+	stepNames.flatMap((stepName) => {
+		const { label, flags } = STEPS[stepName]
+		return Object.entries<Flag>(flags).map(([flag, type]) => ({ flag, label, ...type }))
+	})
+
+// `ask` makes these checks before it reads any flag's value, so any value will do.
+const getFlagOptions = ({ flag, type }: { flag: string; type: Flag['type'] }) =>
+	type === 'string' ? [`--${flag}`, '1'] : [`--${flag}`]
+
+/**
+ * The table's refusals: each flag of a Step on each Route without that Step,
+ * and each Route without one flag its Steps need, given the others.
+ */
+const getRouteFlagRefusals = () =>
+	ROUTE_KINDS.flatMap((kind) => {
+		const { name, steps } = ROUTES[kind]
+		const routeSteps: ReadonlyArray<StepName> = steps
+		const refuse = (cause: string, options: Array<string>, error: string): Refusal => [
+			cause,
+			VALID_SPECIFICATION,
+			['--route', name, ...options],
+			new RegExp(error),
+		]
+		const requiredFlags = getFlags(routeSteps).filter(({ required }) => required)
+		const otherSteps = STEP_NAMES.filter((stepName) => !routeSteps.includes(stepName))
+		return [
+			...getFlags(otherSteps).map((stepFlag) => {
+				const { flag, label } = stepFlag
+				const error = `--${flag} is a ${label} flag, and --route ${name} has no ${label} Step`
+				return refuse(`--${flag} on the ${name} Route`, getFlagOptions(stepFlag), error)
+			}),
+			...requiredFlags.map(({ flag, label }) => {
+				const otherOptions = requiredFlags.filter((other) => other.flag !== flag).flatMap(getFlagOptions)
+				const error = `--route ${name} needs --${flag}, for its ${label} Step`
+				return refuse(`the ${name} Route without --${flag}`, otherOptions, error)
+			}),
+		]
+	})
+
 // Each refusal happens before `ask` reads a keypair or uploads anything.
-const refusals: Array<[string, unknown, Array<string>, RegExp]> = [
+const refusals: Array<Refusal> = [
 	[
 		'a Specification that breaks the rules',
 		{ ...VALID_SPECIFICATION, outcomes: [{ name: 'Yes' }, { name: ' yes ' }] },
@@ -82,13 +128,13 @@ const refusals: Array<[string, unknown, Array<string>, RegExp]> = [
 		'a missing Route',
 		VALID_SPECIFICATION,
 		[],
-		/--route must be independent-panel, reviewed-panel or trusted-attester/,
+		ROUTE_REFUSAL,
 	],
 	[
 		'an unknown Route',
 		VALID_SPECIFICATION,
 		['--route', 'key'],
-		/--route must be independent-panel, reviewed-panel or trusted-attester/,
+		ROUTE_REFUSAL,
 	],
 	[
 		'a minimum confidence that is not a whole number',
@@ -96,44 +142,13 @@ const refusals: Array<[string, unknown, Array<string>, RegExp]> = [
 		['--route', 'independent-panel', '--minimum-confidence', '67.9'],
 		new RegExp(`--minimum-confidence must be a whole number from ${MIN_MINIMUM_CONFIDENCE} to ${MAX_MINIMUM_CONFIDENCE}`),
 	],
-	...[['--reviewer', REVIEWER], ['--reviewer-can-overrule'], ['--review-window', '3600']].map(
-		(reviewOption): [string, unknown, Array<string>, RegExp] => [
-			`${reviewOption[0]} on the Independent panel`,
-			VALID_SPECIFICATION,
-			['--route', 'independent-panel', ...reviewOption],
-			/--reviewer, --reviewer-can-overrule and --review-window need --route reviewed-panel/,
-		],
-	),
 	[
-		'the Reviewed panel without a Reviewer',
+		'a Reviewer that is not an address',
 		VALID_SPECIFICATION,
-		['--route', 'reviewed-panel', '--reviewer-can-overrule', '--review-window', '3600'],
-		/--route reviewed-panel needs --reviewer/,
+		['--route', 'reviewed-panel', '--reviewer', 'alice'],
+		/--reviewer must be an address/,
 	],
-	[
-		'the Trusted attester without an Attester',
-		VALID_SPECIFICATION,
-		['--route', 'trusted-attester'],
-		/--route trusted-attester needs --attester/,
-	],
-	...[
-		['--attempt-interval', '3600'],
-		['--minimum-confidence', '90'],
-		['--reviewer', REVIEWER],
-		['--reviewer-can-overrule'],
-		['--review-window', '3600'],
-	].map((flag): [string, unknown, Array<string>, RegExp] => [
-		`${flag[0]} on the Trusted attester`,
-		VALID_SPECIFICATION,
-		['--route', 'trusted-attester', '--attester', ATTESTER, ...flag],
-		/--route trusted-attester takes no Panel or Review flags/,
-	]),
-	...['independent-panel', 'reviewed-panel'].map((route): [string, unknown, Array<string>, RegExp] => [
-		`--attester on ${route}`,
-		VALID_SPECIFICATION,
-		['--route', route, '--reviewer', REVIEWER, '--attester', ATTESTER],
-		/--attester needs --route trusted-attester/,
-	]),
+	...getRouteFlagRefusals(),
 ]
 
 for (const [cause, specification, options, error] of refusals) {

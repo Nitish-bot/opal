@@ -7,7 +7,8 @@ import { parseArgs } from 'node:util'
 import { address, createKeyPairSignerFromBytes } from '@solana/kit'
 import { answer, MAX_OUTCOME_COUNT } from '../opal-client'
 import { exitWithError, getRpcSubscriptionsUrl, readKeypair, SIGNER_OPTIONS } from './cli'
-import { attest, connectToSolana } from './opal'
+import { connectToSolana } from './opal'
+import { STEPS } from './routes'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: SIGNER_OPTIONS })
 
@@ -29,5 +30,7 @@ if (positionals.length !== 2) {
 const attesterAnswer = parseAnswer(positionals[1])
 const attester = await createKeyPairSignerFromBytes(await readKeypair(options.keypair))
 const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
-const signature = await attest(solana, attester, address(positionals[0]), attesterAnswer)
+const signature = await solana.sendTransaction(attester, [
+	STEPS.attest.actions.attest(attester, address(positionals[0]), attesterAnswer),
+])
 console.log(`Attested in transaction ${signature}`)

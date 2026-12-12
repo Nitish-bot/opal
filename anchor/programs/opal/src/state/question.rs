@@ -100,6 +100,13 @@ impl Question {
         self.final_at.is_some_and(|final_at| now >= final_at)
     }
 
+    /// The Answer to settle on: `Some` once it is final at `now`, and `None`
+    /// while the Question is Pending or before `final_at`. An Integrator's
+    /// program settles from this alone.
+    pub fn get_final_answer(&self, now: i64) -> Option<Answer> {
+        self.answer.filter(|_| self.is_final(now))
+    }
+
     /// The Panel configuration, the defaults if the Integrator gave none.
     /// Refuses unless the Route has a Panel Step.
     pub fn get_panel_config(&self) -> Result<PanelConfig> {
