@@ -4,7 +4,7 @@
       <span>Opal is open source.</span>
       <a href="https://github.com/jewl-labs/opal">Code on GitHub</a>
     </p>
-    <a class="footer-word sweep" href="/" aria-label="Opal, home">Opal</a>
+    <a class="footer-word" href="/" aria-label="Opal, home">Opal</a>
   </div>
 </footer>
 
@@ -31,7 +31,6 @@
     margin-block: -12px;
   }
 
-  /* Flat Ink type. On hover a band of Light passes through the letters. */
   .footer-word {
     font-family: var(--font-display);
     display: block;
@@ -44,9 +43,6 @@
     letter-spacing: -0.05em;
     text-decoration: none;
     color: var(--ink);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
   }
 
   .footer-line a:is(:hover, :focus-visible) {
@@ -55,11 +51,5 @@
 
   a:active {
     opacity: 0.7;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .footer-word:is(:hover, :focus-visible) {
-      background-position: 50% 0;
-    }
   }
 </style>

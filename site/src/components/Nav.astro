@@ -7,7 +7,7 @@ const path = Astro.url.pathname.replace(/\/$/, "");
 <header class="nav">
   <nav class="nav-pill" aria-label="Main">
     <a class="nav-home" href="/" aria-current={path === "" ? "page" : undefined} aria-label="Opal, home">
-      <span class="sweep"></span>
+      <img src="/opal.svg" width="201" height="50" alt="" />
     </a>
     <ul>
       {
@@ -18,7 +18,7 @@ const path = Astro.url.pathname.replace(/\/$/, "");
               href={href}
               aria-current={path.startsWith(href) ? "page" : undefined}
             >
-              <span>{label}</span>
+              {label}
             </a>
           </li>
         ))
@@ -83,21 +83,10 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     border-radius: 0.25rem;
   }
 
-  .sweep {
+  .nav-home img {
     display: block;
     width: clamp(7rem, 15vw, 9rem);
-    aspect-ratio: 4;
-    mask: url(/opal.svg) center / contain no-repeat;
-    forced-color-adjust: none;
-    background-image: linear-gradient(
-      105deg,
-      currentColor 44%,
-      var(--light-lilac) 49%,
-      var(--light-pink) 51%,
-      currentColor 56%
-    );
-    background-size: 220% 100%;
-    transition: background-position 280ms ease-out;
+    height: auto;
   }
 
   li a {
@@ -112,30 +101,14 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     padding-inline: 1.375rem;
   }
 
-  li a span {
-    background-image: linear-gradient(var(--underline, currentColor), var(--underline, currentColor));
-    background-size: 0% 2px;
-    background-position: center bottom;
-    background-repeat: no-repeat;
-    transition: background-size 140ms ease-out;
+  li a:not(.button)[aria-current="page"],
+  li a:is(:hover, :focus-visible) {
+    text-decoration-line: underline;
+    text-underline-offset: 0.2em;
   }
 
-  li a:where(:not(.button))[aria-current="page"] span {
-    background-size: 100% 1px;
-  }
-
-  li .button:is(:hover, :focus-visible) {
-    text-decoration: none;
-  }
-
-  li a:is(:hover, :focus-visible) span {
-    background-size: 100% 2px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .nav-home:is(:hover, :focus-visible) {
-      opacity: 0.75;
-    }
+  li a:is(:hover, :focus-visible) {
+    text-decoration-thickness: 2px;
   }
 
   a:active {
@@ -153,7 +126,7 @@ const path = Astro.url.pathname.replace(/\/$/, "");
       gap: 0;
     }
 
-    .sweep {
+    .nav-home img {
       width: clamp(5.375rem, 28vw, 7rem);
     }
 

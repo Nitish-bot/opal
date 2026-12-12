@@ -88,7 +88,6 @@ h1#_top {
   background-origin: content-box;
   background-clip: content-box;
   background-repeat: no-repeat;
-  transition: background-size 250ms ease;
 }
 
 .sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)):hover,
