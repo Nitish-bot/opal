@@ -13,6 +13,7 @@ export * from "./configParams";
 export * from "./decider";
 export * from "./panelConfig";
 export * from "./questionState";
+export * from "./report";
 export * from "./reviewConfig";
 export * from "./route";
 export * from "./routeConfig";

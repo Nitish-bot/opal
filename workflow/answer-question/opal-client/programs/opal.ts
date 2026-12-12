@@ -155,6 +155,7 @@ export enum OpalEvent {
   AttemptRequested,
   Finalized,
   Overruled,
+  ReportAccepted,
   Vetoed,
 }
 
@@ -205,6 +206,17 @@ export function identifyOpalEvent(
     )
   ) {
     return OpalEvent.Overruled;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([145, 20, 109, 239, 250, 220, 112, 36]),
+      ),
+      0,
+    )
+  ) {
+    return OpalEvent.ReportAccepted;
   }
   if (
     containsBytes(
