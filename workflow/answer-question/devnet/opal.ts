@@ -20,8 +20,10 @@ import {
 	sendAndConfirmTransactionFactory,
 	setTransactionMessageFeePayerSigner,
 	setTransactionMessageLifetimeUsingBlockhash,
+	isSome,
 	type Signature,
 	signTransactionMessageWithSigners,
+	unwrapOption,
 } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
@@ -31,6 +33,8 @@ import {
 	getInitializeRouteSettingsInstructionAsync,
 	getRequestAttemptInstruction,
 	isOpalError,
+	type Question,
+	QuestionState,
 	MAX_DEADLINE_AFTER_ASK_TIME,
 	MIN_DEADLINE_AFTER_ASK_TIME,
 	OPAL_ERROR__ASK_TIME_IN_PAST,
@@ -39,6 +43,7 @@ import {
 	type SpecificationArgs,
 } from '../opal-client'
 import { ensureError } from '../errors'
+import { getMinimumConfidence, type QuestionView } from '../opal'
 import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
 import { findRouteAccount, ROUTE_KINDS } from './routes'
 
@@ -86,6 +91,21 @@ export const connectToSolana = (rpcUrl: string, rpcSubscriptionsUrl: string) => 
 	}
 
 	return { rpc, sendTransaction, fund, createFundedSigner }
+}
+
+/** Fills the Attempt run's view of a Question, which the runner also reads, from the Kit client's. */
+export const getQuestionView = (question: Question): QuestionView => {
+	const attempts = unwrapOption(question.attempts)
+	const { route } = question
+	return {
+		pending: question.state === QuestionState.Pending,
+		openRequestNumber: attempts !== null && isSome(attempts.requestedAt) ? attempts.requestNumber : null,
+		askTime: question.askTime,
+		deadline: question.deadline,
+		outcomeCount: question.outcomeCount,
+		specification: question.specification,
+		minimumConfidence: getMinimumConfidence('panel' in route ? unwrapOption(route.panel) : null),
+	}
 }
 
 /** The bytes Opal's Config stores for a workflow name: the first 10 hex characters of its SHA-256. */
