@@ -76,19 +76,21 @@ for (const route of ROUTE_KINDS) {
 			expectCreated(chain, route, instruction)
 		})
 
-		test("creation charges the Route's Fee as the Admin last set it", async () => {
-			const chain = await createChain()
-			const fee = ROUTES[route].fee + 1n
-			const update = await getUpdateRouteSettingsInstructionAsync({
-				admin: chain.admin,
-				routeSettings: ROUTE_ACCOUNTS[route],
-				params: { fee },
-			})
-			chain.send([update])
-			const payer = chain.createPayer(fee)
-			await chain.ask({ route, payer })
-			expect(chain.getTokenBalance(payer.tokenAccount)).toBe(0n)
-			expect(chain.getTokenBalance(chain.treasury)).toBe(fee)
+		// A zero Fee, as on devnet, needs no USDC from the payer.
+		test("creation charges the Route's Fee as the Admin last set it, zero included", async () => {
+			for (const fee of [ROUTES[route].fee + 1n, 0n]) {
+				const chain = await createChain()
+				const update = await getUpdateRouteSettingsInstructionAsync({
+					admin: chain.admin,
+					routeSettings: ROUTE_ACCOUNTS[route],
+					params: { fee },
+				})
+				chain.send([update])
+				const payer = chain.createPayer(fee)
+				await chain.ask({ route, payer })
+				expect(chain.getTokenBalance(payer.tokenAccount)).toBe(0n)
+				expect(chain.getTokenBalance(chain.treasury)).toBe(fee)
+			}
 		})
 
 		test("creation fails when the payer can't pay the Fee", async () => {
