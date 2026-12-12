@@ -86,6 +86,15 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     background-size: 0 1px, calc(100% - 2 * var(--pad)) 2px;
   }
 
+  .nav-home:is(:hover, :focus-visible) {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  a:active {
+    opacity: 0.7;
+  }
+
   @media (max-width: 420px) {
     .nav-pill {
       padding-left: 1rem;

@@ -13,6 +13,7 @@
     "@astrojs/starlight": "0.42.11",
     "@fontsource-variable/geist-mono": "5.2.8",
     "@fontsource/alegreya-sans": "5.2.8",
+    "@hugeicons/core-free-icons": "4.4.0",
     "astro": "7.3.8",
     "gsap": "3.14.2",
     "lenis": "1.2.3",

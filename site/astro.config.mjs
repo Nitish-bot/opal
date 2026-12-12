@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import { adobeKit } from "./src/lib/fonts.ts";
@@ -6,6 +7,20 @@ import { feed } from "./src/lib/feed.ts";
 export default defineConfig({
   site: "https://opalhq.xyz",
   output: "static",
+  // Starlight imports its icon renderer directly, outside the component overrides.
+  vite: {
+    plugins: [
+      {
+        name: "opal-starlight-icons",
+        enforce: "pre",
+        resolveId(source, importer) {
+          if (source === "../user-components/Icon.astro" && importer?.includes("/@astrojs/starlight/")) {
+            return fileURLToPath(new URL("./src/components/StrokeIcon.astro", import.meta.url));
+          }
+        },
+      },
+    ],
+  },
   integrations: [
     starlight({
       title: "Opal",

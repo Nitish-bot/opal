@@ -124,3 +124,34 @@ h1#_top {
     animation: none !important;
   }
 }
+
+/* These controls bypass Starlight's Icon component. */
+.sl-anchor-icon > svg {
+  background: currentColor;
+  mask: url("/icons/link.svg") center / contain no-repeat;
+}
+
+.sl-anchor-icon > svg > path {
+  display: none;
+}
+
+#starlight__search .pagefind-ui__form::before {
+  mask-image: url("/icons/magnifier.svg");
+}
+
+#starlight__search .pagefind-ui__search-clear::before {
+  mask-image: url("/icons/close.svg");
+}
+
+#starlight__search .pagefind-ui__result-inner > .pagefind-ui__result-title::before {
+  mask: url("/icons/file.svg") center / contain no-repeat;
+}
+
+.isMobile a[aria-current="true"]::after {
+  mask-image: url("/icons/tick.svg");
+}
+
+.expressive-code {
+  --ec-frm-copyIcon: url("/icons/copy.svg");
+  --ec-frm-trmIcon: url("/icons/terminal.svg");
+}

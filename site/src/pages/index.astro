@@ -1,4 +1,6 @@
 ---
+import DocsLink from "../components/DocsLink.astro";
+import StrokeIcon from "../components/StrokeIcon.astro";
 import Base from "../layouts/Base.astro";
 import Prism from "../components/Prism.astro";
 import Routes from "../components/Routes.astro";
@@ -141,7 +143,7 @@ const faq = [
       <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
       <h1>A programmable resolution engine for markets on Solana</h1>
       <div class="actions">
-        <a class="button button-primary" href="/docs">Read the docs</a>
+        <DocsLink />
         <a class="button" href="/contact">Contact us</a>
       </div>
     </div>
@@ -174,7 +176,7 @@ const faq = [
           outcome, then settle as soon as the answer is final.
         </p>
         <div class="actions">
-          <a class="button button-light" href="/docs">Read the docs</a>
+          <DocsLink light />
         </div>
       </div>
       <figure class="example">
@@ -256,7 +258,7 @@ const faq = [
       {
         faq.map((item) => (
           <details>
-            <summary>{item.q}</summary>
+            <summary>{item.q}<StrokeIcon name="add" /></summary>
             <p>{item.a}</p>
           </details>
         ))
@@ -267,7 +269,7 @@ const faq = [
   <section class="close wrap" aria-labelledby="close">
     <h2 id="close" data-reveal>Pick how your next question gets its answer</h2>
     <div class="actions">
-      <a class="button button-primary" href="/docs">Read the docs</a>
+      <DocsLink />
       <a class="button" href="/contact">Contact us</a>
     </div>
   </section>
@@ -409,12 +411,6 @@ const faq = [
     color: rgb(255 255 255 / 0.7);
   }
 
-  .button-light {
-    color: var(--ink);
-    border-color: var(--paper);
-    background: var(--paper);
-  }
-
   /* The code catches Light along its top edge. */
   .code {
     position: relative;
@@ -522,14 +518,17 @@ const faq = [
     display: none;
   }
 
-  summary::after {
-    content: "+";
-    font-family: var(--font-mono);
-    font-weight: 400;
+  summary :global(svg) {
+    flex-shrink: 0;
     transition: transform 200ms ease;
   }
 
-  details[open] summary::after {
+  summary:is(:hover, :active) {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  details[open] summary :global(svg) {
     transform: rotate(45deg);
   }
 
