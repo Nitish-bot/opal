@@ -1,34 +1,21 @@
 ---
-import {
-  ArrowRight02Icon,
-  ArrowUpRight01Icon,
-  BookOpen01Icon,
-  Mail01Icon,
-  Moon02Icon,
-  RssIcon,
-  Sun03Icon,
-} from "@hugeicons/core-free-icons";
-
-const icons = {
-  arrow: ArrowRight02Icon,
-  external: ArrowUpRight01Icon,
-  book: BookOpen01Icon,
-  mail: Mail01Icon,
-  moon: Moon02Icon,
-  rss: RssIcon,
-  sun: Sun03Icon,
-};
+import { icons } from "../lib/icons";
 
 interface Props {
   name: keyof typeof icons;
   size?: string;
+  class?: string;
+  label?: string;
 }
 
-const { name, size = "1.25em" } = Astro.props;
+const { name, label, size = "1.25em" } = Astro.props;
 ---
 
 <svg
-  aria-hidden="true"
+  class={Astro.props.class}
+  aria-hidden={label ? undefined : "true"}
+  aria-label={label}
+  role={label ? "img" : undefined}
   focusable="false"
   width={size}
   height={size}

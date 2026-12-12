@@ -263,7 +263,7 @@ const faq = [
       {
         faq.map((item) => (
           <details>
-            <summary>{item.q}</summary>
+            <summary>{item.q}<StrokeIcon name="add" /></summary>
             <p>{item.a}</p>
           </details>
         ))
@@ -531,14 +531,17 @@ const faq = [
     display: none;
   }
 
-  summary::after {
-    content: "+";
-    font-family: var(--font-mono);
-    font-weight: 400;
+  summary :global(svg) {
+    flex-shrink: 0;
     transition: transform 200ms ease;
   }
 
-  details[open] summary::after {
+  summary:is(:hover, :active) {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  details[open] summary :global(svg) {
     transform: rotate(45deg);
   }
 
