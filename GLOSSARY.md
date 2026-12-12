@@ -124,6 +124,10 @@ _Avoid_: Retry, round
 A call asking for an **Attempt**. It has a number. An **Uncounted run** closes it, so the next request can be made at once. A run that dies inside CRE before reporting leaves it without a report, and after 60 seconds without one the next request renews it. It becomes a counted Attempt only when Opal accepts an **Attempt result** for it. A **Question** gets at most 10 Attempt requests, renewals included. The request after the tenth gives it a **Void** **Answer** decided by `RequestsExceeded`, which is Opal's fault, not the **Integrator**'s or the **Panel**'s.
 _Avoid_: Job, trigger
 
+**Attempt run**:
+What the workflow decides for one **Attempt request**: to stop without a report when Opal would ignore one, or to report an **Uncounted run**, no **Answer** or an **Outcome**. It is the workflow's code free of CRE, which its host hands the means of reading the **Question**, the time, fetching the **Specification** and asking the **Panel**. CRE hosts it on devnet and in production; Bun hosts it only in local tests.
+_Avoid_: Job, execution
+
 **Attempt result**:
 The report for a run that went in full and as intended: its **Attempt request**'s number and an Answer byte, an **Outcome** index or `NO_ANSWER` for no **Answer**. Opal counts the **Attempt** and posts any Answer it names.
 _Avoid_: Verdict, result report
