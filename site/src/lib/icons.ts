@@ -23,7 +23,7 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 
-export const icons = {
+const icons = {
   "right-arrow": ArrowRight02Icon,
   "right-caret": ArrowRight01Icon,
   add: Add01Icon,
@@ -47,3 +47,18 @@ export const icons = {
   x: NewTwitterIcon,
 "left-arrow": ArrowLeft02Icon,
 };
+
+export type IconName = keyof typeof icons;
+
+export const strokeAttributes = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "1.5",
+  "stroke-linecap": "round",
+  "stroke-linejoin": "round",
+};
+
+export function iconPaths(name: IconName) {
+  return icons[name].map(([, attrs]) => attrs.d);
+}
