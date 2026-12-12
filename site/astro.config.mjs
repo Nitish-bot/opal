@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import { adobeKit } from "./src/lib/fonts.ts";
 import { feed } from "./src/lib/feed.ts";
 
 export default defineConfig({
@@ -14,8 +15,8 @@ export default defineConfig({
       // the 404 route for all of them.
       disable404Route: true,
       head: [
-        { tag: "link", attrs: { rel: "preconnect", href: "https://use.typekit.net", crossorigin: "" } },
-        { tag: "link", attrs: { rel: "stylesheet", href: "https://use.typekit.net/dxs8xrg.css" } },
+        { tag: "link", attrs: { rel: "preconnect", href: adobeKit.origin, crossorigin: "" } },
+        { tag: "link", attrs: { rel: "stylesheet", href: adobeKit.href } },
         { tag: "meta", attrs: { property: "og:image", content: "https://opalhq.xyz/share.png" } },
         { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
         { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
