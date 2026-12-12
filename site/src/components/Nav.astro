@@ -13,7 +13,11 @@ const path = Astro.url.pathname.replace(/\/$/, "");
       {
         navLinks.map(({ href, label }) => (
           <li>
-            <a class:list={{ button: href === "/contact", "button-primary": href === "/contact" }} href={href} aria-current={path.startsWith(href) ? "page" : undefined}>
+            <a
+              class={href === "/contact" ? "button button-primary" : undefined}
+              href={href}
+              aria-current={path.startsWith(href) ? "page" : undefined}
+            >
               {label}
             </a>
           </li>

@@ -123,12 +123,14 @@ pre {
   transition: background-position 1.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.sweep:focus-visible {
+a:focus-visible .sweep,
+a.sweep:focus-visible {
   background-position: 0 0;
 }
 
 @media (hover: hover) {
-  .sweep:hover {
+  a:hover .sweep,
+  a.sweep:hover {
     background-position: 0 0;
   }
 }
