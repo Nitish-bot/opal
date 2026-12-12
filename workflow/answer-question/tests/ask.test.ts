@@ -34,48 +34,44 @@ const runAsk = async (specification: unknown, options: Array<string> = []) => {
 
 type Refusal = [cause: string, specification: unknown, options: Array<string>, error: RegExp]
 
+const getFlags = (stepNames: ReadonlyArray<StepName>) =>
+	stepNames.flatMap((stepName) => {
+		const { label, flags } = STEPS[stepName]
+		return Object.entries<Flag>(flags).map(([flag, type]) => ({ flag, label, ...type }))
+	})
+
+// `ask` makes these checks before it reads any flag's value, so any value will do.
+const getFlagOptions = ({ flag, type }: { flag: string; type: Flag['type'] }) =>
+	type === 'string' ? [`--${flag}`, '1'] : [`--${flag}`]
+
 /**
- * The refusals of the table of Routes and Steps: each flag of a Step on each
- * Route without that Step, and each Route without a flag its Steps need, given
- * the rest. `ask` makes both checks before it reads any flag's value, so any
- * value will do.
+ * The table's refusals: each flag of a Step on each Route without that Step,
+ * and each Route without one flag its Steps need, given the others.
  */
 const getRouteFlagRefusals = () =>
 	ROUTE_KINDS.flatMap((kind) => {
 		const { name, steps } = ROUTES[kind]
 		const routeSteps: ReadonlyArray<StepName> = steps
-		const getFlags = (stepName: StepName) => Object.entries<Flag>(STEPS[stepName].flags)
-		const getFlagOptions = (flag: string, { type }: Flag) => (type === 'string' ? [`--${flag}`, '1'] : [`--${flag}`])
-		const requiredFlags = routeSteps.flatMap((stepName) => getFlags(stepName).filter(([, { required }]) => required))
-		return STEP_NAMES.flatMap((stepName) => {
-			const { label } = STEPS[stepName]
-			return getFlags(stepName).flatMap(([flag, flagType]): Array<Refusal> => {
-				if (!routeSteps.includes(stepName)) {
-					return [
-						[
-							`--${flag} on the ${name} Route`,
-							VALID_SPECIFICATION,
-							['--route', name, ...getFlagOptions(flag, flagType)],
-							new RegExp(`--${flag} is a ${label} flag, and --route ${name} has no ${label} Step`),
-						],
-					]
-				}
-				if (flagType.required) {
-					const otherRequiredOptions = requiredFlags
-						.filter(([requiredFlag]) => requiredFlag !== flag)
-						.flatMap(([requiredFlag, requiredType]) => getFlagOptions(requiredFlag, requiredType))
-					return [
-						[
-							`the ${name} Route without --${flag}`,
-							VALID_SPECIFICATION,
-							['--route', name, ...otherRequiredOptions],
-							new RegExp(`--route ${name} needs --${flag}, for its ${label} Step`),
-						],
-					]
-				}
-				return []
-			})
-		})
+		const refuse = (cause: string, options: Array<string>, error: string): Refusal => [
+			cause,
+			VALID_SPECIFICATION,
+			['--route', name, ...options],
+			new RegExp(error),
+		]
+		const requiredFlags = getFlags(routeSteps).filter(({ required }) => required)
+		const otherSteps = STEP_NAMES.filter((stepName) => !routeSteps.includes(stepName))
+		return [
+			...getFlags(otherSteps).map((stepFlag) => {
+				const { flag, label } = stepFlag
+				const error = `--${flag} is a ${label} flag, and --route ${name} has no ${label} Step`
+				return refuse(`--${flag} on the ${name} Route`, getFlagOptions(stepFlag), error)
+			}),
+			...requiredFlags.map(({ flag, label }) => {
+				const otherOptions = requiredFlags.filter((other) => other.flag !== flag).flatMap(getFlagOptions)
+				const error = `--route ${name} needs --${flag}, for its ${label} Step`
+				return refuse(`the ${name} Route without --${flag}`, otherOptions, error)
+			}),
+		]
 	})
 
 // Each refusal happens before `ask` reads a keypair or uploads anything.
