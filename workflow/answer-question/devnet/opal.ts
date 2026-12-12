@@ -1,5 +1,5 @@
-// Acts as Opal's Admin, as an Integrator and as an Attester, on devnet or on the tests' Surfpool
-// fork of it, through the Solana Kit client generated from Opal's IDL.
+// Acts as Opal's Admin, as an Integrator and as an Attester on devnet, through
+// the Solana Kit client generated from Opal's IDL.
 import { CryptoHasher } from 'bun'
 import { getCreateAssociatedTokenIdempotentInstructionAsync, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token'
 import {
@@ -50,7 +50,7 @@ import { findRouteAccount, ROUTE_KINDS } from './routes'
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
 
 // CRE's simulator always reports this workflow owner.
-export const SIMULATOR_WORKFLOW_OWNER = new Uint8Array(20).fill(0xaa)
+const SIMULATOR_WORKFLOW_OWNER = new Uint8Array(20).fill(0xaa)
 
 // Enough for every transaction the tests send, and for the simulator's report.
 const AIRDROP_AMOUNT = lamports(10_000_000_000n)
@@ -109,7 +109,7 @@ export const getQuestionView = (question: Question): QuestionView => {
 }
 
 /** The bytes Opal's Config stores for a workflow name: the first 10 hex characters of its SHA-256. */
-export const encodeWorkflowName = (workflowName: string) =>
+const encodeWorkflowName = (workflowName: string) =>
 	new TextEncoder().encode(new CryptoHasher('sha256').update(workflowName).digest('hex').slice(0, 10))
 
 const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Address) => {

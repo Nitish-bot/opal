@@ -10,13 +10,3 @@ devnet-settings:
     workflow-path: "./main.ts"
     config-path: "./config.devnet.json"
     secrets-path: "../secrets.yaml"
-
-# A local Surfpool validator forked from devnet. The integration tests pass
-# their own config with --config, pointing at their stub servers.
-local-settings:
-  user-workflow:
-    workflow-name: "answer-question"
-  workflow-artifacts:
-    workflow-path: "./main.ts"
-    config-path: "./config.devnet.json"
-    secrets-path: "../secrets.yaml"

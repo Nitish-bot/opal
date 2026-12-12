@@ -1,8 +1,7 @@
 // The Attempt run: what the workflow decides for one Attempt request. It calls
 // no CRE function and avoids `node:crypto`, `crypto.subtle` and `Buffer`, as
-// CRE's QuickJS runtime requires: its host hands it the means of reaching the
-// outside world. main.ts hosts it in CRE, and tests/bun-host.ts in Bun for
-// local tests.
+// CRE's QuickJS runtime requires: its host, main.ts, hands it the means of
+// reaching the outside world.
 import type { Address } from '@solana/addresses'
 import { type Fetched, fetchSpecificationFile } from './arweave'
 import { buildDecisionsRequest, type DecisionsRequest, getAnswerByte, parseDecisions } from './decisions'
