@@ -1,7 +1,7 @@
 //! Test-only: stands in for an Integrator's program, creating Opal Questions
 //! by forwarding Opal's creation instruction through a CPI that its PDA signs
-//! as the creator, and posting Answers through a CPI that another of its PDAs
-//! signs as the Attester.
+//! as the creator, posting Answers through a CPI that another of its PDAs
+//! signs as the Attester, and settling on a Question's final Answer.
 
 use {
     anchor_lang::{
@@ -14,7 +14,7 @@ use {
             CreateQuestionAccountConstraints as OpalAccounts,
         },
         program::Opal,
-        Answer,
+        Answer, Question,
     },
 };
 
@@ -83,6 +83,17 @@ pub mod opal_test_caller {
             answer,
         )
     }
+
+    /// Stands in for an Integrator settling its market: refuses until the
+    /// Question's Answer is final, then returns that Answer.
+    pub fn settle(context: Context<SettleAccountConstraints>) -> Result<Answer> {
+        let now = Clock::get()?.unix_timestamp;
+        context
+            .accounts
+            .question
+            .get_final_answer(now)
+            .ok_or_else(|| TestCallerError::AnswerNotFinal.into())
+    }
 }
 
 /// Opal checks every account but the creator, so they pass through unchecked.
@@ -135,4 +146,18 @@ pub struct AttestAccountConstraints<'info> {
     pub question: UncheckedAccount<'info>,
 
     pub opal_program: Program<'info, Opal>,
+}
+
+/// `Account` checks that Opal owns the account and that it is a Question. An
+/// Integrator's program also checks that it is the Question tied to its market,
+/// which this test caller has none of.
+#[derive(Accounts)]
+pub struct SettleAccountConstraints<'info> {
+    pub question: Account<'info, Question>,
+}
+
+#[error_code]
+pub enum TestCallerError {
+    #[msg("The Question's Answer isn't final")]
+    AnswerNotFinal,
 }

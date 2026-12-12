@@ -11,8 +11,8 @@ use {
         assert_refused, get_config_address, get_route_settings_address,
         question::{
             build_create_question_instruction, create_payer, create_question,
-            create_yes_no_arguments, get_question_address, get_test_routes, set_up_with_zero_fees,
-            trusted_attester, CreationArguments, Payer, ASK_TIME,
+            create_yes_no_arguments, get_question_address, get_test_routes,
+            set_up_with_test_caller, trusted_attester, CreationArguments, Payer, ASK_TIME,
         },
         TestEnv,
     },
@@ -20,20 +20,6 @@ use {
     opal_test_caller::{ATTESTER_SEED, CREATOR_SEED},
     solana_signer::Signer,
 };
-
-fn set_up_with_test_caller() -> TestEnv {
-    let mut env = set_up_with_zero_fees();
-    env.svm
-        .add_program(
-            opal_test_caller::ID,
-            include_bytes!(concat!(
-                env!("CARGO_TARGET_TMPDIR"),
-                "/../deploy/opal_test_caller.so"
-            )),
-        )
-        .unwrap();
-    env
-}
 
 /// Builds the test caller's instruction that forwards Opal's `create_question`
 /// for `arguments`, with the caller's creator PDA as the creator.
