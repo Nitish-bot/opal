@@ -101,12 +101,18 @@ You need Bun, Surfpool and `anchor build` run beforehand. The tests that use the
 
 The workflow pins `@chainlink/cre-sdk` to 1.23.0: with CRE CLI v1.42.0, which the fork builds on, a workflow built on SDK 1.24.0 registers no triggers in the simulator, which fails with "no workflow triggers found" ([smartcontractkit/cre-sdk-typescript#345](https://github.com/smartcontractkit/cre-sdk-typescript/issues/345)).
 
-The tests make up their own Parallel API key and set `PARALLEL_API_KEY` for the simulator, which never reads `workflow/.env`, so a real key there doesn't reach them. Without the fork's build or those variables, the simulator's tests are skipped with a message saying what is missing; the Bun-hosted tests still run. From `workflow/answer-question/`:
+The tests make up their own Parallel API key and set `PARALLEL_API_KEY` for the simulator, which never reads `workflow/.env`, so a real key there doesn't reach them. `bun run test` builds the fork first, so it needs Go and the `cre-cli/` submodule. With the build but without those variables, the simulator's tests are skipped with a message saying what is missing. From `workflow/answer-question/`:
 
 ```
 bun install
 bun run typecheck
 bun run test
+```
+
+Without the fork, run the tests that need no simulator directly with Bun, which builds nothing:
+
+```
+bun test --timeout 600000 tests/verdicts.test.ts tests/specification.test.ts tests/ask.test.ts tests/attest.test.ts tests/initialize-config.test.ts
 ```
 
 The Solana Kit client for Opal that the tests and the devnet tooling use, in `opal-client/`, is generated from the IDL by Codama. After the IDL changes, run `bun run generate-client` for it and `bun run generate-bindings` for the workflow's bindings.
