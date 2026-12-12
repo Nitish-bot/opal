@@ -1,5 +1,5 @@
 //! The Attempt request lifecycle: requesting an Attempt, judging a report,
-//! counting an Attempt, closing the request after an uncounted run, and
+//! counting an Attempt, closing the request after an Uncounted run, and
 //! closing the open request once an Answer is posted.
 
 use {
@@ -40,7 +40,6 @@ pub enum Report {
 }
 
 impl Report {
-    /// The number of the Attempt request the report answers.
     pub fn get_request_number(&self) -> u32 {
         match self {
             Report::AttemptResult { request_number, .. }
@@ -130,7 +129,7 @@ impl Attempts {
     }
 
     /// Closes the open request, if any, so no report for it changes the
-    /// Question. Posting any Answer and an uncounted run call it. It counts no
+    /// Question. Posting any Answer and an Uncounted run call it. It counts no
     /// Attempt and leaves the Attempt interval running from the last counted
     /// Attempt, so a new request can follow at once.
     pub fn close_request(&mut self) {

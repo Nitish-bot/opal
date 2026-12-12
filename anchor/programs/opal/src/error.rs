@@ -30,7 +30,7 @@ pub enum OpalError {
     WrongWorkflowOwner,
     #[msg("The report came from a workflow name the Config doesn't trust")]
     WrongWorkflowName,
-    #[msg("The report isn't a Report: an Attempt result or an uncounted run")]
+    #[msg("The report isn't a Report: an Attempt result or an Uncounted run")]
     InvalidReport,
     #[msg("The Question's Outcome count is out of range")]
     InvalidOutcomeCount,

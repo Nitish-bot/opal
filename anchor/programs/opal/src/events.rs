@@ -45,7 +45,7 @@ pub struct AnswerPosted {
 }
 
 /// Emitted when Opal accepts a report for a Question's open Attempt request:
-/// an Attempt result, which counted an Attempt, or an uncounted run, after
+/// an Attempt result, which counted an Attempt, or an Uncounted run, after
 /// which a new request can be made at once.
 #[event]
 #[derive(PartialEq, Debug)]

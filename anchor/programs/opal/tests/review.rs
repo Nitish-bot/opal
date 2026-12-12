@@ -8,7 +8,9 @@ use {
     },
     common::{
         assert_refused,
-        attempt::{count_attempt, request_attempt, send_report, ATTEMPT_INTERVAL, DEADLINE},
+        attempt::{
+            count_attempt, request_attempt, send_attempt_result, ATTEMPT_INTERVAL, DEADLINE,
+        },
         get_error_code, get_events,
         question::{
             add_seconds, build_void_after_deadline_instruction, create_question,
@@ -183,7 +185,7 @@ fn a_veto_of_a_pending_question_is_final_and_a_later_report_changes_nothing() {
     );
     assert_answer(&env, &question, reviewer_answer(Answer::Void, ASK_TIME));
     let before = env.read_account::<Question>(&question);
-    send_report(&mut env, &question, &anyone, request_number, YES);
+    send_attempt_result(&mut env, &question, &anyone, request_number, YES);
     let answer_final = u32::from(OpalError::AnswerFinal);
     let result = veto(&mut env, &question, &reviewer);
     assert_eq!(get_error_code(result), answer_final);

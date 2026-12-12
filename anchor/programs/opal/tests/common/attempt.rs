@@ -59,7 +59,7 @@ pub fn request_attempt(
 /// Sends a report of either kind through the mock forwarder, and checks that
 /// the transaction succeeds, as it does whether Opal accepts or ignores the
 /// report.
-pub fn deliver_report(
+pub fn send_report(
     env: &mut TestEnv,
     question: &Pubkey,
     signer: &Keypair,
@@ -76,7 +76,7 @@ pub fn deliver_report(
 }
 
 /// Sends an Attempt result through the mock forwarder.
-pub fn send_report(
+pub fn send_attempt_result(
     env: &mut TestEnv,
     question: &Pubkey,
     signer: &Keypair,
@@ -87,27 +87,12 @@ pub fn send_report(
         request_number,
         answer,
     };
-    deliver_report(env, question, signer, report)
-}
-
-/// Sends an uncounted-run report through the mock forwarder.
-pub fn send_uncounted_run(
-    env: &mut TestEnv,
-    question: &Pubkey,
-    signer: &Keypair,
-    request_number: u32,
-) -> TransactionMetadata {
-    deliver_report(
-        env,
-        question,
-        signer,
-        Report::UncountedRun { request_number },
-    )
+    send_report(env, question, signer, report)
 }
 
 /// Requests an Attempt at `now` and reports it at the same time, which counts
 /// the Attempt.
 pub fn count_attempt(env: &mut TestEnv, question: &Pubkey, signer: &Keypair, now: i64, answer: u8) {
     let request_number = request_attempt(env, question, signer, now).unwrap();
-    send_report(env, question, signer, request_number, answer);
+    send_attempt_result(env, question, signer, request_number, answer);
 }

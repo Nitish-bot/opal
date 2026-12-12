@@ -7,7 +7,7 @@ use {
     },
     common::{
         attempt::{
-            count_attempt, request_attempt, send_report, send_uncounted_run, set_up_question,
+            count_attempt, request_attempt, send_attempt_result, send_report, set_up_question,
             ATTEMPT_INTERVAL, DEADLINE,
         },
         forwarder::{
@@ -93,7 +93,7 @@ fn assert_still_pending(env: &TestEnv, question: &Pubkey) {
     assert_eq!(stored.answer, None);
 }
 
-/// Sends an Attempt result with an Answer and an uncounted run for
+/// Sends an Attempt result with an Answer and an Uncounted run for
 /// `request_number`, and checks that Opal ignores both, as each transaction
 /// succeeds without a `ReportAccepted` event.
 fn send_ignored_reports(
@@ -103,8 +103,13 @@ fn send_ignored_reports(
     request_number: u32,
 ) {
     for transaction in [
-        send_report(env, question, transmitter, request_number, YES),
-        send_uncounted_run(env, question, transmitter, request_number),
+        send_attempt_result(env, question, transmitter, request_number, YES),
+        send_report(
+            env,
+            question,
+            transmitter,
+            Report::UncountedRun { request_number },
+        ),
     ] {
         assert!(get_events::<ReportAccepted>(&transaction).is_empty());
     }
@@ -114,29 +119,15 @@ fn send_ignored_reports(
 fn a_panel_answer_resolves_an_independent_panel_question_at_once() {
     let (mut env, question, transmitter) = set_up_open_request();
 
-    let instruction = build_forwarder_report_instruction(
-        &transmitter.pubkey(),
-        &MOCK_FORWARDER_STATE,
-        &question,
-        &CONFIGURED_WORKFLOW,
-        encode_report(Report::AttemptResult {
-            request_number: 1,
-            answer: NO,
-        }),
-    );
-    let transaction = env
-        .send_transaction(&[instruction], &[&transmitter])
-        .unwrap();
+    let report = Report::AttemptResult {
+        request_number: 1,
+        answer: NO,
+    };
+    let transaction = send_report(&mut env, &question, &transmitter, report);
 
     assert_eq!(
         get_events::<ReportAccepted>(&transaction),
-        vec![ReportAccepted {
-            question,
-            report: Report::AttemptResult {
-                request_number: 1,
-                answer: NO,
-            },
-        }]
+        vec![ReportAccepted { question, report }]
     );
     assert_eq!(
         get_events::<AnswerPosted>(&transaction),
@@ -240,6 +231,8 @@ fn reports_that_are_not_a_report_fail() {
     let (mut env, question, transmitter) = set_up_open_request();
     let attempt_result = encode_report(YES_FOR_REQUEST_1);
     let uncounted_run = encode_report(Report::UncountedRun { request_number: 1 });
+    // A report's first byte is its variant's index, and `Report` has two
+    // variants, so 2 names no kind.
     let unknown_kind = [&[2], &uncounted_run[1..]].concat();
 
     for report in [
@@ -269,14 +262,12 @@ fn an_uncounted_run_closes_the_request_without_counting_an_attempt() {
     let requested_at = ASK_TIME + ATTEMPT_INTERVAL;
     let request_number = request_attempt(&mut env, &question, &transmitter, requested_at).unwrap();
 
-    let transaction = send_uncounted_run(&mut env, &question, &transmitter, request_number);
+    let report = Report::UncountedRun { request_number };
+    let transaction = send_report(&mut env, &question, &transmitter, report);
 
     assert_eq!(
         get_events::<ReportAccepted>(&transaction),
-        vec![ReportAccepted {
-            question,
-            report: Report::UncountedRun { request_number },
-        }]
+        vec![ReportAccepted { question, report }]
     );
     assert!(get_events::<AnswerPosted>(&transaction).is_empty());
     assert_still_pending(&env, &question);
@@ -301,7 +292,7 @@ fn no_answer_and_invalid_index_reports_count_an_attempt_and_leave_the_question_p
     for answer in [&[NO_ANSWER][..], &invalid_indexes].concat() {
         let (mut env, question, transmitter) = set_up_open_request();
 
-        let transaction = send_report(&mut env, &question, &transmitter, 1, answer);
+        let transaction = send_attempt_result(&mut env, &question, &transmitter, 1, answer);
 
         assert!(get_events::<AnswerPosted>(&transaction).is_empty());
         let attempts = env.read_account::<Question>(&question).attempts.unwrap();
@@ -315,15 +306,15 @@ fn no_answer_and_invalid_index_reports_count_an_attempt_and_leave_the_question_p
 #[test]
 fn a_third_attempt_without_an_answer_voids_an_independent_panel_question_at_once() {
     let (mut env, question, transmitter) = set_up_open_request();
-    send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
+    send_attempt_result(&mut env, &question, &transmitter, 1, NO_ANSWER);
     let second_report_time = REPORT_TIME + ATTEMPT_INTERVAL;
     request_attempt(&mut env, &question, &transmitter, second_report_time).unwrap();
-    send_report(&mut env, &question, &transmitter, 2, NO_ANSWER);
+    send_attempt_result(&mut env, &question, &transmitter, 2, NO_ANSWER);
     assert_still_pending(&env, &question);
 
     let third_report_time = second_report_time + ATTEMPT_INTERVAL;
     request_attempt(&mut env, &question, &transmitter, third_report_time).unwrap();
-    let transaction = send_report(&mut env, &question, &transmitter, 3, NO_ANSWER);
+    let transaction = send_attempt_result(&mut env, &question, &transmitter, 3, NO_ANSWER);
 
     assert_eq!(
         get_events::<AnswerPosted>(&transaction),
@@ -375,10 +366,10 @@ fn reports_for_a_question_without_a_panel_step_change_nothing() {
 #[test]
 fn a_repeated_no_answer_report_counts_only_one_attempt() {
     let (mut env, question, transmitter) = set_up_open_request();
-    send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
+    send_attempt_result(&mut env, &question, &transmitter, 1, NO_ANSWER);
     let before = env.read_account::<Question>(&question);
 
-    send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
+    send_attempt_result(&mut env, &question, &transmitter, 1, NO_ANSWER);
 
     assert_eq!(env.read_account::<Question>(&question), before);
     assert_eq!(before.attempts.unwrap().counted, 1);
@@ -387,7 +378,7 @@ fn a_repeated_no_answer_report_counts_only_one_attempt() {
 #[test]
 fn reports_for_a_question_that_is_not_pending_change_nothing() {
     let (mut env, question, transmitter) = set_up_open_request();
-    send_report(&mut env, &question, &transmitter, 1, YES);
+    send_attempt_result(&mut env, &question, &transmitter, 1, YES);
     let before = env.read_account::<Question>(&question);
 
     send_ignored_reports(&mut env, &question, &transmitter, 1);
@@ -401,7 +392,7 @@ fn reports_at_or_after_the_deadline_change_nothing() {
     env.set_unix_timestamp(DEADLINE);
     let before = env.read_account::<Question>(&question);
 
-    send_report(&mut env, &question, &transmitter, 1, NO_ANSWER);
+    send_attempt_result(&mut env, &question, &transmitter, 1, NO_ANSWER);
     send_ignored_reports(&mut env, &question, &transmitter, 1);
 
     assert_eq!(env.read_account::<Question>(&question), before);

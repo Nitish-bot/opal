@@ -56,7 +56,7 @@ fn get_forwarder_authority(params: &ConfigParams) -> Pubkey {
 }
 
 /// Checks that the report came from the forwarder for the trusted workflow
-/// and decodes it. Once the Attempts module accepts it, an uncounted run
+/// and decodes it. Once the Attempts module accepts it, an Uncounted run
 /// closes the request without counting an Attempt. An Attempt result counts
 /// the Attempt and posts the Answer it gives, or a Void Answer if it gives
 /// none and the Question has run out of counted Attempts.
