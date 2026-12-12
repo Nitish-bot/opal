@@ -32,6 +32,10 @@ const runAsk = async (specification: unknown, options: Array<string> = []) => {
 	return { exitCode, stderr }
 }
 
+const ROUTE_NAMES = ROUTE_KINDS.map((kind) => ROUTES[kind].name)
+
+const ROUTE_REFUSAL = new RegExp(`--route must be ${ROUTE_NAMES.slice(0, -1).join(', ')} or ${ROUTE_NAMES.at(-1)}`)
+
 type Refusal = [cause: string, specification: unknown, options: Array<string>, error: RegExp]
 
 const getFlags = (stepNames: ReadonlyArray<StepName>) =>
@@ -124,13 +128,13 @@ const refusals: Array<Refusal> = [
 		'a missing Route',
 		VALID_SPECIFICATION,
 		[],
-		/--route must be independent-panel, reviewed-panel or trusted-attester/,
+		ROUTE_REFUSAL,
 	],
 	[
 		'an unknown Route',
 		VALID_SPECIFICATION,
 		['--route', 'key'],
-		/--route must be independent-panel, reviewed-panel or trusted-attester/,
+		ROUTE_REFUSAL,
 	],
 	[
 		'a minimum confidence that is not a whole number',
