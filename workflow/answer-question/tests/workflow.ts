@@ -8,12 +8,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe } from 'node:test'
 import { CryptoHasher } from 'bun'
-import { type Address, createKeyPairSignerFromBytes, getBase58Encoder, isSome, type Signature } from '@solana/kit'
+import {
+	type Address,
+	createKeyPairSignerFromBytes,
+	getBase58Encoder,
+	isSome,
+	none,
+	type Signature,
+} from '@solana/kit'
 import devnetConfig from '../config.devnet.json'
 import {
 	type Attempts,
 	fetchQuestion,
 	type Question,
+	QuestionState,
 	type RouteConfigArgs,
 	type SpecificationArgs,
 } from '../opal-client'
@@ -58,6 +66,19 @@ export const getAttempts = ({ attempts }: Question): Attempts => {
 	return attempts.value
 }
 
+/**
+ * Checks that the run reported an Uncounted run, which Opal accepted: the
+ * request is closed, no Attempt is counted and the Question is still Pending.
+ */
+export const assertUncountedRun = ({ question, logs }: Run) => {
+	assert.match(logs, /Reporting an Uncounted run/)
+	const { counted, requestedAt } = getAttempts(question)
+	assert.equal(counted, 0)
+	assert.deepEqual(requestedAt, none())
+	assert.equal(question.state, QuestionState.Pending)
+	assert.deepEqual(question.answer, none())
+}
+
 /** A Decisions answer picking `choice` with the given probability. */
 export const getChoiceResponse = (choice: string, probability: number) => ({
 	mode: 'fast',
@@ -95,16 +116,19 @@ type ReceivedRequest = {
 
 /**
  * What one gateway in the config serves: the files stored with
- * `storeSpecification`, one file for every transaction ID, or nothing, at an
- * address no server listens on.
+ * `storeSpecification`, one file for every transaction ID, one error status
+ * for every transaction ID, or nothing, at an address no server listens on.
  */
-type GatewayReply = 'stored' | { file: Uint8Array } | 'unreachable'
+type GatewayReply = 'stored' | { file: Uint8Array } | { status: number } | 'unreachable'
 
-type ParallelReply = {
-	body: unknown
-	status?: number
-	delayMilliseconds?: number
-}
+/** A reply from Parallel's stand-in, or nothing, at an address no server listens on. */
+type ParallelReply =
+	| {
+			body: unknown
+			status?: number
+			delayMilliseconds?: number
+	  }
+	| 'unreachable'
 
 /** How the stand-ins reply in a run. */
 export type Replies = {
@@ -173,6 +197,10 @@ const startArweaveStandIn = () => {
 				const file = gatewayFiles.get(request.params.gateway)
 				return file ? new Response(file) : notFound()
 			},
+			'/status/:status/raw/:transactionId': async (request) => {
+				await receive(requests, request)
+				return new Response(null, { status: Number(request.params.status) })
+			},
 		},
 		fetch: async (request) => {
 			await receive(requests, request)
@@ -195,6 +223,9 @@ const startArweaveStandIn = () => {
 		if (reply === 'unreachable') {
 			return unreachableUrl
 		}
+		if ('status' in reply) {
+			return `${server.url.origin}/status/${reply.status}`
+		}
 		const gateway = crypto.randomUUID()
 		gatewayFiles.set(gateway, reply.file)
 		return `${server.url.origin}/serving/${gateway}`
@@ -205,7 +236,7 @@ const startArweaveStandIn = () => {
 
 /** Stands in for Parallel's Decisions API, at one path for each reply. */
 const startParallelStandIn = () => {
-	const replies = new Map<string, ParallelReply>()
+	const replies = new Map<string, Exclude<ParallelReply, 'unreachable'>>()
 	const requests: Array<ReceivedRequest> = []
 	const server = Bun.serve({
 		port: 0,
@@ -229,7 +260,12 @@ const startParallelStandIn = () => {
 		},
 	})
 
+	const unreachableUrl = `http://127.0.0.1:${getFreePort()}`
+
 	const getDecisionsUrl = (reply: ParallelReply) => {
+		if (reply === 'unreachable') {
+			return unreachableUrl
+		}
 		const path = crypto.randomUUID()
 		replies.set(path, reply)
 		return `${server.url.origin}/${path}`

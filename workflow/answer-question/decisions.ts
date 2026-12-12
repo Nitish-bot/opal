@@ -6,11 +6,12 @@ import {
 	ok,
 	type Runtime,
 	text,
+	Unavailable,
 } from '@chainlink/cre-sdk'
 import { z } from 'zod'
 import { ensureError } from './errors'
 import { OPAL_IDL, type Question } from './generated/Opal'
-import { MILLISECONDS_PER_SECOND, NO_ANSWER } from './opal'
+import { MILLISECONDS_PER_SECOND } from './opal'
 import type { Specification } from './specification'
 
 /** The Vault DON secret holding the Parallel API key. */
@@ -20,10 +21,10 @@ const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 // Confidential HTTP call run up to 90 seconds and refuses a longer timeout
 // (https://docs.chain.link/cre/service-quotas), but the relay in front of the
 // enclave may cut a call off at 30 seconds (`EnclaveRequestTimeout`, read from
-// source, not confirmed). A timed-out call uses up an Attempt, and a call that
-// searches the web can take longer than 10 seconds. On the devnet checklist
-// (#44), five timed calls took under a second, and log timestamps put the
-// others at 1 to 2 seconds.
+// source, not confirmed). A timed-out call counts no Attempt but wastes the
+// run, and a call that searches the web can take longer than 10 seconds. On
+// the devnet checklist (#44), five timed calls took under a second, and log
+// timestamps put the others at 1 to 2 seconds.
 const DECISIONS_TIMEOUT = '25s'
 
 const QUESTION_NAME = 'outcome'
@@ -100,13 +101,20 @@ export const buildDecisionsRequest = (
 	}
 }
 
-// The simulator raises code 3, InvalidArgument, with Go's "context deadline
-// exceeded" in the detail, for a call that outlasts its timeout. Matching that
-// text is a stopgap until a run on a CRE DON shows which error it raises
-// (#77).
-const isTimeout = (error: Error) =>
+/**
+ * Whether the Confidential HTTP call failed because Parallel didn't reply in
+ * time or couldn't be reached. A DON is expected to raise `DeadlineExceeded`
+ * and `Unavailable` for these. The simulator raises code 3, InvalidArgument,
+ * for both, with Go's "context deadline exceeded" or "connection refused" in
+ * the detail, so matching that text is a stopgap until a run on a CRE DON
+ * shows which codes it raises (#77).
+ */
+const isParallelUnreachable = (error: Error) =>
 	isCapabilityExecutionError(error) &&
-	(error.code === DeadlineExceeded || error.detail.includes('context deadline exceeded'))
+	(error.code === DeadlineExceeded ||
+		error.code === Unavailable ||
+		error.detail.includes('context deadline exceeded') ||
+		error.detail.includes('connection refused'))
 
 /** Parses a reply body as a Decisions answer, or returns `undefined` if it isn't one. */
 const parseDecisions = (body: string) => {
@@ -121,7 +129,7 @@ const parseDecisions = (body: string) => {
 
 /**
  * Sends the Decisions request, or returns `undefined` if Parallel doesn't reply
- * within the timeout.
+ * within the timeout or can't be reached.
  */
 const sendDecisionsRequest = (
 	runtime: Runtime<unknown>,
@@ -146,11 +154,11 @@ const sendDecisionsRequest = (
 			.result()
 	} catch (thrownObject) {
 		const error = ensureError(thrownObject)
-		if (!isTimeout(error)) {
-			throw error
+		if (isParallelUnreachable(error)) {
+			runtime.log(`Parallel didn't reply in time or couldn't be reached: ${error.message}`)
+			return undefined
 		}
-		runtime.log(`Parallel didn't reply in time: ${error.message}`)
-		return undefined
+		throw error
 	}
 }
 
@@ -158,10 +166,12 @@ const sendDecisionsRequest = (
  * Makes one Parallel Decisions call through Confidential HTTP and returns
  * Parallel's answer. The API key reaches the request only through the header
  * template, and the request goes in the raw body, which isn't run through the
- * template engine. Returns `undefined` if the call times out, Parallel replies
- * with an error status, or the reply isn't a Decisions answer to the `outcome`
- * question; the run reports "no Answer" for each. Any other failure throws, so
- * the run writes no report and the request can be renewed.
+ * template engine. Returns `undefined` if the call times out, Parallel can't
+ * be reached, replies with an error status, or the reply isn't a Decisions
+ * answer to the `outcome` question: each is Parallel's failure, not the
+ * Integrator's, so the run reports an Uncounted run. Any other failure, such
+ * as a missing Vault secret, throws, so the run writes no report and the
+ * request can be renewed.
  */
 export const callDecisions = (
 	runtime: Runtime<unknown>,
@@ -189,19 +199,20 @@ export const callDecisions = (
 	return answer
 }
 
-/**
- * Opal's minimum confidence for a Question created without a Panel
- * configuration, from the IDL in the bindings, so it follows the program's.
- */
-const readDefaultMinimumConfidence = (): number => {
-	const value = OPAL_IDL.constants.find(({ name }) => name === 'DEFAULT_MINIMUM_CONFIDENCE')?.value
+/** A whole-number constant from the IDL in the bindings, so it follows the program's. */
+const readIdlConstant = (name: string): number => {
+	const value = OPAL_IDL.constants.find((constant) => constant.name === name)?.value
 	if (value === undefined || !/^\d+$/.test(value)) {
-		throw new Error(`The IDL's DEFAULT_MINIMUM_CONFIDENCE is ${value}, not a whole number`)
+		throw new Error(`The IDL's ${name} is ${value}, not a whole number`)
 	}
 	return Number(value)
 }
 
-const DEFAULT_MINIMUM_CONFIDENCE = readDefaultMinimumConfidence()
+/** Opal's minimum confidence for a Question created without a Panel configuration. */
+const DEFAULT_MINIMUM_CONFIDENCE = readIdlConstant('DEFAULT_MINIMUM_CONFIDENCE')
+
+/** The Answer byte for "no Answer". */
+export const NO_ANSWER = readIdlConstant('NO_ANSWER')
 
 /** The minimum confidence in the Question's Panel configuration, or Opal's default if it has none. */
 const getMinimumConfidence = ({ route }: Question): number => {
@@ -219,9 +230,9 @@ const getMinimumConfidence = ({ route }: Question): number => {
  * picked, if it is at least as sure as the Question's minimum confidence, or
  * "no Answer".
  */
-export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Question): number => {
+export const getAnswerByte = (answer: DecisionsAnswer, question: Question): number => {
 	const minimumConfidence = getMinimumConfidence(question)
-	if (answer?.type !== 'choice' || answer.choice === UNKNOWN) {
+	if (answer.type !== 'choice' || answer.choice === UNKNOWN) {
 		return NO_ANSWER
 	}
 	// Only an Outcome's own criterion key names it: Number() also reads keys

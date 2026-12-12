@@ -665,6 +665,19 @@
       ]
     },
     {
+      "name": "ReportAccepted",
+      "discriminator": [
+        145,
+        20,
+        109,
+        239,
+        250,
+        220,
+        112,
+        36
+      ]
+    },
+    {
       "name": "Vetoed",
       "discriminator": [
         68,
@@ -751,8 +764,8 @@
     },
     {
       "code": 6014,
-      "name": "InvalidReportPayload",
-      "msg": "The report's payload isn't 5 bytes: a request number, then an Answer"
+      "name": "InvalidReport",
+      "msg": "The report isn't a Report: an Attempt result or an Uncounted run"
     },
     {
       "code": 6015,
@@ -1302,6 +1315,65 @@
       }
     },
     {
+      "name": "Report",
+      "docs": [
+        "What the workflow reports for an Attempt request, through Chainlink's",
+        "forwarder."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "AttemptResult",
+            "fields": [
+              {
+                "name": "request_number",
+                "type": "u32"
+              },
+              {
+                "name": "answer",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "name": "UncountedRun",
+            "fields": [
+              {
+                "name": "request_number",
+                "type": "u32"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReportAccepted",
+      "docs": [
+        "Emitted when Opal accepts a report for a Question's open Attempt request:",
+        "an Attempt result, which counted an Attempt, or an Uncounted run, after",
+        "which a new request can be made at once."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "question",
+            "type": "pubkey"
+          },
+          {
+            "name": "report",
+            "type": {
+              "defined": {
+                "name": "Report"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "ReviewConfig",
       "docs": [
         "The Review configuration on a Route with a Review Step."
@@ -1661,6 +1733,15 @@
       ],
       "type": "u32",
       "value": "1"
+    },
+    {
+      "name": "NO_ANSWER",
+      "docs": [
+        "The Answer byte the workflow reports when a counted Attempt gives no Answer.",
+        "Opal reads any byte at or above the Question's Outcome count the same way."
+      ],
+      "type": "u8",
+      "value": "255"
     },
     {
       "name": "QUESTION_SEED",

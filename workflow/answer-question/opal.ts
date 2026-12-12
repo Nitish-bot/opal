@@ -1,13 +1,17 @@
 // Opal's report, which the workflow writes back through the forwarder, and the
-// runs whose report Opal would ignore. Opal's accounts, events and log trigger
-// come from the bindings that `cre generate-bindings solana` generates from
-// Opal's IDL into `generated/`.
+// runs whose report Opal would ignore. Opal's accounts, events, log trigger and
+// report come from the bindings that `cre generate-bindings solana` generates
+// from Opal's IDL into `generated/`.
 import { type Runtime, type SolanaAccountMeta, solanaAccountMeta } from '@chainlink/cre-sdk'
-import { getStructEncoder, getU8Encoder, getU32Encoder } from '@solana/codecs'
-import { type AttemptRequested, type Opal, type Question, QuestionState } from './generated/Opal'
-
-/** The Answer byte Opal reads as "no Answer". */
-export const NO_ANSWER = 255
+import type { Address } from '@solana/addresses'
+import {
+	type AttemptRequested,
+	type Opal,
+	type Question,
+	QuestionState,
+	type Report,
+	reportCodec,
+} from './generated/Opal'
 
 export const MILLISECONDS_PER_SECOND = 1000
 
@@ -44,11 +48,6 @@ export const getReasonToStop = (
 // priority fee is set.
 const REPORT_COMPUTE_LIMIT = 300_000
 
-const reportPayloadEncoder = getStructEncoder([
-	['requestNumber', getU32Encoder()],
-	['answer', getU8Encoder()],
-])
-
 /** The forwarder and Opal accounts a report needs, as base58 addresses. */
 type ReportAccounts = {
 	forwarderState: string
@@ -57,8 +56,8 @@ type ReportAccounts = {
 }
 
 /**
- * Writes Opal's 5-byte report, the request number then the Answer byte,
- * through the forwarder. The forwarder hashes the account list into the
+ * Writes Opal's report through the forwarder, encoded with the bindings' codec
+ * for the IDL's `Report`. The forwarder hashes the account list into the
  * signed report, so it lists the accounts in the order Opal's `on_report`
  * takes them: the forwarder state, the forwarder's authority for Opal, the
  * Question and the Config.
@@ -67,8 +66,8 @@ export const writeReport = (
 	runtime: Runtime<unknown>,
 	opal: Opal,
 	accounts: ReportAccounts,
-	{ question, requestNumber }: AttemptRequested,
-	answer: number,
+	question: Address,
+	report: Report,
 ) => {
 	const remainingAccounts: Array<SolanaAccountMeta> = [
 		solanaAccountMeta(accounts.forwarderState),
@@ -76,7 +75,9 @@ export const writeReport = (
 		solanaAccountMeta(question, true),
 		solanaAccountMeta(accounts.opalConfig),
 	]
-	const payload = new Uint8Array(reportPayloadEncoder.encode({ requestNumber, answer }))
+	// The bindings generate a writer for each struct in the IDL, but none for an
+	// enum such as `Report`, so the report goes through the generic writer.
+	const payload = new Uint8Array(reportCodec.encode(report))
 	return opal.writeReport(runtime, payload, remainingAccounts, {
 		computeLimit: REPORT_COMPUTE_LIMIT,
 	})

@@ -4,8 +4,8 @@ use {
     anchor_lang::prelude::Pubkey,
     common::{
         attempt::{
-            count_attempt, request_attempt, send_report, send_request_attempt, set_up_question,
-            ATTEMPT_INTERVAL, DEADLINE, NO_ANSWER,
+            count_attempt, request_attempt, send_attempt_result, send_request_attempt,
+            set_up_question, ATTEMPT_INTERVAL, DEADLINE,
         },
         get_events,
         question::{
@@ -19,7 +19,7 @@ use {
     opal::{
         error::OpalError, Answer, AnswerPosted, AttemptRequested, Decider, PanelConfig, Question,
         QuestionState, ReviewConfig, RouteConfig, DEFAULT_MINIMUM_CONFIDENCE, MAX_ATTEMPT_REQUESTS,
-        MAX_COUNTED_ATTEMPTS, RENEWAL_DELAY,
+        MAX_COUNTED_ATTEMPTS, NO_ANSWER, RENEWAL_DELAY,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -242,7 +242,7 @@ fn the_attempt_interval_runs_from_the_last_counted_attempt_only() {
     // The renewal counts no Attempt, so the interval still runs from the first.
     let renewed_at = requested_at + RENEWAL_DELAY;
     let request_number = request_attempt(&mut env, &question, &signer, renewed_at).unwrap();
-    send_report(&mut env, &question, &signer, request_number, NO_ANSWER);
+    send_attempt_result(&mut env, &question, &signer, request_number, NO_ANSWER);
 
     let next_at = renewed_at + ATTEMPT_INTERVAL;
     assert_eq!(

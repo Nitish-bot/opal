@@ -19,21 +19,41 @@ const getArweaveTransactionId = (bytes: ReadonlyArray<number>): string =>
 // redirect to a subdomain, and CRE's HTTP capability refuses redirects.
 const getFileUrl = (arweaveGateway: string, transactionId: string) => `${arweaveGateway}/raw/${transactionId}`
 
-const fetchFile = (sendRequester: HTTPSendRequester, url: string): Uint8Array => {
+// The statuses with which a gateway answers that it has no file at the URL.
+// Any other error status, such as a 5xx or 429 for being rate limited, means
+// the gateway didn't answer.
+const NO_FILE_STATUSES = new Set([404, 410])
+
+/** What a gateway answered: the file it served, or that it has none. */
+type GatewayAnswer = { status: 'served'; file: Uint8Array } | { status: 'noFile' }
+
+const fetchFile = (sendRequester: HTTPSendRequester, url: string): GatewayAnswer => {
 	const response = sendRequester.sendRequest({ url, method: 'GET' }).result()
-	if (!ok(response)) {
-		throw new Error(`${url} answered with status ${response.statusCode}`)
+	if (ok(response)) {
+		return { status: 'served', file: response.body }
 	}
-	return response.body
+	if (NO_FILE_STATUSES.has(response.statusCode)) {
+		return { status: 'noFile' }
+	}
+	throw new Error(`${url} answered with status ${response.statusCode}`)
 }
 
-/** The Question's Specification file, or why the files the gateways served aren't it. */
-export type FetchedSpecification = { found: true; file: Uint8Array } | { found: false; error: string }
+/**
+ * The Question's Specification file; or, when every gateway that answered
+ * served other bytes or no file, why none of them is it; or that no gateway
+ * answered.
+ */
+export type FetchedSpecification =
+	| { status: 'found'; file: Uint8Array }
+	| { status: 'notServed'; reason: string }
+	| { status: 'unanswered' }
 
 /**
  * Fetches a Question's Specification file, trying each gateway in turn until
- * one serves the bytes the Question records. Every node fetches the file, and
- * the nodes must agree on its exact bytes. Throws if no gateway answers.
+ * one serves the bytes the Question records. A gateway that can't be reached
+ * or answers with an error status other than 404 or 410 hasn't answered. Every
+ * node fetches the file, and the nodes must agree on what each gateway
+ * answered.
  */
 export const fetchSpecificationFile = (
 	runtime: Runtime<unknown>,
@@ -43,23 +63,34 @@ export const fetchSpecificationFile = (
 	const transactionId = getArweaveTransactionId(specification.arweaveTransactionId)
 	const httpClient = new HTTPClient()
 	let mismatch: string | undefined
+	let answered = false
 	for (const arweaveGateway of arweaveGateways) {
 		const url = getFileUrl(arweaveGateway, transactionId)
-		let file: Uint8Array
+		let answer: GatewayAnswer
 		try {
-			file = httpClient.sendRequest(runtime, fetchFile, consensusIdenticalAggregation<Uint8Array>())(url).result()
+			answer = httpClient.sendRequest(runtime, fetchFile, consensusIdenticalAggregation<GatewayAnswer>())(url).result()
 		} catch (thrownObject) {
 			runtime.log(`Fetching ${url} failed: ${ensureError(thrownObject).message}`)
 			continue
 		}
-		mismatch = findFileMismatch(file, specification)
-		if (mismatch === undefined) {
-			return { found: true, file }
+		answered = true
+		if (answer.status === 'noFile') {
+			runtime.log(`${url} has no file`)
+			continue
 		}
-		runtime.log(`${url} served a file that fails its ${mismatch}`)
+		const fileMismatch = findFileMismatch(answer.file, specification)
+		if (fileMismatch === undefined) {
+			return { status: 'found', file: answer.file }
+		}
+		mismatch = fileMismatch
+		runtime.log(`${url} served a file that fails its ${fileMismatch}`)
 	}
 	if (mismatch !== undefined) {
-		return { found: false, error: mismatch }
+		return { status: 'notServed', reason: `The Specification fails its ${mismatch}` }
 	}
-	throw new Error(`No Arweave gateway served the Specification ${transactionId}`)
+	if (answered) {
+		return { status: 'notServed', reason: `No Arweave gateway that answered has the Specification ${transactionId}` }
+	}
+	runtime.log(`No Arweave gateway answered for the Specification ${transactionId}`)
+	return { status: 'unanswered' }
 }

@@ -30,7 +30,7 @@ The Question's creator, state and Route come first in the account, so an indexer
 | `final_at` | Empty while Pending. After that, when the Answer becomes final, in Unix seconds |
 | `attempts` | On a Route with the Panel, counted Attempts, the latest request number, when the open request was made and when the last Attempt was counted. Empty on the Trusted attester |
 
-The `AnswerPosted` event carries the same `answer`, with the Question's address and `decided_by`.
+The `AnswerPosted` event carries the same `answer`, with the Question's address and `decided_by`. On a Route with the Panel, `ReportAccepted` is emitted for every report Opal accepts for a Question's open Attempt request, with the Question's address and the `Report`: an `AttemptResult`, with the request number and the Answer byte, which counted an Attempt, or an `UncountedRun`, with the request number alone, after which anyone can request a new Attempt at once.
 
 ## When to settle
 

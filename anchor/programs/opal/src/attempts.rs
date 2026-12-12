@@ -1,5 +1,6 @@
 //! The Attempt request lifecycle: requesting an Attempt, judging a report,
-//! counting an Attempt and closing the open request once an Answer is posted.
+//! counting an Attempt, closing the request after an Uncounted run, and
+//! closing the open request once an Answer is posted.
 
 use {
     crate::{error::OpalError, PanelConfig, Question, QuestionState, SECONDS_PER_MINUTE},
@@ -20,6 +21,32 @@ pub const MAX_ATTEMPT_REQUESTS: u32 = 10;
 /// goes without a report when its run stops before reporting.
 #[constant]
 pub const RENEWAL_DELAY: i64 = SECONDS_PER_MINUTE as i64;
+
+/// The Answer byte the workflow reports when a counted Attempt gives no Answer.
+/// Opal reads any byte at or above the Question's Outcome count the same way.
+#[constant]
+pub const NO_ANSWER: u8 = 255;
+
+/// What the workflow reports for an Attempt request, through Chainlink's
+/// forwarder.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Report {
+    /// The run went in full and as intended, so it counts an Attempt. `answer`
+    /// is an Outcome index, or `NO_ANSWER`.
+    AttemptResult { request_number: u32, answer: u8 },
+    /// The run failed through Opal's or a provider's fault, such as Parallel
+    /// timing out, so Opal closes the request without counting an Attempt.
+    UncountedRun { request_number: u32 },
+}
+
+impl Report {
+    pub fn get_request_number(&self) -> u32 {
+        match self {
+            Report::AttemptResult { request_number, .. }
+            | Report::UncountedRun { request_number } => *request_number,
+        }
+    }
+}
 
 /// A Question's Attempts and Attempt requests.
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Default, PartialEq, Debug)]
@@ -102,21 +129,24 @@ impl Attempts {
     }
 
     /// Closes the open request, if any, so no report for it changes the
-    /// Question. Posting any Answer calls it.
+    /// Question. Posting any Answer and an Uncounted run call it. It counts no
+    /// Attempt and leaves the Attempt interval running from the last counted
+    /// Attempt, so a new request can follow at once.
     pub fn close_request(&mut self) {
         self.requested_at = None;
     }
 }
 
-/// Judges a report for the request numbered `request_number` that lands at
-/// `now`: Opal accepts it only for the open request of a Pending Question,
-/// before its Deadline. Returns the Question's Attempts, to count the
-/// report's Attempt on.
+/// Judges a report of either kind that lands at `now`: Opal accepts it only
+/// for the open request of a Pending Question, before its Deadline. Returns
+/// the Question's Attempts, to count the report's Attempt on or close the
+/// request.
 pub fn judge_report(
     question: &mut Question,
-    request_number: u32,
+    report: Report,
     now: i64,
 ) -> std::result::Result<&mut Attempts, ReportIgnoreReason> {
+    let request_number = report.get_request_number();
     if question.state != QuestionState::Pending {
         return Err(ReportIgnoreReason::NotPending);
     }

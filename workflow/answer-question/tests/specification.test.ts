@@ -4,6 +4,7 @@ import { none, some } from '@solana/kit'
 import { answer, QuestionState } from '../opal-client'
 import {
 	type AskInput,
+	assertUncountedRun,
 	type DecisionsRequestBody,
 	describeWithSimulator,
 	encodeSpecification,
@@ -166,6 +167,17 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		assert.equal(parallelRequests.length, 1)
 		assert.equal(question.state, QuestionState.Resolved)
 		assert.deepEqual(question.answer, some(answer('Outcome', [1])))
+	})
+
+	test('reports an Uncounted run without calling Parallel when no gateway answers', async () => {
+		const run = await runAttempt({}, { gateways: ['unreachable', { status: 503 }, { status: 429 }] })
+		assert.equal(run.parallelRequests.length, 0)
+		assertUncountedRun(run)
+	})
+
+	test('reports no Answer without calling Parallel when every gateway that answers has no file', async () => {
+		const run = await runAttempt({}, { gateways: ['unreachable', { status: 404 }, { status: 410 }] })
+		assertNoAnswer(run, /No Arweave gateway that answered has the Specification/)
 	})
 
 	test('passes names in any one script, and sends them to Parallel as written', async () => {

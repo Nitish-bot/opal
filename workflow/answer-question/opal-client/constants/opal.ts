@@ -48,6 +48,8 @@ export const MIN_REVIEW_WINDOW: bigint = 0n;
 
 export const MIN_SPECIFICATION_LENGTH: number = 1;
 
+export const NO_ANSWER: number = 255;
+
 export const QUESTION_SEED: ReadonlyUint8Array = new Uint8Array([
   113, 117, 101, 115, 116, 105, 111, 110,
 ]);

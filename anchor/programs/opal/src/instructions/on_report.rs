@@ -1,7 +1,8 @@
 use {
     crate::{
-        error::OpalError, judge_report, Answer, Config, ConfigParams, Decider, Question,
-        CONFIG_SEED, FORWARDER_AUTHORITY_SEED, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
+        error::OpalError, judge_report, Answer, Config, ConfigParams, Decider, Question, Report,
+        ReportAccepted, CONFIG_SEED, FORWARDER_AUTHORITY_SEED, WORKFLOW_NAME_LENGTH,
+        WORKFLOW_OWNER_LENGTH,
     },
     anchor_lang::prelude::*,
 };
@@ -42,14 +43,6 @@ struct ReportMetadata {
     _report_id: [u8; 2],
 }
 
-/// What the workflow reports: the number of the Attempt request it answers,
-/// then an Outcome index, or 255 for "no Answer".
-#[derive(AnchorDeserialize)]
-struct ReportPayload {
-    request_number: u32,
-    answer: u8,
-}
-
 fn get_forwarder_authority(params: &ConfigParams) -> Pubkey {
     Pubkey::find_program_address(
         &[
@@ -63,9 +56,10 @@ fn get_forwarder_authority(params: &ConfigParams) -> Pubkey {
 }
 
 /// Checks that the report came from the forwarder for the trusted workflow
-/// and decodes it. Once the Attempts module accepts it, counts the Attempt and
-/// posts the Answer it gives, or a Void Answer if it gives none and the
-/// Question has run out of counted Attempts.
+/// and decodes it. Once the Attempts module accepts it, an Uncounted run
+/// closes the request without counting an Attempt. An Attempt result counts
+/// the Attempt and posts the Answer it gives, or a Void Answer if it gives
+/// none and the Question has run out of counted Attempts.
 pub fn handle_on_report(
     context: Context<OnReportAccountConstraints>,
     metadata: Vec<u8>,
@@ -82,22 +76,35 @@ pub fn handle_on_report(
         metadata.workflow_name == params.workflow_name,
         OpalError::WrongWorkflowName
     );
-    let payload =
-        ReportPayload::try_from_slice(&report).map_err(|_| OpalError::InvalidReportPayload)?;
+    let report = Report::try_from_slice(&report).map_err(|_| OpalError::InvalidReport)?;
 
     let question = &mut context.accounts.question;
+    let address = question.key();
     let now = Clock::get()?.unix_timestamp;
-    let out_of_attempts = match judge_report(question, payload.request_number, now) {
-        Ok(attempts) => attempts.count(now)?,
+    let attempts = match judge_report(question, report, now) {
+        Ok(attempts) => attempts,
         Err(ignored) => {
             msg!("Ignoring the report: {}", ignored.get_reason());
             return Ok(());
         }
     };
-    // 255, or any index the Question has no Outcome at, means "no Answer".
-    let address = question.key();
-    if payload.answer < question.outcome_count {
-        let outcome = Answer::Outcome(payload.answer);
+    emit!(ReportAccepted {
+        question: address,
+        report,
+    });
+    let answer = match report {
+        Report::UncountedRun { .. } => {
+            attempts.close_request();
+            msg!("Uncounted run: the request is closed without counting an Attempt");
+            return Ok(());
+        }
+        Report::AttemptResult { answer, .. } => answer,
+    };
+    let out_of_attempts = attempts.count(now)?;
+    // `NO_ANSWER`, or any index the Question has no Outcome at, means "no
+    // Answer".
+    if answer < question.outcome_count {
+        let outcome = Answer::Outcome(answer);
         question.post_answer(address, outcome, Decider::Panel, now)?;
     } else if out_of_attempts {
         question.post_answer(address, Answer::Void, Decider::AttemptsExceeded, now)?;

@@ -11,14 +11,15 @@ import {
 import type { Address } from '@solana/addresses'
 import { getBase58Decoder } from '@solana/codecs'
 import { z } from 'zod'
-import { buildDecisionsRequest, callDecisions, getAnswerByte } from './decisions'
+import { buildDecisionsRequest, callDecisions, getAnswerByte, NO_ANSWER } from './decisions'
 import {
 	type AttemptRequested,
 	decodeQuestionAccount,
 	Opal,
+	type Report,
 } from './generated/Opal'
 import { fetchSpecificationFile } from './arweave'
-import { getReasonToStop, NO_ANSWER, writeReport } from './opal'
+import { getReasonToStop, writeReport } from './opal'
 import { checkSpecification } from './specification'
 
 const configSchema = z.object({
@@ -57,16 +58,26 @@ const readQuestion = (runtime: Runtime<Config>, client: SolanaClient, address: A
 	return decodeQuestionAccount(reply.value.data.body.value)
 }
 
-/** Writes the report answering an Attempt request, and returns its transaction signature. */
-const reportAnswer = (runtime: Runtime<Config>, event: AttemptRequested, answerByte: number) => {
+/** Writes the report for an Attempt request, and returns its transaction signature. */
+const writeReportFor = (runtime: Runtime<Config>, event: AttemptRequested, report: Report) => {
 	const config = runtime.config
-	const reply = writeReport(runtime, getOpal(config), config, event, answerByte)
+	const reply = writeReport(runtime, getOpal(config), config, event.question, report)
 	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
 		throw new Error(`Writing the report failed: ${reply.errorMessage ?? reply.txStatus}`)
 	}
 	const signature = reply.txSignature ? base58Decoder.decode(reply.txSignature) : ''
 	runtime.log(`Report written in transaction ${signature}`)
 	return signature
+}
+
+/** Reports an Attempt that counts, with an Outcome index or `NO_ANSWER`. */
+const reportAttemptResult = (runtime: Runtime<Config>, event: AttemptRequested, answer: number) =>
+	writeReportFor(runtime, event, { __kind: 'AttemptResult', requestNumber: event.requestNumber, answer })
+
+/** Reports a run that failed through Opal's or a provider's fault, which counts no Attempt. */
+const reportUncountedRun = (runtime: Runtime<Config>, event: AttemptRequested) => {
+	runtime.log('Reporting an Uncounted run')
+	return writeReportFor(runtime, event, { __kind: 'UncountedRun', requestNumber: event.requestNumber })
 }
 
 /**
@@ -89,20 +100,26 @@ const onAttemptRequested = (
 		return ''
 	}
 	const specificationFile = fetchSpecificationFile(runtime, config.arweaveGateways, question.specification)
-	if (!specificationFile.found) {
-		runtime.log(`The Specification fails its ${specificationFile.error}; reporting no Answer`)
-		return reportAnswer(runtime, event, NO_ANSWER)
+	if (specificationFile.status === 'unanswered') {
+		return reportUncountedRun(runtime, event)
+	}
+	if (specificationFile.status === 'notServed') {
+		runtime.log(`${specificationFile.reason}; reporting no Answer`)
+		return reportAttemptResult(runtime, event, NO_ANSWER)
 	}
 	const specificationCheck = checkSpecification(specificationFile.file, question)
 	if (!specificationCheck.success) {
 		runtime.log(`The Specification fails its ${specificationCheck.error}; reporting no Answer`)
-		return reportAnswer(runtime, event, NO_ANSWER)
+		return reportAttemptResult(runtime, event, NO_ANSWER)
 	}
 	const request = buildDecisionsRequest(specificationCheck.specification, question, now)
 	const answer = callDecisions(runtime, config.parallelDecisionsUrl, request)
+	if (answer === undefined) {
+		return reportUncountedRun(runtime, event)
+	}
 	const answerByte = getAnswerByte(answer, question)
 	runtime.log(`Reporting Answer byte ${answerByte}`)
-	return reportAnswer(runtime, event, answerByte)
+	return reportAttemptResult(runtime, event, answerByte)
 }
 
 const initWorkflow = (config: Config) => [

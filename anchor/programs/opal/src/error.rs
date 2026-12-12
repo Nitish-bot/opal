@@ -30,8 +30,8 @@ pub enum OpalError {
     WrongWorkflowOwner,
     #[msg("The report came from a workflow name the Config doesn't trust")]
     WrongWorkflowName,
-    #[msg("The report's payload isn't 5 bytes: a request number, then an Answer")]
-    InvalidReportPayload,
+    #[msg("The report isn't a Report: an Attempt result or an Uncounted run")]
+    InvalidReport,
     #[msg("The Question's Outcome count is out of range")]
     InvalidOutcomeCount,
     #[msg("The Specification's byte length is out of range")]

@@ -1,8 +1,6 @@
 use {
     super::{
-        forwarder::{
-            build_forwarder_report_instruction, build_report_payload, CONFIGURED_WORKFLOW,
-        },
+        forwarder::{build_forwarder_report_instruction, encode_report, CONFIGURED_WORKFLOW},
         get_error_code, get_events,
         question::{
             build_request_attempt_instruction, create_yes_no_question, set_up_with_zero_fees,
@@ -12,7 +10,7 @@ use {
     },
     anchor_lang::prelude::Pubkey,
     litesvm::types::{TransactionMetadata, TransactionResult},
-    opal::{AttemptRequested, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME},
+    opal::{AttemptRequested, Report, DEFAULT_ATTEMPT_INTERVAL, DEFAULT_DEADLINE_AFTER_ASK_TIME},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -20,8 +18,6 @@ use {
 pub const DEADLINE: i64 = ASK_TIME + DEFAULT_DEADLINE_AFTER_ASK_TIME;
 
 pub const ATTEMPT_INTERVAL: i64 = DEFAULT_ATTEMPT_INTERVAL as i64;
-
-pub const NO_ANSWER: u8 = 255;
 
 /// A Config trusting the mock forwarder with a Fee of zero, and a Yes/No
 /// Question on the Independent panel with no requests yet. Returns the
@@ -60,27 +56,43 @@ pub fn request_attempt(
     }
 }
 
-/// Sends a report through the mock forwarder, which Opal accepts.
+/// Sends a report of either kind through the mock forwarder, and checks that
+/// the transaction succeeds, as it does whether Opal accepts or ignores the
+/// report.
 pub fn send_report(
     env: &mut TestEnv,
     question: &Pubkey,
     signer: &Keypair,
-    request_number: u32,
-    answer: u8,
+    report: Report,
 ) -> TransactionMetadata {
     let instruction = build_forwarder_report_instruction(
         &signer.pubkey(),
         &MOCK_FORWARDER_STATE,
         question,
         &CONFIGURED_WORKFLOW,
-        build_report_payload(request_number, answer),
+        encode_report(report),
     );
     env.send_transaction(&[instruction], &[signer]).unwrap()
+}
+
+/// Sends an Attempt result through the mock forwarder.
+pub fn send_attempt_result(
+    env: &mut TestEnv,
+    question: &Pubkey,
+    signer: &Keypair,
+    request_number: u32,
+    answer: u8,
+) -> TransactionMetadata {
+    let report = Report::AttemptResult {
+        request_number,
+        answer,
+    };
+    send_report(env, question, signer, report)
 }
 
 /// Requests an Attempt at `now` and reports it at the same time, which counts
 /// the Attempt.
 pub fn count_attempt(env: &mut TestEnv, question: &Pubkey, signer: &Keypair, now: i64, answer: u8) {
     let request_number = request_attempt(env, question, signer, now).unwrap();
-    send_report(env, question, signer, request_number, answer);
+    send_attempt_result(env, question, signer, request_number, answer);
 }
