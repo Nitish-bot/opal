@@ -313,10 +313,6 @@ const faq = [
     text-underline-offset: 0.25em;
   }
 
-  .status a:hover {
-    text-decoration-thickness: 2px;
-  }
-
   h1 {
     font-size: clamp(2rem, 6.2vw, 5rem);
     letter-spacing: -0.04em;
@@ -537,11 +533,6 @@ const faq = [
   summary :global(svg) {
     flex-shrink: 0;
     transition: transform 200ms ease;
-  }
-
-  summary:is(:hover, :active) {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
   }
 
   details[open] summary :global(svg) {
