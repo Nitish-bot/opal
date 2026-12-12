@@ -1,0 +1,65 @@
+<video
+  data-routes
+  aria-hidden="true"
+  muted
+  playsinline
+  preload="none"
+  poster="/artwork/routes.webp"
+  width="864"
+  height="486"
+></video>
+
+<style>
+  video {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+</style>
+
+<script>
+  const mark = document.querySelector<HTMLVideoElement>("video[data-routes]")!;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let visible = false;
+
+  function stopWatching() {
+    observer.disconnect();
+    reduced.removeEventListener("change", update);
+    document.removeEventListener("visibilitychange", update);
+  }
+
+  function showStill() {
+    stopWatching();
+    mark.removeAttribute("src");
+    mark.load();
+  }
+
+  function update() {
+    if (reduced.matches) {
+      showStill();
+    } else if (visible && !document.hidden) {
+      if (!mark.src) mark.src = "/artwork/routes.mp4";
+      mark.play().catch((error) => {
+        // Leaving view can interrupt a pending play request.
+        if (error.name !== "AbortError") showStill();
+      });
+    } else {
+      mark.pause();
+    }
+  }
+
+  // Play only while at least half the mark shows, so the one play isn't spent
+  // with most of it below the fold.
+  const observer = new IntersectionObserver(
+    (entries) => {
+      visible = entries[entries.length - 1].intersectionRatio >= 0.5;
+      update();
+    },
+    { threshold: 0.5 },
+  );
+  mark.addEventListener("ended", stopWatching, { once: true });
+  mark.addEventListener("error", showStill, { once: true });
+  reduced.addEventListener("change", update);
+  document.addEventListener("visibilitychange", update);
+  observer.observe(mark);
+</script>

@@ -59,8 +59,20 @@ A small ring of Ink on one of the **Prism**'s **Routes**, where a **Step** shows
 _Avoid_: Pane, Facet, node, block
 
 **Still**:
-One frame of the **Prism**, with several requests on different Routes, drawn once and shown to visitors who prefer reduced motion.
+One frame that stands in for moving artwork. The **Prism**'s shows several requests on different Routes, drawn once for visitors who prefer reduced motion. The **Routes mark**'s is its resting pose, shown while it loads, if playback fails and under reduced motion.
 _Avoid_: Poster, snapshot
+
+**Routes mark**:
+The prerendered glass drops beside **Routes** that move apart and join into the mark. It plays once while at least half of it is in view, pauses when it leaves and rests on its last frame, which matches its **Still**. Scrolling never drives it.
+_Avoid_: Metaballs, logo animation, scroll animation
+
+**Wordmark**:
+The glass render of the word Opal, without the mark or any page text, set large and pale behind the **Footer**. It stays still.
+_Avoid_: Logo, footer image
+
+**Artwork review**:
+The page at `/artwork/` where designers judge the **Routes mark** and the **Wordmark** in a browser. It is left out of the navigation, the sitemap and search engines.
+_Avoid_: Demo page, playground
 
 **Stand-in**:
 The CSS gradient of **Light** shown where the **Prism** can't run.

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@astrojs/rss": "4.0.20",
+    "@astrojs/sitemap": "3.7.8",
     "@astrojs/starlight": "0.42.11",
     "@fontsource-variable/geist-mono": "5.2.8",
     "@fontsource/alegreya-sans": "5.2.8",
