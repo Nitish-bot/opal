@@ -1,0 +1,77 @@
+---
+import Base from "../layouts/Base.astro";
+import RoutesMark from "../components/RoutesMark.astro";
+---
+
+<Base
+  title="Artwork review"
+  description="Motion and framing study for the Routes mark and Footer wordmark."
+>
+  <header class="wrap">
+    <div>
+      <h1>Artwork review</h1>
+      <p>Scroll down to play the Routes animation once. Reload to start over.</p>
+      <p>With reduced motion enabled, the mark stays still.</p>
+    </div>
+    <img src="/artwork/routes.webp" width="864" height="486" alt="Routes mark at rest" />
+  </header>
+  <section>
+    <h2 class="wrap">Routes</h2>
+    <div class="mark"><RoutesMark /></div>
+  </section>
+  <section>
+    <h2 class="wrap">Footer</h2>
+    <img
+      src="/artwork/opal.webp"
+      srcset="/artwork/opal-small.webp 960w, /artwork/opal.webp 2200w"
+      sizes="108vw"
+      width="2200"
+      height="1080"
+      alt="Opal"
+      loading="lazy"
+    />
+  </section>
+</Base>
+
+<style>
+  header {
+    min-height: 100svh;
+    display: grid;
+    align-content: center;
+    align-items: center;
+    gap: 2rem;
+    padding-bottom: 10svh;
+  }
+  @media (min-width: 48rem) {
+    header {
+      grid-template-columns: 2fr 3fr;
+    }
+  }
+  h1,
+  h2 {
+    font-size: clamp(2rem, 5vw, 4rem);
+    margin-bottom: 1rem;
+  }
+  section {
+    padding-block: 8svh;
+    border-top: 1px solid var(--hairline);
+  }
+  .mark {
+    width: min(100%, 54rem);
+    margin-inline: auto;
+  }
+  section:last-child {
+    overflow: clip;
+  }
+  section img {
+    width: 108%;
+    margin-left: -4%;
+    opacity: 0.42;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-inline: auto;
+  }
+</style>
