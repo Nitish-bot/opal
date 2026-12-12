@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import { adobeKit } from "./src/lib/fonts.ts";
 import { feed } from "./src/lib/feed.ts";
 
 export default defineConfig({
@@ -14,6 +15,8 @@ export default defineConfig({
       // the 404 route for all of them.
       disable404Route: true,
       head: [
+        { tag: "link", attrs: { rel: "preconnect", href: adobeKit.origin, crossorigin: "" } },
+        { tag: "link", attrs: { rel: "stylesheet", href: adobeKit.href } },
         { tag: "meta", attrs: { property: "og:image", content: "https://opalhq.xyz/share.png" } },
         { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
         { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
@@ -24,12 +27,7 @@ export default defineConfig({
         },
       ],
       social: [{ icon: "github", label: "Opal on GitHub", href: "https://github.com/jewl-labs/opal" }],
-      customCss: [
-        "@fontsource-variable/figtree",
-        "@fontsource-variable/geist-mono",
-        "./src/styles/tokens.css",
-        "./src/styles/docs.css",
-      ],
+      customCss: ["./src/styles/tokens.css", "./src/styles/docs.css"],
       components: {
         SocialIcons: "./src/components/DocsNav.astro",
         ThemeSelect: "./src/components/DocsThemeSwitch.astro",

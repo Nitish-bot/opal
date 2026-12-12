@@ -9,7 +9,7 @@
 html {
   color: var(--ink);
   background: var(--paper);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 100%;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -27,10 +27,16 @@ main {
   flex: 1;
 }
 
-h1,
-h2,
-h3 {
+:is(h1, h2, h3, h4, h5, h6),
+nav,
+button,
+summary,
+.skip-link,
+.button {
   font-family: var(--font-display);
+}
+
+:is(h1, h2, h3, h4, h5, h6) {
   line-height: 1.05;
   letter-spacing: -0.02em;
   text-wrap: balance;
