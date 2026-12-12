@@ -212,6 +212,22 @@ pub fn set_up_without_route_settings() -> TestEnv {
     env
 }
 
+/// Sets up as `set_up_with_zero_fees` does, with the test caller program,
+/// which stands in for an Integrator's program, loaded too.
+pub fn set_up_with_test_caller() -> TestEnv {
+    let mut env = set_up_with_zero_fees();
+    env.svm
+        .add_program(
+            opal_test_caller::ID,
+            include_bytes!(concat!(
+                env!("CARGO_TARGET_TMPDIR"),
+                "/../deploy/opal_test_caller.so"
+            )),
+        )
+        .unwrap();
+    env
+}
+
 /// Sets up a Config and every Route's account, whose Fee is `get_fee` of
 /// that Route.
 pub fn set_up_with_fees(get_fee: impl Fn(&TestRoute) -> u64) -> TestEnv {

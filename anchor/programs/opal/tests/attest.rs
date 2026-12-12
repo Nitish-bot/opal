@@ -3,12 +3,11 @@
 mod common;
 
 use {
-    anchor_lang::{
-        prelude::Pubkey, solana_program::instruction::Instruction, InstructionData, ToAccountMetas,
-    },
+    anchor_lang::prelude::Pubkey,
     common::{
         assert_refused,
         attempt::DEADLINE,
+        attest::attest,
         get_error_code, get_events,
         question::{
             build_create_question_instruction, create_payer, create_question,
@@ -18,7 +17,6 @@ use {
         },
         TestEnv,
     },
-    litesvm::types::TransactionResult,
     opal::{
         error::OpalError, Answer, AnswerPosted, AttestConfig, Decider, Question, QuestionState,
         RouteConfig,
@@ -37,23 +35,6 @@ fn set_up_attested_question() -> (TestEnv, Pubkey, Keypair) {
     let arguments = create_yes_no_arguments(trusted_attester(attester.pubkey()));
     let question = create_question(&mut env, 1, arguments);
     (env, question, attester)
-}
-
-fn attest(
-    env: &mut TestEnv,
-    question: &Pubkey,
-    signer: &Keypair,
-    answer: Answer,
-    now: i64,
-) -> TransactionResult {
-    env.set_unix_timestamp(now);
-    let accounts = opal::accounts::AttestAccountConstraints {
-        attester: signer.pubkey(),
-        question: *question,
-    };
-    let data = opal::instruction::Attest { answer }.data();
-    let instruction = Instruction::new_with_bytes(opal::ID, &data, accounts.to_account_metas(None));
-    env.send_transaction(&[instruction], &[signer])
 }
 
 #[test]
