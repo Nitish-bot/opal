@@ -9,6 +9,8 @@ type FaultRule = {
 	status: number
 	// How many more calls to fail.
 	remaining: number
+	// Failed calls get no reply until it settles.
+	heldUntil?: Promise<unknown>
 }
 
 export const startRpcProxy = (targetUrl: string) => {
@@ -26,15 +28,19 @@ export const startRpcProxy = (targetUrl: string) => {
 			if (rule) {
 				rule.remaining -= 1
 				failedCalls.push({ method: call.method, params: call.params })
+				await rule.heldUntil
 				return new Response(null, { status: rule.status })
 			}
 			return fetch(targetUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
 		},
 	})
 
-	/** Fails the next `count` calls of `method` with HTTP status `status`. */
-	const fail = (method: string, status: number, count = 1) => {
-		rules.push({ method, status, remaining: count })
+	/**
+	 * Fails the next `count` calls of `method` with HTTP status `status`,
+	 * replying only once `heldUntil` settles, if given.
+	 */
+	const fail = (method: string, status: number, count = 1, heldUntil?: Promise<unknown>) => {
+		rules.push({ method, status, remaining: count, heldUntil })
 	}
 
 	/** Stops failing calls. */

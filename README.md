@@ -206,9 +206,9 @@ The runner watches Opal through `devnet/watcher.ts`, which takes one handler per
 
 - It runs one workflow at a time.
 - It retries each RPC call up to five times, with backoff.
-- It takes each event once, though catch-up and the subscription can both see it.
+- It takes each event once, though catch-up and the subscription can both see it. An event it gives up on can be run again by a later catch-up.
 - It retries a failed run, such as one whose report write fails, up to three times, after 5, 15 and 45 seconds. A retry goes to the back of the queue after its delay, so other events don't wait for it. Before each retry it checks again that the run is still worth doing.
 - When it starts, it catches up on Opal's successful transactions from the last 24 hours, reading new ones from the subscription meanwhile. A request older than that is answered once anyone requests again.
-- When it reconnects after its subscription drops, it catches up only from when the old subscription stopped delivering, kept in memory, with a minute's margin.
+- When it reconnects after its subscription drops, it catches up only from the last point it knows it had queued everything, kept in memory, with a minute's margin. That point is the end of the last catch-up's listing, or the last notification after it.
 
 `--target` and `--config` run the workflow with another target in `workflow.yaml` and `project.yaml`, and another config, as the runner's test does.

@@ -159,7 +159,8 @@ describeWithSimulator('the devnet runner', () => {
 	// Fails a report's write at once. The simulator ignores an error from
 	// `sendTransaction` and polls for the transaction until CRE's 3-minute
 	// capability timeout, and the runner itself never calls this method.
-	const failReportWrites = (count = 1) => rpcProxy.fail('getLatestBlockhash', 429, count)
+	const failReportWrites = (count = 1, heldUntil?: Promise<unknown>) =>
+		rpcProxy.fail('getLatestBlockhash', 429, count, heldUntil)
 
 	test('retries a run whose report write fails, until a run succeeds', async () => {
 		const question = await ask()
@@ -176,11 +177,15 @@ describeWithSimulator('the devnet runner', () => {
 		const { solana, integrator } = workflow
 		const question = await ask(integrator.address)
 		const failedBefore = rpcProxy.failedCalls.length
-		failReportWrites(Infinity)
+		// The failed write gets its reply once the Veto lands, so the retry
+		// checks the Question only after the Veto.
+		const vetoed = Promise.withResolvers<void>()
+		failReportWrites(Infinity, vetoed.promise)
 
 		await workflow.requestAttempt(question)
 		await waitUntil(() => rpcProxy.failedCalls.length > failedBefore, 'No report write reached the RPC')
 		await solana.sendTransaction(integrator, [getVetoInstruction({ reviewer: integrator, question })])
+		vetoed.resolve()
 		await waitUntil(
 			() => new RegExp(`Skipping request 1 for Question ${question} .*: the Question isn't Pending`).test(output),
 			"The runner didn't skip the retry",

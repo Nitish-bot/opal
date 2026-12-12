@@ -122,13 +122,14 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 	const rpcSubscriptions = createSolanaRpcSubscriptions(rpcSubscriptionsUrl)
 
 	// Each event, as `<transaction signature>:<event index>`, that this process
-	// has taken on: queued, waiting to be retried, handled or given up on.
+	// has queued and not given up on: waiting to run or be retried, or handled.
 	// Catch-up overlaps the subscription, so the same event can arrive twice,
-	// and its second copy is dropped.
+	// and its second copy is dropped. An event given up on leaves the set, so a
+	// later catch-up can run it again.
 	const takenEvents = new Set<string>()
 
-	// A Unix time before which every transaction has been queued. A reconnect
-	// catches up from there rather than from a day back.
+	// A Unix time before which every transaction is known to have been queued.
+	// A reconnect catches up from there rather than from a day back.
 	let caughtUpTo = getUnixTime() - CATCH_UP_SECONDS
 
 	// Runs one task at a time, in the order they were queued. A task that
@@ -145,6 +146,7 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 	 * holds up no other event meanwhile.
 	 */
 	const handle = async ({ handler, event, eventIndex }: FoundEvent, signature: Signature, retry = 0) => {
+		const eventKey = `${signature}:${eventIndex}`
 		const description = `${handler.describe(event)} (transaction ${signature}, event ${eventIndex})`
 		try {
 			const reason = await retryRpc(`Checking ${description}`, () => handler.getReasonToSkip(event))
@@ -161,6 +163,7 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 		const delay = RUN_RETRY_DELAYS_MILLISECONDS[retry]
 		if (delay === undefined) {
 			console.error(`Giving up on ${description} after ${retry} retries`)
+			takenEvents.delete(eventKey)
 			return
 		}
 		console.log(`Retrying ${description} in ${delay / 1000} seconds`)
@@ -202,15 +205,23 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 	}
 
 	const catchUp = async () => {
+		// Every transaction before this was listed, and is queued once catch-up ends.
+		const listedAt = getUnixTime()
 		for (const { signature, blockTime } of await getRecentTransactions(caughtUpTo - CATCH_UP_MARGIN_SECONDS)) {
-			const transaction = await retryRpc(`Fetching transaction ${signature}`, () =>
-				rpc
+			const transaction = await retryRpc(`Fetching transaction ${signature}`, async () => {
+				const fetched = await rpc
 					.getTransaction(signature, { commitment: 'confirmed', encoding: 'json', maxSupportedTransactionVersion: 0 })
-					.send(),
-			)
-			queueTransaction(signature, transaction?.meta?.logMessages ?? [])
+					.send()
+				// An RPC can list a transaction before it serves it.
+				if (fetched === null) {
+					throw new Error(`The RPC doesn't have transaction ${signature} yet`)
+				}
+				return fetched
+			})
+			queueTransaction(signature, transaction.meta?.logMessages ?? [])
 			caughtUpTo = Math.max(caughtUpTo, blockTime)
 		}
+		caughtUpTo = Math.max(caughtUpTo, listedAt)
 	}
 
 	/**
@@ -221,8 +232,6 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 	const watch = async () => {
 		const abortController = new AbortController()
 		let caughtUp = false
-		// When the subscription stopped delivering notifications.
-		let notificationsEndedAt: number | undefined
 		try {
 			const notifications = await rpcSubscriptions
 				.logsNotifications({ mentions: [OPAL_PROGRAM_ADDRESS] }, { commitment: 'confirmed' })
@@ -230,14 +239,16 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 			// Kit drops notifications that arrive before anything reads them, so the
 			// watcher reads them while it catches up, not after.
 			const queueNotifications = async () => {
-				try {
-					for await (const { value } of notifications) {
-						if (value.err === null) {
-							queueTransaction(value.signature, value.logs)
-						}
+				for await (const { value } of notifications) {
+					if (value.err === null) {
+						queueTransaction(value.signature, value.logs)
 					}
-				} finally {
-					notificationsEndedAt = getUnixTime()
+					// Once caught up, a notification shows the subscription delivered
+					// every transaction until now. A subscription can stop delivering
+					// long before it is seen to end, so nothing else moves the position.
+					if (caughtUp) {
+						caughtUpTo = Math.max(caughtUpTo, getUnixTime())
+					}
 				}
 			}
 			const catchUpAndAnnounce = async () => {
@@ -249,11 +260,6 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 			await Promise.all([queueNotifications(), catchUpAndAnnounce()])
 		} finally {
 			abortController.abort()
-			// Catch-up queued every transaction before the subscription started,
-			// and the subscription every one after, until it ended.
-			if (caughtUp) {
-				caughtUpTo = Math.max(caughtUpTo, notificationsEndedAt ?? getUnixTime())
-			}
 		}
 	}
 
