@@ -43,7 +43,7 @@ export const OPAL_ERROR__INVALID_REPORT_METADATA = 0x177b; // 6011
 export const OPAL_ERROR__WRONG_WORKFLOW_OWNER = 0x177c; // 6012
 /** WrongWorkflowName: The report came from a workflow name the Config doesn't trust */
 export const OPAL_ERROR__WRONG_WORKFLOW_NAME = 0x177d; // 6013
-/** InvalidReport: The report isn't a Report: an Attempt result or an uncounted run */
+/** InvalidReport: The report isn't a Report: an Attempt result or an Uncounted run */
 export const OPAL_ERROR__INVALID_REPORT = 0x177e; // 6014
 /** InvalidOutcomeCount: The Question's Outcome count is out of range */
 export const OPAL_ERROR__INVALID_OUTCOME_COUNT = 0x177f; // 6015
@@ -131,7 +131,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE]: `The minimum confidence is out of range`,
     [OPAL_ERROR__INVALID_OUTCOME]: `The Question has no Outcome at that index`,
     [OPAL_ERROR__INVALID_OUTCOME_COUNT]: `The Question's Outcome count is out of range`,
-    [OPAL_ERROR__INVALID_REPORT]: `The report isn't a Report: an Attempt result or an uncounted run`,
+    [OPAL_ERROR__INVALID_REPORT]: `The report isn't a Report: an Attempt result or an Uncounted run`,
     [OPAL_ERROR__INVALID_REPORT_METADATA]: `The report's metadata isn't the 64 bytes CRE sends`,
     [OPAL_ERROR__INVALID_REVIEW_WINDOW]: `The Review window is out of range`,
     [OPAL_ERROR__INVALID_SPECIFICATION_LENGTH]: `The Specification's byte length is out of range`,
