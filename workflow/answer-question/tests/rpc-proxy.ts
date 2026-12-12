@@ -3,12 +3,10 @@
 
 type RpcCall = { method: string; params: Array<unknown> }
 
-/** How a failed call fails: an HTTP status, as a rate-limited RPC sends, or a JSON-RPC error. */
-type Fault = { status: number } | { error: { code: number; message: string } }
-
 type FaultRule = {
 	method: string
-	fault: Fault
+	// The HTTP status a failed call gets, such as 429 from a rate-limited RPC.
+	status: number
 	// How many more calls to fail.
 	remaining: number
 }
@@ -22,23 +20,21 @@ export const startRpcProxy = (targetUrl: string) => {
 		port: 0,
 		fetch: async (request) => {
 			const body = await request.text()
-			const call = JSON.parse(body) as RpcCall & { id: unknown }
+			const call = JSON.parse(body) as RpcCall
 			calls.push({ method: call.method, params: call.params })
 			const rule = rules.find(({ method, remaining }) => method === call.method && remaining > 0)
 			if (rule) {
 				rule.remaining -= 1
 				failedCalls.push({ method: call.method, params: call.params })
-				return 'status' in rule.fault
-					? new Response(null, { status: rule.fault.status })
-					: Response.json({ jsonrpc: '2.0', id: call.id, error: rule.fault.error })
+				return new Response(null, { status: rule.status })
 			}
 			return fetch(targetUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
 		},
 	})
 
-	/** Fails the next `count` calls of `method` as `fault`. */
-	const fail = (method: string, fault: Fault, count = 1) => {
-		rules.push({ method, fault, remaining: count })
+	/** Fails the next `count` calls of `method` with HTTP status `status`. */
+	const fail = (method: string, status: number, count = 1) => {
+		rules.push({ method, status, remaining: count })
 	}
 
 	/** Stops failing calls. */

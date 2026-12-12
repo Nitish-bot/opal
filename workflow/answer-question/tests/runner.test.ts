@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert'
 import type { Subprocess } from 'bun'
 import { type Address, some } from '@solana/kit'
-import { answer, fetchQuestion, getRequestAttemptInstruction, getVetoInstruction } from '../opal-client'
+import { answer, fetchQuestion, getRequestAttemptInstruction, getVetoInstruction, type Question } from '../opal-client'
 import { TARGET } from './environment'
 import { type RpcProxy, startRpcProxy } from './rpc-proxy'
 import { describeWithSimulator, getAttempts, getReviewedPanel, startWorkflow, type Workflow } from './workflow'
@@ -83,12 +83,12 @@ describeWithSimulator('the devnet runner', () => {
 		await runner?.exited
 	}
 
-	/** Waits until something matches `predicate`, polling. */
-	const waitUntil = async (predicate: () => boolean, failure: string) => {
+	/** Polls until `predicate` holds, failing with `failure` and the runner's output if it never does. */
+	const waitUntil = async (predicate: () => boolean | Promise<boolean>, failure: string) => {
 		const startedAt = Date.now()
-		while (!predicate()) {
+		while (!(await predicate())) {
 			if (Date.now() - startedAt > ANSWER_TIMEOUT_MILLISECONDS) {
-				throw new Error(failure)
+				throw new Error(`${failure}. The runner printed:\n${output}`)
 			}
 			await Bun.sleep(POLL_MILLISECONDS)
 		}
@@ -99,15 +99,12 @@ describeWithSimulator('the devnet runner', () => {
 
 	/** Waits until a report has counted an Attempt on the Question, and returns the Question. */
 	const waitForReport = async (question: Address) => {
-		const startedAt = Date.now()
-		while (Date.now() - startedAt < ANSWER_TIMEOUT_MILLISECONDS) {
-			const { data } = await fetchQuestion(workflow.solana.rpc, question)
-			if (getAttempts(data).counted > 0) {
-				return data
-			}
-			await Bun.sleep(POLL_MILLISECONDS)
-		}
-		throw new Error(`No report reached Question ${question}. The runner printed:\n${output}`)
+		let data: Question | undefined
+		await waitUntil(async () => {
+			data = (await fetchQuestion(workflow.solana.rpc, question)).data
+			return getAttempts(data).counted > 0
+		}, `No report reached Question ${question}`)
+		return data as Question
 	}
 
 	test('runs the workflow once for each Attempt request in a transaction, among other Opal events', async () => {
@@ -146,7 +143,7 @@ describeWithSimulator('the devnet runner', () => {
 		const question = await ask()
 		await workflow.requestAttempt(question)
 		const callsBefore = rpcProxy.calls.length
-		rpcProxy.fail('getTransaction', { status: 429 })
+		rpcProxy.fail('getTransaction', 429)
 
 		runner = await startRunner()
 		const data = await waitForReport(question)
@@ -162,7 +159,7 @@ describeWithSimulator('the devnet runner', () => {
 	// Fails a report's write at once. The simulator ignores an error from
 	// `sendTransaction` and polls for the transaction until CRE's 3-minute
 	// capability timeout, and the runner itself never calls this method.
-	const failReportWrites = (count = 1) => rpcProxy.fail('getLatestBlockhash', { status: 429 }, count)
+	const failReportWrites = (count = 1) => rpcProxy.fail('getLatestBlockhash', 429, count)
 
 	test('retries a run whose report write fails, until a run succeeds', async () => {
 		const question = await ask()

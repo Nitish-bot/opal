@@ -1,7 +1,7 @@
 // Watches Opal's program logs and hands each event to the handler for its
 // kind, one run at a time. It subscribes, then catches up on the transactions
-// it may have missed, retries each RPC call, and retries a run that fails,
-// marking an event handled only once a run of it succeeds.
+// it may have missed, retries each RPC call, and retries a run that fails
+// until one succeeds or it has retried three times.
 import {
 	containsBytes,
 	createSolanaRpc,
@@ -64,6 +64,8 @@ const TRUNCATED_LOG = 'Log truncated'
 
 const sleep = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds))
 
+const getUnixTime = () => Math.floor(Date.now() / 1000)
+
 const describeError = (thrownObject: unknown) => hideApiKey(ensureError(thrownObject))
 
 /** Calls `send`, retrying with backoff while it throws. */
@@ -119,52 +121,59 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 	const rpc = createSolanaRpc(rpcUrl)
 	const rpcSubscriptions = createSolanaRpcSubscriptions(rpcSubscriptionsUrl)
 
-	// Each event, as `<transaction signature>:<event index>`, whose run succeeded.
-	const handledEvents = new Set<string>()
+	// Each event, as `<transaction signature>:<event index>`, that this process
+	// has taken on: queued, waiting to be retried, handled or given up on.
+	// Catch-up overlaps the subscription, so the same event can arrive twice,
+	// and its second copy is dropped.
+	const takenEvents = new Set<string>()
 
 	// A Unix time before which every transaction has been queued. A reconnect
 	// catches up from there rather than from a day back.
-	let caughtUpTo = Math.floor(Date.now() / 1000) - CATCH_UP_SECONDS
+	let caughtUpTo = getUnixTime() - CATCH_UP_SECONDS
 
-	/** Runs the event's handler, retrying a failed run while it is still worth doing. */
-	const handle = async ({ handler, event, eventIndex }: FoundEvent, signature: Signature) => {
-		const eventKey = `${signature}:${eventIndex}`
-		if (handledEvents.has(eventKey)) {
-			return
-		}
+	// Runs one task at a time, in the order they were queued. A task that
+	// throws is logged, and the next one still runs.
+	let queue = Promise.resolve()
+
+	const enqueue = (task: () => Promise<void>) => {
+		queue = queue.then(task).catch((thrownObject) => console.error('A queued task failed:', describeError(thrownObject)))
+	}
+
+	/**
+	 * Runs the event's handler unless the run is no longer worth doing. A run
+	 * that fails goes back to the end of the queue after its retry's delay, so it
+	 * holds up no other event meanwhile.
+	 */
+	const handle = async ({ handler, event, eventIndex }: FoundEvent, signature: Signature, retry = 0) => {
 		const description = `${handler.describe(event)} (transaction ${signature}, event ${eventIndex})`
-		for (const delay of [0, ...RUN_RETRY_DELAYS_MILLISECONDS]) {
-			if (delay > 0) {
-				console.log(`Retrying ${description} in ${delay / 1000} seconds`)
-				await sleep(delay)
-			}
+		try {
 			const reason = await retryRpc(`Checking ${description}`, () => handler.getReasonToSkip(event))
 			if (reason !== undefined) {
 				console.log(`Skipping ${description}: ${reason}`)
 				return
 			}
 			console.log(`Running ${description}`)
-			try {
-				await handler.run(event, { signature, eventIndex })
-				handledEvents.add(eventKey)
-				return
-			} catch (thrownObject) {
-				console.error(`Running ${description} failed:`, describeError(thrownObject))
-			}
+			await handler.run(event, { signature, eventIndex })
+			return
+		} catch (thrownObject) {
+			console.error(`Running ${description} failed:`, describeError(thrownObject))
 		}
-		console.error(`Giving up on ${description} after ${RUN_RETRY_DELAYS_MILLISECONDS.length} retries`)
+		const delay = RUN_RETRY_DELAYS_MILLISECONDS[retry]
+		if (delay === undefined) {
+			console.error(`Giving up on ${description} after ${retry} retries`)
+			return
+		}
+		console.log(`Retrying ${description} in ${delay / 1000} seconds`)
+		setTimeout(() => enqueue(() => handle({ handler, event, eventIndex }, signature, retry + 1)), delay)
 	}
 
-	// Runs one handler at a time, in the order transactions were queued.
-	let queue = Promise.resolve()
-
 	const queueTransaction = (signature: Signature, logs: ReadonlyArray<string>) => {
-		queue = queue.then(async () => {
+		enqueue(async () => {
 			for (const found of findEvents(logs, handlers)) {
-				try {
+				const eventKey = `${signature}:${found.eventIndex}`
+				if (!takenEvents.has(eventKey)) {
+					takenEvents.add(eventKey)
 					await handle(found, signature)
-				} catch (thrownObject) {
-					console.error(`Handling event ${found.eventIndex} of ${signature} failed:`, describeError(thrownObject))
 				}
 			}
 		})
@@ -212,6 +221,8 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 	const watch = async () => {
 		const abortController = new AbortController()
 		let caughtUp = false
+		// When the subscription stopped delivering notifications.
+		let notificationsEndedAt: number | undefined
 		try {
 			const notifications = await rpcSubscriptions
 				.logsNotifications({ mentions: [OPAL_PROGRAM_ADDRESS] }, { commitment: 'confirmed' })
@@ -219,10 +230,14 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 			// Kit drops notifications that arrive before anything reads them, so the
 			// watcher reads them while it catches up, not after.
 			const queueNotifications = async () => {
-				for await (const { value } of notifications) {
-					if (value.err === null) {
-						queueTransaction(value.signature, value.logs)
+				try {
+					for await (const { value } of notifications) {
+						if (value.err === null) {
+							queueTransaction(value.signature, value.logs)
+						}
 					}
+				} finally {
+					notificationsEndedAt = getUnixTime()
 				}
 			}
 			const catchUpAndAnnounce = async () => {
@@ -234,9 +249,10 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 			await Promise.all([queueNotifications(), catchUpAndAnnounce()])
 		} finally {
 			abortController.abort()
-			// Once caught up, the subscription queued every transaction until now.
+			// Catch-up queued every transaction before the subscription started,
+			// and the subscription every one after, until it ended.
 			if (caughtUp) {
-				caughtUpTo = Math.max(caughtUpTo, Math.floor(Date.now() / 1000))
+				caughtUpTo = Math.max(caughtUpTo, notificationsEndedAt ?? getUnixTime())
 			}
 		}
 	}
