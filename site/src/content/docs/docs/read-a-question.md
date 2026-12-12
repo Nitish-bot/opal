@@ -57,8 +57,8 @@ let answer = question
     .get_final_answer(now)
     .ok_or(MarketError::AnswerNotFinal)?;
 match answer {
-    Answer::Outcome(index) => { /* settle the market bound to that Outcome */ }
-    Answer::Void => { /* whatever Void means for your market's funds */ }
+    Answer::Outcome(index) => { /* act on that Outcome, such as paying out a market */ }
+    Answer::Void => { /* whatever Void means for what you built */ }
 }
 ```
 
@@ -78,7 +78,7 @@ You can settle as soon as `final_at` has passed. On the Reviewed panel the store
 
 ## Who decided the Answer
 
-`decided_by` holds a `Decider`, so you and your traders can tell whose decision or whose failure the Answer is:
+`decided_by` holds a `Decider`, so you and your users can tell whose decision or whose failure the Answer is:
 
 - **`Panel`:** the Panel picked an Outcome, and Opal accepted the report.
 - **`Reviewer`:** on the Reviewed panel, the Reviewer Vetoed, which posts Void, or Overruled with an Outcome.
