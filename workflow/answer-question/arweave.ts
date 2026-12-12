@@ -1,19 +1,27 @@
-// Fetches a Question's Specification file from Arweave gateways.
-import {
-	bytesToBase64,
-	consensusIdenticalAggregation,
-	HTTPClient,
-	type HTTPSendRequester,
-	ok,
-	type Runtime,
-} from '@chainlink/cre-sdk'
-import { ensureError } from './errors'
-import type { Question } from './generated/Opal'
+// Fetches a Question's Specification file from Arweave gateways, through
+// whatever means its host gives it to fetch a URL.
+import type { AttemptRunMeans } from './attempt-run'
+import type { QuestionView } from './opal'
 import { findFileMismatch } from './specification'
 
-// An Arweave transaction ID is its 32 bytes in unpadded base64url.
-const getArweaveTransactionId = (bytes: ReadonlyArray<number>): string =>
-	bytesToBase64(Uint8Array.from(bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+/** What fetching a URL gave: the bytes served, an error status, or no reply. */
+export type Fetched = { kind: 'bytes'; bytes: Uint8Array } | { kind: 'status'; status: number } | { kind: 'unreachable'; reason: string }
+
+const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+
+// Unpadded base64url, written out because CRE's QuickJS runtime has no
+// `Buffer` and may lack `btoa`.
+const encodeBase64Url = (bytes: ArrayLike<number>) => {
+	let encoded = ''
+	for (let index = 0; index < bytes.length; index += 3) {
+		const chunk = (bytes[index] << 16) | ((bytes[index + 1] ?? 0) << 8) | (bytes[index + 2] ?? 0)
+		const characters = Math.min(bytes.length - index, 3) + 1
+		for (let position = 0; position < characters; position++) {
+			encoded += BASE64URL_ALPHABET[(chunk >> (18 - 6 * position)) & 63]
+		}
+	}
+	return encoded
+}
 
 // ar.io gateways serve a transaction's bytes at `/raw/<ID>`. At `/<ID>` they
 // redirect to a subdomain, and CRE's HTTP capability refuses redirects.
@@ -22,21 +30,7 @@ const getFileUrl = (arweaveGateway: string, transactionId: string) => `${arweave
 // The statuses with which a gateway answers that it has no file at the URL.
 // Any other error status, such as a 5xx or 429 for being rate limited, means
 // the gateway didn't answer.
-const NO_FILE_STATUSES = new Set([404, 410])
-
-/** What a gateway answered: the file it served, or that it has none. */
-type GatewayAnswer = { status: 'served'; file: Uint8Array } | { status: 'noFile' }
-
-const fetchFile = (sendRequester: HTTPSendRequester, url: string): GatewayAnswer => {
-	const response = sendRequester.sendRequest({ url, method: 'GET' }).result()
-	if (ok(response)) {
-		return { status: 'served', file: response.body }
-	}
-	if (NO_FILE_STATUSES.has(response.statusCode)) {
-		return { status: 'noFile' }
-	}
-	throw new Error(`${url} answered with status ${response.statusCode}`)
-}
+export const NO_FILE_STATUSES = new Set([404, 410])
 
 /**
  * The Question's Specification file; or, when every gateway that answered
@@ -51,39 +45,39 @@ export type FetchedSpecification =
 /**
  * Fetches a Question's Specification file, trying each gateway in turn until
  * one serves the bytes the Question records. A gateway that can't be reached
- * or answers with an error status other than 404 or 410 hasn't answered. Every
- * node fetches the file, and the nodes must agree on what each gateway
- * answered.
+ * or answers with an error status other than 404 or 410 hasn't answered.
  */
-export const fetchSpecificationFile = (
-	runtime: Runtime<unknown>,
+export const fetchSpecificationFile = async (
+	{ fetchBytes, log }: Pick<AttemptRunMeans, 'fetchBytes' | 'log'>,
 	arweaveGateways: ReadonlyArray<string>,
-	specification: Question['specification'],
-): FetchedSpecification => {
-	const transactionId = getArweaveTransactionId(specification.arweaveTransactionId)
-	const httpClient = new HTTPClient()
+	specification: QuestionView['specification'],
+): Promise<FetchedSpecification> => {
+	// An Arweave transaction ID is its 32 bytes in unpadded base64url.
+	const transactionId = encodeBase64Url(specification.arweaveTransactionId)
 	let mismatch: string | undefined
 	let answered = false
 	for (const arweaveGateway of arweaveGateways) {
 		const url = getFileUrl(arweaveGateway, transactionId)
-		let answer: GatewayAnswer
-		try {
-			answer = httpClient.sendRequest(runtime, fetchFile, consensusIdenticalAggregation<GatewayAnswer>())(url).result()
-		} catch (thrownObject) {
-			runtime.log(`Fetching ${url} failed: ${ensureError(thrownObject).message}`)
+		const fetched = await fetchBytes(url)
+		if (fetched.kind === 'unreachable') {
+			log(`Fetching ${url} failed: ${fetched.reason}`)
+			continue
+		}
+		if (fetched.kind === 'status' && !NO_FILE_STATUSES.has(fetched.status)) {
+			log(`${url} answered with status ${fetched.status}`)
 			continue
 		}
 		answered = true
-		if (answer.status === 'noFile') {
-			runtime.log(`${url} has no file`)
+		if (fetched.kind === 'status') {
+			log(`${url} has no file`)
 			continue
 		}
-		const fileMismatch = findFileMismatch(answer.file, specification)
+		const fileMismatch = findFileMismatch(fetched.bytes, specification)
 		if (fileMismatch === undefined) {
-			return { status: 'found', file: answer.file }
+			return { status: 'found', file: fetched.bytes }
 		}
 		mismatch = fileMismatch
-		runtime.log(`${url} served a file that fails its ${fileMismatch}`)
+		log(`${url} served a file that fails its ${fileMismatch}`)
 	}
 	if (mismatch !== undefined) {
 		return { status: 'notServed', reason: `The Specification fails its ${mismatch}` }
@@ -91,6 +85,6 @@ export const fetchSpecificationFile = (
 	if (answered) {
 		return { status: 'notServed', reason: `No Arweave gateway that answered has the Specification ${transactionId}` }
 	}
-	runtime.log(`No Arweave gateway answered for the Specification ${transactionId}`)
+	log(`No Arweave gateway answered for the Specification ${transactionId}`)
 	return { status: 'unanswered' }
 }

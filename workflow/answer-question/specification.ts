@@ -1,12 +1,11 @@
 // The Specification check. The workflow runs it in CRE's QuickJS runtime, and
 // the devnet tooling runs it in Bun before uploading a Specification, so it
-// imports nothing from CRE at runtime. The bindings' import is type-only, which
-// Bun and the workflow's bundler erase, and Opal's constants come from the
-// Kit client's constants module, which imports only types.
+// imports nothing from CRE at runtime. Opal's constants come from the Kit
+// client's constants module, which imports only types.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { z } from 'zod'
 import { ensureError } from './errors'
-import type { Question } from './generated/Opal'
+import type { QuestionView } from './opal'
 import { MAX_OUTCOME_COUNT, MIN_OUTCOME_COUNT } from './opal-client/constants'
 
 const MAX_OUTCOME_NAME_LENGTH = 100
@@ -176,7 +175,7 @@ export const parseSpecification = (file: Uint8Array): SpecificationCheck => {
  */
 export const findFileMismatch = (
 	file: Uint8Array,
-	{ length, sha256: recordedSha256 }: Question['specification'],
+	{ length, sha256: recordedSha256 }: QuestionView['specification'],
 ): string | undefined => {
 	if (file.length !== length) {
 		return `byte length check: the file is ${file.length} bytes, but the Question records ${length}`
@@ -192,7 +191,7 @@ export const findFileMismatch = (
  * as `findFileMismatch` checks, against the Specification rules and the
  * Question's Outcome count.
  */
-export const checkSpecification = (file: Uint8Array, question: Pick<Question, 'outcomeCount'>): SpecificationCheck => {
+export const checkSpecification = (file: Uint8Array, question: Pick<QuestionView, 'outcomeCount'>): SpecificationCheck => {
 	const check = parseSpecification(file)
 	if (check.success && check.specification.outcomes.length !== question.outcomeCount) {
 		return fail(

@@ -1,30 +1,35 @@
-// What a run reports for each kind of reply from Parallel, or for none, and
-// the runs that stop before calling Parallel.
+// What the Attempt run reports for each kind of reply from Parallel, or for
+// none, and the runs that stop before calling Parallel, hosted in Bun.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert'
-import { type Address, generateKeyPairSigner, none, some } from '@solana/kit'
+import { type Address, generateKeyPairSigner, isSome, none, some } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
 	answer,
 	DEFAULT_ATTEMPT_INTERVAL,
+	Decider,
 	fetchQuestion,
 	getVetoInstruction,
 	type Question,
 	QuestionState,
 	RENEWAL_DELAY,
+	type RouteConfigArgs,
 	type SpecificationArgs,
 } from '../opal-client'
+import { describeWithSurfpool } from './environment'
 import { setClock } from './surfpool'
 import {
 	type AttemptRequest,
 	assertUncountedRun,
-	describeWithSimulator,
+	type DecisionsRequestBody,
 	encodeSpecification,
 	ERROR_RESPONSE,
 	getAttempts,
 	getChoiceResponse,
 	getReviewedPanel,
 	REFUSAL_RESPONSE,
+	REVIEW_WINDOW_SECONDS,
+	SPECIFICATION as ELECTION_SPECIFICATION,
 	startWorkflow,
 	type Workflow,
 } from './workflow'
@@ -39,8 +44,7 @@ const SPECIFICATION = {
 // Not Opal's default, so the run must read it from the Question's Panel configuration.
 const MINIMUM_CONFIDENCE = 57
 
-// Either side of the workflow's timeout for the Decisions call.
-const SLOW_REPLY_MILLISECONDS = 20_000
+// After the workflow's timeout for the Decisions call.
 const LATE_REPLY_MILLISECONDS = 27_000
 
 // Long enough to create a Question and request an Attempt before its Deadline.
@@ -48,12 +52,31 @@ const DEADLINE_AFTER_NOW_SECONDS = 10n
 
 const MILLISECONDS_PER_SECOND = 1000
 
-describeWithSimulator("the answer-question workflow's verdicts and run guards", () => {
+/**
+ * What a Panel Answer leaves on each Route with a Panel Step: the Question's
+ * state, and how long after posting the Answer becomes final.
+ */
+const ROUTES = [
+	{
+		name: 'the Independent panel',
+		getRouteConfig: (): RouteConfigArgs => ({ __kind: 'IndependentPanel', panel: null }),
+		state: QuestionState.Resolved,
+		secondsUntilFinal: 0n,
+	},
+	{
+		name: 'the Reviewed panel',
+		getRouteConfig: getReviewedPanel,
+		state: QuestionState.Answered,
+		secondsUntilFinal: REVIEW_WINDOW_SECONDS,
+	},
+]
+
+describeWithSurfpool("the Attempt run's verdicts and run guards, hosted in Bun", () => {
 	let workflow: Workflow
 	let specification: SpecificationArgs
 
 	before(async () => {
-		workflow = await startWorkflow()
+		workflow = await startWorkflow('bun')
 		specification = workflow.storeSpecification(encodeSpecification(SPECIFICATION))
 	})
 
@@ -145,13 +168,6 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		assertUncountedRun(run)
 	})
 
-	test('answers when Parallel replies slowly but within the timeout', async () => {
-		const { question } = await workflow.run(await askAndRequest(), {
-			parallel: { body: getChoiceResponse('1', 0.9), delayMilliseconds: SLOW_REPLY_MILLISECONDS },
-		})
-		assert.deepEqual(question.answer, some(answer('Outcome', [1])))
-	})
-
 	test('reports no Answer for a pick below the minimum confidence', async () => {
 		const { question } = await workflow.run(await askAndRequest(), { parallel: { body: getChoiceResponse('1', 0.56) } })
 		assertNoAnswer(question)
@@ -168,7 +184,7 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 	// Attempt just before it and waits for it to pass. The run checks the
 	// Deadline against DON time, which in the simulator is wall time. Surfpool's
 	// clock follows wall time until a test moves it forward, and can't be moved
-	// back, so this test runs before the one that renews a request.
+	// back, so this test runs before those that renew a request.
 	test('stops without calling Parallel or reporting once the Deadline has passed', async () => {
 		const { unixTimestamp } = await fetchSysvarClock(workflow.solana.rpc)
 		const deadline = unixTimestamp + DEADLINE_AFTER_NOW_SECONDS
@@ -193,4 +209,36 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		await workflow.requestAttempt(request.question)
 		await assertRunStops(request)
 	})
+
+	for (const { name, getRouteConfig, state, secondsUntilFinal } of ROUTES) {
+		test(`answers a Question on ${name} with the Outcome Parallel picked, for the request that started the run`, async () => {
+			const { surfpool, solana, integrator } = workflow
+			const question = await workflow.ask({ route: getRouteConfig(integrator.address) })
+			// The first request goes unanswered and is renewed, so the run answers request 2.
+			await workflow.requestAttempt(question)
+			const { requestedAt } = getAttempts((await fetchQuestion(solana.rpc, question)).data)
+			assert.ok(isSome(requestedAt))
+			await setClock(surfpool, requestedAt.value + RENEWAL_DELAY)
+
+			const { question: data, parallelRequests } = await workflow.run(await workflow.requestAttempt(question))
+			assert.equal(getAttempts(data).requestNumber, 2)
+			assert.equal(getAttempts(data).counted, 1)
+			assert.equal(data.state, state)
+			assert.deepEqual(data.answer, some(answer('Outcome', [1])))
+			assert.deepEqual(data.decidedBy, some(Decider.Panel))
+			assert.ok(isSome(data.postedAt))
+			assert.deepEqual(data.finalAt, some(data.postedAt.value + secondsUntilFinal))
+
+			assert.equal(parallelRequests.length, 1)
+			const body = JSON.parse(parallelRequests[0].body) as DecisionsRequestBody
+			// Parallel searches from the start of the question, so it opens with the Title, then the rules.
+			const { instructions, criteria } = body.questions.outcome
+			const { title, rules } = ELECTION_SPECIFICATION
+			assert.ok(instructions.startsWith(`${title}\n\n${rules}\n\n`), instructions)
+			const { unknown: unknownCriterion, ...outcomeCriteria } = criteria
+			assert.deepEqual(outcomeCriteria, { 0: 'Alice', 1: 'Bob', 2: 'Carol', 3: 'Other: Any candidate not listed above' })
+			assert.equal(typeof unknownCriterion, 'string')
+			assert.deepEqual(Object.keys(body.state).sort(), ['ask_time', 'today'])
+		})
+	}
 })

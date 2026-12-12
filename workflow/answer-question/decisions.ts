@@ -1,21 +1,10 @@
-import {
-	ConfidentialHTTPClient,
-	DeadlineExceeded,
-	httpRequest,
-	isCapabilityExecutionError,
-	ok,
-	type Runtime,
-	text,
-	Unavailable,
-} from '@chainlink/cre-sdk'
+// Parallel's Decisions API as the Panel's one member: the request a run sends
+// it, and how its reply becomes an Answer byte. It imports nothing from CRE,
+// so a run hosted in Bun uses it too.
 import { z } from 'zod'
-import { ensureError } from './errors'
-import { OPAL_IDL, type Question } from './generated/Opal'
-import { MILLISECONDS_PER_SECOND } from './opal'
+import { MILLISECONDS_PER_SECOND, type QuestionView } from './opal'
+import { NO_ANSWER } from './opal-client/constants'
 import type { Specification } from './specification'
-
-/** The Vault DON secret holding the Parallel API key. */
-const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 
 // The workflow's own choice, not a CRE limit: a production DON lets a
 // Confidential HTTP call run up to 90 seconds and refuses a longer timeout
@@ -25,7 +14,7 @@ const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 // run, and a call that searches the web can take longer than 10 seconds. On
 // the devnet checklist (#44), five timed calls took under a second, and log
 // timestamps put the others at 1 to 2 seconds.
-const DECISIONS_TIMEOUT = '25s'
+export const DECISIONS_TIMEOUT_SECONDS = 25
 
 const QUESTION_NAME = 'outcome'
 
@@ -69,19 +58,15 @@ type DecisionsAnswer = z.infer<typeof decisionsResponseSchema>['answers'][typeof
  * Outcome indexes and "unknown". Parallel searches the web from the question's
  * own text, starting at its beginning, so the instructions open with the Title,
  * then the rules, and each criterion carries its Outcome's name and
- * description. `state` holds only the dates. Every node builds the same bytes,
- * from the same Specification and the DON's time.
+ * description. `state` holds only the dates. Under CRE, every node builds the
+ * same bytes, from the same Specification and DON time.
  *
  * Before a Confidential HTTP call, CRE's nodes agree on the exact request, and
  * CRE caps what they agree on at 25 KB or 125 KB; its docs don't say which. A
  * Specification is at most 5,000 bytes of valid UTF-8, and each of its bytes
  * becomes at most one in the request, so the request stays well under 10 KB.
  */
-export const buildDecisionsRequest = (
-	specification: Specification,
-	question: Question,
-	now: Date,
-) => {
+export const buildDecisionsRequest = (specification: Specification, question: QuestionView, now: Date) => {
 	const outcomeCriteria = Object.fromEntries(
 		specification.outcomes.map((outcome, index) => [String(index), describeOutcome(outcome)]),
 	)
@@ -101,26 +86,18 @@ export const buildDecisionsRequest = (
 	}
 }
 
-/**
- * Whether the Confidential HTTP call failed because Parallel didn't reply in
- * time or couldn't be reached. A DON is expected to raise `DeadlineExceeded`
- * and `Unavailable` for these. The simulator raises code 3, InvalidArgument,
- * for both, with Go's "context deadline exceeded" or "connection refused" in
- * the detail, so matching that text is a stopgap until a run on a CRE DON
- * shows which codes it raises (#77).
- */
-const isParallelUnreachable = (error: Error) =>
-	isCapabilityExecutionError(error) &&
-	(error.code === DeadlineExceeded ||
-		error.code === Unavailable ||
-		error.detail.includes('context deadline exceeded') ||
-		error.detail.includes('connection refused'))
+export type DecisionsRequest = ReturnType<typeof buildDecisionsRequest>
 
-/** Parses a reply body as a Decisions answer, or returns `undefined` if it isn't one. */
-const parseDecisions = (body: string) => {
+/**
+ * Parses a reply body as a Decisions answer to the `outcome` question, with
+ * the sources Parallel cites, or returns `undefined` if it isn't one.
+ */
+export const parseDecisions = (body: string) => {
 	try {
 		const parsed = decisionsResponseSchema.safeParse(JSON.parse(body))
-		return parsed.success ? parsed.data : undefined
+		return parsed.success
+			? { answer: parsed.data.answers[QUESTION_NAME], citations: parsed.data.citations }
+			: undefined
 	} catch {
 		// JSON.parse throws on a body that isn't JSON.
 		return undefined
@@ -128,110 +105,11 @@ const parseDecisions = (body: string) => {
 }
 
 /**
- * Sends the Decisions request, or returns `undefined` if Parallel doesn't reply
- * within the timeout or can't be reached.
- */
-const sendDecisionsRequest = (
-	runtime: Runtime<unknown>,
-	decisionsUrl: string,
-	request: ReturnType<typeof buildDecisionsRequest>,
-) => {
-	try {
-		return new ConfidentialHTTPClient()
-			.sendRequest(runtime, {
-				vaultDonSecrets: [{ key: PARALLEL_API_KEY_SECRET }],
-				request: httpRequest({
-					url: decisionsUrl,
-					method: 'POST',
-					bodyBytes: new TextEncoder().encode(JSON.stringify(request)),
-					headers: {
-						'content-type': 'application/json',
-						'x-api-key': `{{.${PARALLEL_API_KEY_SECRET}}}`,
-					},
-					timeout: DECISIONS_TIMEOUT,
-				}),
-			})
-			.result()
-	} catch (thrownObject) {
-		const error = ensureError(thrownObject)
-		if (isParallelUnreachable(error)) {
-			runtime.log(`Parallel didn't reply in time or couldn't be reached: ${error.message}`)
-			return undefined
-		}
-		throw error
-	}
-}
-
-/**
- * Makes one Parallel Decisions call through Confidential HTTP and returns
- * Parallel's answer. The API key reaches the request only through the header
- * template, and the request goes in the raw body, which isn't run through the
- * template engine. Returns `undefined` if the call times out, Parallel can't
- * be reached, replies with an error status, or the reply isn't a Decisions
- * answer to the `outcome` question: each is Parallel's failure, not the
- * Integrator's, so the run reports an Uncounted run. Any other failure, such
- * as a missing Vault secret, throws, so the run writes no report and the
- * request can be renewed.
- */
-export const callDecisions = (
-	runtime: Runtime<unknown>,
-	decisionsUrl: string,
-	request: ReturnType<typeof buildDecisionsRequest>,
-): DecisionsAnswer | undefined => {
-	const response = sendDecisionsRequest(runtime, decisionsUrl, request)
-	if (response === undefined) {
-		return undefined
-	}
-	if (!ok(response)) {
-		runtime.log(`Parallel replied with status ${response.statusCode}`)
-		return undefined
-	}
-	const decisions = parseDecisions(text(response))
-	if (decisions === undefined) {
-		runtime.log("Parallel's reply isn't a Decisions answer")
-		return undefined
-	}
-	for (const citation of decisions.citations) {
-		runtime.log(`Cited: ${citation.url}`)
-	}
-	const answer = decisions.answers[QUESTION_NAME]
-	runtime.log(`Parallel answered ${JSON.stringify(answer)}`)
-	return answer
-}
-
-/** A whole-number constant from the IDL in the bindings, so it follows the program's. */
-const readIdlConstant = (name: string): number => {
-	const value = OPAL_IDL.constants.find((constant) => constant.name === name)?.value
-	if (value === undefined || !/^\d+$/.test(value)) {
-		throw new Error(`The IDL's ${name} is ${value}, not a whole number`)
-	}
-	return Number(value)
-}
-
-/** Opal's minimum confidence for a Question created without a Panel configuration. */
-const DEFAULT_MINIMUM_CONFIDENCE = readIdlConstant('DEFAULT_MINIMUM_CONFIDENCE')
-
-/** The Answer byte for "no Answer". */
-export const NO_ANSWER = readIdlConstant('NO_ANSWER')
-
-/** The minimum confidence in the Question's Panel configuration, or Opal's default if it has none. */
-const getMinimumConfidence = ({ route }: Question): number => {
-	// Opal's `request_attempt` refuses a Question whose Route has no Panel
-	// Step, so no Attempt request is ever open on one, and `getReasonToStop`
-	// has stopped any run for it.
-	if (!('panel' in route)) {
-		throw new Error("The Question's Route has no Panel Step")
-	}
-	return route.panel?.minimumConfidence ?? DEFAULT_MINIMUM_CONFIDENCE
-}
-
-/**
  * Turns Parallel's answer into Opal's Answer byte: the Outcome index Parallel
  * picked, if it is at least as sure as the Question's minimum confidence, or
  * "no Answer".
  */
-export const getAnswerByte = (answer: DecisionsAnswer, question: Question): number => {
-	const minimumConfidence = getMinimumConfidence(question)
+export const getAnswerByte = (answer: DecisionsAnswer, question: QuestionView): number => {
 	if (answer.type !== 'choice' || answer.choice === UNKNOWN) {
 		return NO_ANSWER
 	}
@@ -243,5 +121,5 @@ export const getAnswerByte = (answer: DecisionsAnswer, question: Question): numb
 	}
 	const probability = answer.probabilities[answer.choice] ?? 0
 	// `probability * 100 >= minimum` misfires on values like 0.57.
-	return probability >= minimumConfidence / 100 ? index : NO_ANSWER
+	return probability >= question.minimumConfidence / 100 ? index : NO_ANSWER
 }

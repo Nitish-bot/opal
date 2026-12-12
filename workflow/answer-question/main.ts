@@ -1,26 +1,45 @@
+// The CRE host: the workflow's entry point. It registers the log trigger,
+// hands the Attempt run its means of reaching the outside world from CRE,
+// translates CRE's errors into plain failures, and writes whichever report
+// the run decides.
 import {
 	bytesToBase64,
+	ConfidentialHTTPClient,
+	consensusIdenticalAggregation,
+	DeadlineExceeded,
+	HTTPClient,
+	type HTTPSendRequester,
 	handler,
+	httpRequest,
+	isCapabilityExecutionError,
+	ok,
 	Runner,
 	type Runtime,
 	SolanaClient,
 	type SolanaDecodedLog,
 	SolanaTxStatus,
+	solanaAccountMeta,
 	solanaAddressToBytes,
+	text,
+	Unavailable,
 } from '@chainlink/cre-sdk'
 import type { Address } from '@solana/addresses'
 import { getBase58Decoder } from '@solana/codecs'
 import { z } from 'zod'
-import { buildDecisionsRequest, callDecisions, getAnswerByte, NO_ANSWER } from './decisions'
+import { type AttemptRunMeans, type PanelReply, runAttempt } from './attempt-run'
+import { type Fetched, NO_FILE_STATUSES } from './arweave'
+import { DECISIONS_TIMEOUT_SECONDS, type DecisionsRequest } from './decisions'
+import { ensureError } from './errors'
 import {
 	type AttemptRequested,
 	decodeQuestionAccount,
 	Opal,
+	type Question,
+	QuestionState,
 	type Report,
+	reportCodec,
 } from './generated/Opal'
-import { fetchSpecificationFile } from './arweave'
-import { getReasonToStop, writeReport } from './opal'
-import { checkSpecification } from './specification'
+import { getMinimumConfidence, getReceiverAccounts, type QuestionView } from './opal'
 
 const configSchema = z.object({
 	chainSelectorName: z.literal('solana-devnet'),
@@ -38,6 +57,15 @@ const configSchema = z.object({
 
 type Config = z.infer<typeof configSchema>
 
+/** The Vault DON secret holding the Parallel API key. */
+const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
+
+// CRE refuses a Solana write without a compute limit. This is the most the
+// simulator allows, leaving room for the real forwarder, which recovers a
+// signature for each of f+1 DON nodes. A limit costs nothing unless a
+// priority fee is set.
+const REPORT_COMPUTE_LIMIT = 300_000
+
 const base58Decoder = getBase58Decoder()
 
 const getSolanaClient = (config: Config) =>
@@ -45,8 +73,23 @@ const getSolanaClient = (config: Config) =>
 
 const getOpal = (config: Config) => new Opal(getSolanaClient(config))
 
-const readQuestion = (runtime: Runtime<Config>, client: SolanaClient, address: Address) => {
-	const reply = client
+/** Fills the Attempt run's view of a Question from the bindings'. */
+const getQuestionView = (question: Question): QuestionView => {
+	const { attempts, route } = question
+	return {
+		pending: question.state === QuestionState.Pending,
+		openRequestNumber: attempts !== null && attempts.requestedAt !== null ? attempts.requestNumber : null,
+		askTime: question.askTime,
+		deadline: question.deadline,
+		outcomeCount: question.outcomeCount,
+		specification: question.specification,
+		minimumConfidence: getMinimumConfidence('panel' in route ? route.panel : null),
+	}
+}
+
+/** Reads a Question with CRE's Solana read. */
+const readQuestion = (runtime: Runtime<Config>, address: Address) => {
+	const reply = getSolanaClient(runtime.config)
 		.getAccountInfoWithOpts(runtime, {
 			account: bytesToBase64(solanaAddressToBytes(address)),
 			opts: { encoding: 'ENCODING_TYPE_BASE64', commitment: 'COMMITMENT_TYPE_CONFIRMED' },
@@ -55,13 +98,108 @@ const readQuestion = (runtime: Runtime<Config>, client: SolanaClient, address: A
 	if (reply.value?.data?.body.case !== 'raw') {
 		throw new Error(`Question ${address} has no account data`)
 	}
-	return decodeQuestionAccount(reply.value.data.body.value)
+	return getQuestionView(decodeQuestionAccount(reply.value.data.body.value))
 }
 
-/** Writes the report for an Attempt request, and returns its transaction signature. */
-const writeReportFor = (runtime: Runtime<Config>, event: AttemptRequested, report: Report) => {
+// Nodes that hear 404 from a gateway and nodes that hear 410 agree that it
+// has no file, so every no-file status becomes 404 before the nodes compare.
+const NO_FILE_STATUS = 404
+
+const fetchOnNode = (sendRequester: HTTPSendRequester, url: string): Fetched => {
+	const response = sendRequester.sendRequest({ url, method: 'GET' }).result()
+	if (ok(response)) {
+		return { kind: 'bytes', bytes: response.body }
+	}
+	return { kind: 'status', status: NO_FILE_STATUSES.has(response.statusCode) ? NO_FILE_STATUS : response.statusCode }
+}
+
+/**
+ * Fetches a URL on every node, which must agree on what it answered. A URL
+ * that can't be reached, or whose answer the nodes don't agree on, gives no
+ * reply.
+ */
+const fetchBytes = (runtime: Runtime<Config>, url: string): Fetched => {
+	try {
+		return new HTTPClient()
+			.sendRequest(runtime, fetchOnNode, consensusIdenticalAggregation<Fetched>())(url)
+			.result()
+	} catch (thrownObject) {
+		return { kind: 'unreachable', reason: ensureError(thrownObject).message }
+	}
+}
+
+/**
+ * How a failed Confidential HTTP call to Parallel translates, if it is a
+ * timeout or an unreachable Parallel. A DON is expected to raise
+ * `DeadlineExceeded` and `Unavailable` for these. The simulator raises code 3,
+ * InvalidArgument, for both, with Go's "context deadline exceeded" or
+ * "connection refused" in the detail, so matching that text is a stopgap
+ * until a run on a CRE DON shows which codes it raises (#77).
+ */
+const translatePanelError = (error: Error): PanelReply | undefined => {
+	if (!isCapabilityExecutionError(error)) {
+		return undefined
+	}
+	if (error.code === DeadlineExceeded || error.detail.includes('context deadline exceeded')) {
+		return { kind: 'timedOut' }
+	}
+	if (error.code === Unavailable || error.detail.includes('connection refused')) {
+		return { kind: 'unreachable' }
+	}
+	return undefined
+}
+
+/**
+ * Makes one Parallel Decisions call through Confidential HTTP. The API key
+ * reaches the request only through the header template, and the request goes
+ * in the raw body, which isn't run through the template engine. Any failure
+ * other than a timeout or an unreachable Parallel, such as a missing Vault
+ * secret, throws, so the run writes no report and the request can be renewed.
+ */
+const askParallel = (runtime: Runtime<Config>, request: DecisionsRequest): PanelReply => {
+	let response
+	try {
+		response = new ConfidentialHTTPClient()
+			.sendRequest(runtime, {
+				vaultDonSecrets: [{ key: PARALLEL_API_KEY_SECRET }],
+				request: httpRequest({
+					url: runtime.config.parallelDecisionsUrl,
+					method: 'POST',
+					bodyBytes: new TextEncoder().encode(JSON.stringify(request)),
+					headers: {
+						'content-type': 'application/json',
+						'x-api-key': `{{.${PARALLEL_API_KEY_SECRET}}}`,
+					},
+					timeout: `${DECISIONS_TIMEOUT_SECONDS}s`,
+				}),
+			})
+			.result()
+	} catch (thrownObject) {
+		const error = ensureError(thrownObject)
+		const reply = translatePanelError(error)
+		if (reply === undefined) {
+			throw error
+		}
+		runtime.log(`The Confidential HTTP call failed: ${error.message}`)
+		return reply
+	}
+	return ok(response) ? { kind: 'reply', body: text(response) } : { kind: 'status', status: response.statusCode }
+}
+
+/**
+ * Writes a report through the forwarder, encoded with the bindings' codec for
+ * the IDL's `Report`, and returns its transaction signature.
+ */
+const writeReport = (runtime: Runtime<Config>, question: Address, report: Report) => {
 	const config = runtime.config
-	const reply = writeReport(runtime, getOpal(config), config, event.question, report)
+	const remainingAccounts = getReceiverAccounts(config, question).map(({ address, writable }) =>
+		solanaAccountMeta(address, writable),
+	)
+	// The bindings generate a writer for each struct in the IDL, but none for an
+	// enum such as `Report`, so the report goes through the generic writer.
+	const reply = getOpal(config).writeReport(runtime, new Uint8Array(reportCodec.encode(report)), remainingAccounts, {
+		computeLimit: REPORT_COMPUTE_LIMIT,
+	})
 	if (reply.txStatus !== SolanaTxStatus.SUCCESS) {
 		throw new Error(`Writing the report failed: ${reply.errorMessage ?? reply.txStatus}`)
 	}
@@ -70,56 +208,22 @@ const writeReportFor = (runtime: Runtime<Config>, event: AttemptRequested, repor
 	return signature
 }
 
-/** Reports an Attempt that counts, with an Outcome index or `NO_ANSWER`. */
-const reportAttemptResult = (runtime: Runtime<Config>, event: AttemptRequested, answer: number) =>
-	writeReportFor(runtime, event, { __kind: 'AttemptResult', requestNumber: event.requestNumber, answer })
-
-/** Reports a run that failed through Opal's or a provider's fault, which counts no Attempt. */
-const reportUncountedRun = (runtime: Runtime<Config>, event: AttemptRequested) => {
-	runtime.log('Reporting an Uncounted run')
-	return writeReportFor(runtime, event, { __kind: 'UncountedRun', requestNumber: event.requestNumber })
-}
-
 /**
- * Answers one Attempt request. Returns the report's transaction signature, or
- * an empty string if the run stops without reporting.
+ * Runs the Attempt run for one Attempt request. Returns the report's
+ * transaction signature, or an empty string if the run stops without
+ * reporting.
  */
-const onAttemptRequested = (
-	runtime: Runtime<Config>,
-	{ data: event }: SolanaDecodedLog<AttemptRequested>,
-) => {
-	const config = runtime.config
-	const client = getSolanaClient(config)
-	runtime.log(`Attempt request ${event.requestNumber} for Question ${event.question}`)
-
-	const question = readQuestion(runtime, client, event.question)
-	const now = runtime.now()
-	const reasonToStop = getReasonToStop(question, event, now)
-	if (reasonToStop !== undefined) {
-		runtime.log(`Stopping without calling Parallel or reporting: ${reasonToStop}`)
-		return ''
+const onAttemptRequested = async (runtime: Runtime<Config>, { data: event }: SolanaDecodedLog<AttemptRequested>) => {
+	const means: AttemptRunMeans = {
+		readQuestion: async (address) => readQuestion(runtime, address),
+		// DON time, which every node agrees on.
+		now: () => runtime.now(),
+		fetchBytes: async (url) => fetchBytes(runtime, url),
+		askPanel: async (request) => askParallel(runtime, request),
+		log: (message) => runtime.log(message),
 	}
-	const specificationFile = fetchSpecificationFile(runtime, config.arweaveGateways, question.specification)
-	if (specificationFile.status === 'unanswered') {
-		return reportUncountedRun(runtime, event)
-	}
-	if (specificationFile.status === 'notServed') {
-		runtime.log(`${specificationFile.reason}; reporting no Answer`)
-		return reportAttemptResult(runtime, event, NO_ANSWER)
-	}
-	const specificationCheck = checkSpecification(specificationFile.file, question)
-	if (!specificationCheck.success) {
-		runtime.log(`The Specification fails its ${specificationCheck.error}; reporting no Answer`)
-		return reportAttemptResult(runtime, event, NO_ANSWER)
-	}
-	const request = buildDecisionsRequest(specificationCheck.specification, question, now)
-	const answer = callDecisions(runtime, config.parallelDecisionsUrl, request)
-	if (answer === undefined) {
-		return reportUncountedRun(runtime, event)
-	}
-	const answerByte = getAnswerByte(answer, question)
-	runtime.log(`Reporting Answer byte ${answerByte}`)
-	return reportAttemptResult(runtime, event, answerByte)
+	const report = await runAttempt(means, runtime.config.arweaveGateways, event)
+	return report === undefined ? '' : writeReport(runtime, event.question, report)
 }
 
 const initWorkflow = (config: Config) => [

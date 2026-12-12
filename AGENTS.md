@@ -32,6 +32,6 @@ Generate the workflow's bindings and run CRE's simulator only through the packag
 
 ## Testing
 
-Write only integration and end-to-end tests, never unit tests. Test through the public surface: the program's instructions and the accounts and events they produce, or the workflow running in CRE's simulator. Don't test internal functions on their own.
+Write only integration and end-to-end tests, never unit tests. Test through the public surface: the program's instructions and the accounts and events they produce, or the workflow running in CRE's simulator. Locally, the workflow's Attempt run may also be hosted in Bun (`tests/bun-host.ts`), driven from an Attempt request event to the report landing; keep the simulator tests to what CRE itself does. Don't test internal functions on their own.
 
 Test only what matters: refusals, security checks, and state that Integrators or the workflow rely on. Skip trivial cases, like a setting being changeable. Keep tests and their helpers short.
