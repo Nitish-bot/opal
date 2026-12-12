@@ -1,10 +1,4 @@
-// The devnet tooling's table of Routes and Steps. `STEPS` describes each Step
-// once: its `ask` flags, how they parse into its Step configuration with
-// defaults for those left out, how `show-question` prints that configuration, and the
-// instructions the Step offers. `ROUTES` lists each Route's Steps under its
-// `RouteConfig` variant, which also names its Route account. `ask`,
-// `show-question`, `veto`, `attest` and the tests of `ask` read the table, so a
-// Route made of existing Steps is one entry in `ROUTES`.
+// The devnet tooling's table of Routes and Steps, which README.md describes.
 import { type Address, address, type Instruction, isAddress, type TransactionSigner, unwrapOption } from '@solana/kit'
 import {
 	type AnswerArgs,
@@ -56,7 +50,7 @@ type Step<Name extends StepName> = {
 	 */
 	parse: (values: FlagValues) => FieldOf<RouteConfigArgs, Name>
 	format: (config: FieldOf<RouteConfig, Name>) => string
-	// Builds an instruction that a signer the Step configuration names can send.
+	// Builders, by name, of the instructions the Step adds, each signed by an address its Step configuration names.
 	actions: Record<string, (...args: never) => Instruction>
 }
 
@@ -70,7 +64,6 @@ const readString = (values: FlagValues, flag: string) => {
 	return typeof value === 'string' ? value : undefined
 }
 
-/** Returns a whole-number flag, or throws unless it is in the range Opal accepts. */
 const parseOptionalInteger = (values: FlagValues, flag: string, min: bigint, max: bigint) => {
 	const value = readString(values, flag)
 	if (value === undefined) {
@@ -82,7 +75,6 @@ const parseOptionalInteger = (values: FlagValues, flag: string, min: bigint, max
 	return BigInt(value)
 }
 
-/** Returns a required address flag, or throws unless it is an address. */
 const parseAddress = (values: FlagValues, flag: string) => {
 	const value = readString(values, flag) ?? ''
 	if (!isAddress(value)) {
