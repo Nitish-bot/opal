@@ -1,7 +1,8 @@
 // The workflow tests' one setup: Surfpool with Opal, one stand-in for the
 // Arweave gateways and one for Parallel's Decisions API, and workflow configs
 // pointing at them. Tests ask Questions, request Attempts and run the workflow
-// in CRE's simulator on a request, choosing how the stand-ins reply.
+// on a request, choosing how the stand-ins reply. A run is hosted in CRE's
+// simulator, or in Bun for the Attempt run's own decisions.
 import assert from 'node:assert'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -27,12 +28,13 @@ import {
 } from '../opal-client'
 import { createQuestion, requestAttempts } from '../devnet/opal'
 import { getMissingPrerequisites, simulate } from '../devnet/simulator'
+import { type BunHostConfig, runInBun } from './bun-host'
 import { startSurfpoolWithOpal, TARGET } from './environment'
 import { getFreePort } from './surfpool'
 
 const missingPrerequisites = getMissingPrerequisites()
 if (missingPrerequisites.length > 0) {
-	console.warn(`Skipping the workflow tests: ${missingPrerequisites.join('; ')}`)
+	console.warn(`Skipping the simulator tests: ${missingPrerequisites.join('; ')}`)
 }
 // Bun's node:test ignores a describe's skip option, so skip with describe.skip.
 export const describeWithSimulator = missingPrerequisites.length > 0 ? describe.skip : describe
@@ -161,7 +163,7 @@ export type Run = {
 	question: Question
 	arweaveRequests: Array<ReceivedRequest>
 	parallelRequests: Array<ReceivedRequest>
-	// The simulator's output.
+	// The simulator's output, or the Bun-hosted run's logs.
 	logs: string
 }
 
@@ -274,11 +276,14 @@ const startParallelStandIn = () => {
 	return { server, requests, getDecisionsUrl }
 }
 
+/** Where a run is hosted: CRE's simulator, or Bun. */
+export type Host = 'simulator' | 'bun'
+
 /**
- * Starts Surfpool with Opal, funds the wallet the simulator sends reports
- * from, and starts the stand-ins.
+ * Starts Surfpool with Opal, funds the wallet that sends reports, and starts
+ * the stand-ins. Runs go through `host`.
  */
-export const startWorkflow = async () => {
+export const startWorkflow = async (host: Host) => {
 	const environment = await startSurfpoolWithOpal()
 	const { surfpool, solana, integrator, treasury } = environment
 	const stoppers = [() => surfpool.stop()]
@@ -294,23 +299,25 @@ export const startWorkflow = async () => {
 		const parallelStandIn = startParallelStandIn()
 		stoppers.push(() => parallelStandIn.server.stop(true))
 
+		/** A workflow config pointing at the stand-ins, replying as given. */
+		const getConfig = ({ gateways, parallel }: Required<Replies>): BunHostConfig & typeof devnetConfig => ({
+			...devnetConfig,
+			arweaveGateways: gateways.map(arweaveStandIn.getGatewayUrl),
+			parallelDecisionsUrl: parallelStandIn.getDecisionsUrl(parallel),
+		})
+
 		/** Writes a workflow config pointing at the stand-ins, replying as given, and returns its path. */
-		const writeConfig = async ({ gateways, parallel }: Required<Replies>) => {
+		const writeConfig = async (replies: Required<Replies>) => {
 			const path = join(await mkdtemp(join(tmpdir(), 'opal-workflow-')), 'config.json')
-			await Bun.write(
-				path,
-				JSON.stringify({
-					...devnetConfig,
-					arweaveGateways: gateways.map(arweaveStandIn.getGatewayUrl),
-					parallelDecisionsUrl: parallelStandIn.getDecisionsUrl(parallel),
-				}),
-			)
+			await Bun.write(path, JSON.stringify(getConfig(replies)))
 			return path
 		}
 
-		const transmitter = await createKeyPairSignerFromBytes(
-			getBase58Encoder().encode(process.env.CRE_SOLANA_PRIVATE_KEY ?? ''),
-		)
+		// The simulator sends reports from the wallet CRE_SOLANA_PRIVATE_KEY names.
+		const transmitter =
+			host === 'simulator'
+				? await createKeyPairSignerFromBytes(getBase58Encoder().encode(process.env.CRE_SOLANA_PRIVATE_KEY ?? ''))
+				: await solana.createFundedSigner()
 		await solana.fund(transmitter.address)
 		const parallelApiKey = `test-key-${crypto.randomUUID()}`
 		const defaultConfigPath = await writeConfig(DEFAULT_REPLIES)
@@ -328,12 +335,10 @@ export const startWorkflow = async () => {
 			signature: await requestAttempts(solana, integrator, [question]),
 		})
 
-		/** Runs the workflow on the request's event, broadcasting its report, with the stand-ins replying as given. */
-		const run = async ({ question, signature }: AttemptRequest, replies: Replies = {}): Promise<Run> => {
+		/** Runs the workflow in CRE's simulator on the request's event, broadcasting its report, and returns its output. */
+		const runInSimulator = async (signature: Signature, replies: Replies) => {
 			const configPath =
 				replies.gateways || replies.parallel ? await writeConfig({ ...DEFAULT_REPLIES, ...replies }) : defaultConfigPath
-			const arweaveRequestCount = arweaveStandIn.requests.length
-			const parallelRequestCount = parallelStandIn.requests.length
 			const simulation = await simulate({
 				target: TARGET,
 				transactionSignature: signature,
@@ -342,11 +347,27 @@ export const startWorkflow = async () => {
 				environment: { SURFPOOL_RPC_URL: surfpool.url, PARALLEL_API_KEY: parallelApiKey },
 			})
 			assert.equal(simulation.exitCode, 0, simulation.output)
+			return simulation.output
+		}
+
+		/** Runs the Attempt run in Bun on the request's event, sending its report, and returns its logs. */
+		const runInBunHost = async (signature: Signature, replies: Replies) => {
+			const logs: Array<string> = []
+			const config = getConfig({ ...DEFAULT_REPLIES, ...replies })
+			await runInBun({ logs, solana, transmitter, config, parallelApiKey }, signature)
+			return logs.join('\n')
+		}
+
+		/** Runs the workflow on the request's event, reporting through the forwarder, with the stand-ins replying as given. */
+		const run = async ({ question, signature }: AttemptRequest, replies: Replies = {}): Promise<Run> => {
+			const arweaveRequestCount = arweaveStandIn.requests.length
+			const parallelRequestCount = parallelStandIn.requests.length
+			const logs = host === 'simulator' ? await runInSimulator(signature, replies) : await runInBunHost(signature, replies)
 			return {
 				question: (await fetchQuestion(solana.rpc, question)).data,
 				arweaveRequests: arweaveStandIn.requests.slice(arweaveRequestCount),
 				parallelRequests: parallelStandIn.requests.slice(parallelRequestCount),
-				logs: simulation.output,
+				logs,
 			}
 		}
 

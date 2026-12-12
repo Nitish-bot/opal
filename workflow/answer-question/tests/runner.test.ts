@@ -21,7 +21,7 @@ describeWithSimulator('the devnet runner', () => {
 	let runner: Subprocess<'ignore', 'pipe', 'inherit'> | undefined
 
 	before(async () => {
-		workflow = await startWorkflow()
+		workflow = await startWorkflow('simulator')
 	})
 
 	after(() => {

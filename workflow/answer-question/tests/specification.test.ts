@@ -2,11 +2,11 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert'
 import { none, some } from '@solana/kit'
 import { answer, QuestionState } from '../opal-client'
+import { describeWithSurfpool } from './environment'
 import {
 	type AskInput,
 	assertUncountedRun,
 	type DecisionsRequestBody,
-	describeWithSimulator,
 	encodeSpecification,
 	getAttempts,
 	type Replies,
@@ -16,11 +16,11 @@ import {
 	type Workflow,
 } from './workflow'
 
-describeWithSimulator("the workflow's Specification checks", () => {
+describeWithSurfpool("the Attempt run's Specification checks, hosted in Bun", () => {
 	let workflow: Workflow
 
 	before(async () => {
-		workflow = await startWorkflow()
+		workflow = await startWorkflow('bun')
 	})
 
 	after(() => workflow?.stop())
