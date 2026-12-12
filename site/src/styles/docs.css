@@ -45,6 +45,16 @@
   --sl-color-bg-sidebar: var(--sl-color-black);
 }
 
+.sl-markdown-content {
+  font-family: var(--font-body);
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6, summary, button) {
+  font-family: var(--font-display);
+}
+
 .site-title {
   font-weight: 700;
   letter-spacing: -0.02em;
