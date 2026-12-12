@@ -92,8 +92,8 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     background-image: linear-gradient(
       105deg,
       currentColor 44%,
-      var(--light-sky) 49%,
-      var(--light-lilac) 51%,
+      var(--light-lilac) 49%,
+      var(--light-pink) 51%,
       currentColor 56%
     );
     background-size: 220% 100%;
@@ -107,21 +107,21 @@ const path = Astro.url.pathname.replace(/\/$/, "");
   }
 
   li .button {
-    --underline: linear-gradient(var(--paper), var(--paper));
+    --underline: var(--paper);
     margin-left: 0.5rem;
     padding-inline: 1.375rem;
   }
 
   li a span {
-    background-image: var(--underline, linear-gradient(currentColor, currentColor)), var(--underline, var(--light));
-    background-size: var(--underline-rest, 0%) 1px, 0% 2px;
+    background-image: linear-gradient(var(--underline, currentColor), var(--underline, currentColor));
+    background-size: 0% 2px;
     background-position: center bottom;
     background-repeat: no-repeat;
     transition: background-size 140ms ease-out;
   }
 
-  li a[aria-current="page"] {
-    --underline-rest: 100%;
+  li a:where(:not(.button))[aria-current="page"] span {
+    background-size: 100% 1px;
   }
 
   li .button:is(:hover, :focus-visible) {
@@ -129,7 +129,7 @@ const path = Astro.url.pathname.replace(/\/$/, "");
   }
 
   li a:is(:hover, :focus-visible) span {
-    background-size: 0% 1px, 100% 2px;
+    background-size: 100% 2px;
   }
 
   @media (prefers-reduced-motion: reduce) {

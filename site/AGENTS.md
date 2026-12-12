@@ -26,7 +26,7 @@ Start from the ticket you were given: read it, and if it is a sub-issue, read it
 
 ## Header and Hero
 
-Keep Blog and Docs visible beside a single primary action, Contact us, linking to Contact. Keep one translucent surface with Ink lettering and faint edge reflections. Let the page show through the blur without switching colours on scroll. Animate all three underlines at the same speed. Use white on Contact us and Light on Blog and Docs. Check it with blur disabled too. Use a shorter, narrower sky-to-lilac version of the Footer sweep inside the logo on hover and keyboard focus. Keep the focus ring on the stationary link outside the mask and check a single tap goes home.
+Keep Blog and Docs visible beside a single primary action, Contact us, linking to Contact. Keep one translucent surface with Ink lettering and faint edge reflections. Let the page show through the blur without switching colours on scroll. Animate all three underlines at the same speed. Use white on Contact us and Ink on Blog and Docs. Keep Contact us free of a resting underline even on Contact. Check it with blur disabled too. Use a shorter, narrower lilac-to-pink version of the Footer sweep inside the logo on hover and keyboard focus. Keep the focus ring on the stationary link outside the mask and check a single tap goes home.
 
 Keep the devnet Explorer link above the two-line heading and explain the builder's choice just below. Leave actions in the header. Place the static joined drops above the copy on phones and to its upper right on wider screens. Reserve their space before the image loads. Check both layouts with the Adobe kit blocked.
 
