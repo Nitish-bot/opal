@@ -10,7 +10,8 @@ import {
 import { z } from 'zod'
 import { ensureError } from './errors'
 import { OPAL_IDL, type Question } from './generated/Opal'
-import { MILLISECONDS_PER_SECOND, NO_ANSWER } from './opal'
+import { NO_ANSWER } from './opal-client/constants'
+import { MILLISECONDS_PER_SECOND } from './opal'
 import type { Specification } from './specification'
 
 /** The Vault DON secret holding the Parallel API key. */
@@ -20,10 +21,10 @@ const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 // Confidential HTTP call run up to 90 seconds and refuses a longer timeout
 // (https://docs.chain.link/cre/service-quotas), but the relay in front of the
 // enclave may cut a call off at 30 seconds (`EnclaveRequestTimeout`, read from
-// source, not confirmed). A timed-out call uses up an Attempt, and a call that
-// searches the web can take longer than 10 seconds. On the devnet checklist
-// (#44), five timed calls took under a second, and log timestamps put the
-// others at 1 to 2 seconds.
+// source, not confirmed). A timed-out call counts no Attempt but wastes the
+// run, and a call that searches the web can take longer than 10 seconds. On
+// the devnet checklist (#44), five timed calls took under a second, and log
+// timestamps put the others at 1 to 2 seconds.
 const DECISIONS_TIMEOUT = '25s'
 
 const QUESTION_NAME = 'outcome'
@@ -121,7 +122,7 @@ const parseDecisions = (body: string) => {
 
 /**
  * Sends the Decisions request, or returns `undefined` if Parallel doesn't reply
- * within the timeout.
+ * within the timeout or can't be reached.
  */
 const sendDecisionsRequest = (
 	runtime: Runtime<unknown>,
@@ -146,11 +147,15 @@ const sendDecisionsRequest = (
 			.result()
 	} catch (thrownObject) {
 		const error = ensureError(thrownObject)
-		if (!isTimeout(error)) {
-			throw error
+		if (isTimeout(error)) {
+			runtime.log(`Parallel didn't reply in time: ${error.message}`)
+			return undefined
 		}
-		runtime.log(`Parallel didn't reply in time: ${error.message}`)
-		return undefined
+		if (isCapabilityExecutionError(error)) {
+			runtime.log(`Parallel couldn't be reached: ${error.message}`)
+			return undefined
+		}
+		throw error
 	}
 }
 
@@ -158,10 +163,11 @@ const sendDecisionsRequest = (
  * Makes one Parallel Decisions call through Confidential HTTP and returns
  * Parallel's answer. The API key reaches the request only through the header
  * template, and the request goes in the raw body, which isn't run through the
- * template engine. Returns `undefined` if the call times out, Parallel replies
- * with an error status, or the reply isn't a Decisions answer to the `outcome`
- * question; the run reports "no Answer" for each. Any other failure throws, so
- * the run writes no report and the request can be renewed.
+ * template engine. Returns `undefined` if the call times out, Parallel can't
+ * be reached, replies with an error status, or the reply isn't a Decisions
+ * answer to the `outcome` question: each is Parallel's failure, not the
+ * Integrator's, so the run reports an uncounted run. Any other failure throws,
+ * so the run writes no report and the request can be renewed.
  */
 export const callDecisions = (
 	runtime: Runtime<unknown>,
@@ -219,9 +225,9 @@ const getMinimumConfidence = ({ route }: Question): number => {
  * picked, if it is at least as sure as the Question's minimum confidence, or
  * "no Answer".
  */
-export const getAnswerByte = (answer: DecisionsAnswer | undefined, question: Question): number => {
+export const getAnswerByte = (answer: DecisionsAnswer, question: Question): number => {
 	const minimumConfidence = getMinimumConfidence(question)
-	if (answer?.type !== 'choice' || answer.choice === UNKNOWN) {
+	if (answer.type !== 'choice' || answer.choice === UNKNOWN) {
 		return NO_ANSWER
 	}
 	// Only an Outcome's own criterion key names it: Number() also reads keys

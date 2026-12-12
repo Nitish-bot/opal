@@ -27,13 +27,19 @@ const fetchFile = (sendRequester: HTTPSendRequester, url: string): Uint8Array =>
 	return response.body
 }
 
-/** The Question's Specification file, or why the files the gateways served aren't it. */
-export type FetchedSpecification = { found: true; file: Uint8Array } | { found: false; error: string }
+/**
+ * The Question's Specification file, why the files the gateways served aren't
+ * it, or that no gateway served a file.
+ */
+export type FetchedSpecification =
+	| { status: 'found'; file: Uint8Array }
+	| { status: 'mismatched'; error: string }
+	| { status: 'unserved' }
 
 /**
  * Fetches a Question's Specification file, trying each gateway in turn until
  * one serves the bytes the Question records. Every node fetches the file, and
- * the nodes must agree on its exact bytes. Throws if no gateway answers.
+ * the nodes must agree on its exact bytes.
  */
 export const fetchSpecificationFile = (
 	runtime: Runtime<unknown>,
@@ -54,12 +60,13 @@ export const fetchSpecificationFile = (
 		}
 		mismatch = findFileMismatch(file, specification)
 		if (mismatch === undefined) {
-			return { found: true, file }
+			return { status: 'found', file }
 		}
 		runtime.log(`${url} served a file that fails its ${mismatch}`)
 	}
 	if (mismatch !== undefined) {
-		return { found: false, error: mismatch }
+		return { status: 'mismatched', error: mismatch }
 	}
-	throw new Error(`No Arweave gateway served the Specification ${transactionId}`)
+	runtime.log(`No Arweave gateway served the Specification ${transactionId}`)
+	return { status: 'unserved' }
 }

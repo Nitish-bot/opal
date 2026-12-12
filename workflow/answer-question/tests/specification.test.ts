@@ -4,6 +4,7 @@ import { none, some } from '@solana/kit'
 import { answer, QuestionState } from '../opal-client'
 import {
 	type AskInput,
+	assertUncountedRun,
 	type DecisionsRequestBody,
 	describeWithSimulator,
 	encodeSpecification,
@@ -166,6 +167,12 @@ describeWithSimulator("the workflow's Specification checks", () => {
 		assert.equal(parallelRequests.length, 1)
 		assert.equal(question.state, QuestionState.Resolved)
 		assert.deepEqual(question.answer, some(answer('Outcome', [1])))
+	})
+
+	test('reports an uncounted run without calling Parallel when no gateway can be reached', async () => {
+		const run = await runAttempt({}, { gateways: ['unreachable', 'unreachable'] })
+		assert.equal(run.parallelRequests.length, 0)
+		assertUncountedRun(run)
 	})
 
 	test('passes names in any one script, and sends them to Parallel as written', async () => {

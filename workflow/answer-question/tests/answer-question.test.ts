@@ -6,6 +6,7 @@ import {
 	Decider,
 	fetchQuestion,
 	getOnReportInstructionDataDecoder,
+	getReportDecoder,
 	OPAL_PROGRAM_ADDRESS,
 	QuestionState,
 	RENEWAL_DELAY,
@@ -116,7 +117,7 @@ describeWithSimulator('the answer-question workflow in CRE simulator', () => {
 			const { metadata, report } = await getOnReport(solana, reportTransaction.signature)
 			assert.deepEqual(metadata.slice(METADATA_NAME.start, METADATA_NAME.end), encodeWorkflowName(await getWorkflowName(TARGET)))
 			assert.deepEqual(metadata.slice(METADATA_OWNER.start, METADATA_OWNER.end), SIMULATOR_WORKFLOW_OWNER)
-			assert.deepEqual(report, new Uint8Array([2, 0, 0, 0, 1]))
+			assert.deepEqual(getReportDecoder().decode(report), { __kind: 'AttemptResult', requestNumber: 2, answer: 1 })
 		})
 	}
 })

@@ -1,5 +1,5 @@
-// What a run reports for each kind of reply from Parallel, and the runs that
-// stop before calling Parallel.
+// What a run reports for each kind of reply from Parallel, or for none, and
+// the runs that stop before calling Parallel.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert'
 import { type Address, generateKeyPairSigner, none, some } from '@solana/kit'
@@ -17,6 +17,7 @@ import {
 import { setClock } from './surfpool'
 import {
 	type AttemptRequest,
+	assertUncountedRun,
 	describeWithSimulator,
 	encodeSpecification,
 	ERROR_RESPONSE,
@@ -113,16 +114,22 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		assertNoAnswer(question)
 	})
 
-	test('reports no Answer when Parallel replies with an error status', async () => {
-		const { question } = await workflow.run(await askAndRequest(), { parallel: { body: ERROR_RESPONSE, status: 500 } })
-		assertNoAnswer(question)
+	test('reports an uncounted run when Parallel replies with an error status', async () => {
+		assertUncountedRun(await workflow.run(await askAndRequest(), { parallel: { body: ERROR_RESPONSE, status: 500 } }))
 	})
 
-	test('reports no Answer when Parallel replies with an unexpected body', async () => {
-		const { question } = await workflow.run(await askAndRequest(), {
+	test('reports an uncounted run when Parallel replies with an unexpected body', async () => {
+		const run = await workflow.run(await askAndRequest(), {
 			parallel: { body: { ...getChoiceResponse('1', 0.9), answers: {} } },
 		})
-		assertNoAnswer(question)
+		assertUncountedRun(run)
+	})
+
+	test("reports an uncounted run when Parallel can't be reached", async () => {
+		const request = await askAndRequest()
+		assertUncountedRun(await workflow.run(request, { parallel: 'unreachable' }))
+		// The report closed the request, so a new one can be made at once.
+		await workflow.requestAttempt(request.question)
 	})
 
 	// Number() would read "1.0" as Outcome 1, but only "0" and "1" are criteria.
@@ -131,11 +138,11 @@ describeWithSimulator("the answer-question workflow's verdicts and run guards", 
 		assertNoAnswer(question)
 	})
 
-	test('reports no Answer when Parallel replies after the timeout', async () => {
-		const { question } = await workflow.run(await askAndRequest(), {
+	test('reports an uncounted run when Parallel replies after the timeout', async () => {
+		const run = await workflow.run(await askAndRequest(), {
 			parallel: { body: getChoiceResponse('1', 0.9), delayMilliseconds: LATE_REPLY_MILLISECONDS },
 		})
-		assertNoAnswer(question)
+		assertUncountedRun(run)
 	})
 
 	test('answers when Parallel replies slowly but within the timeout', async () => {
