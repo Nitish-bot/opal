@@ -70,6 +70,7 @@ jobs:
           path: |
             anchor/target/deploy/opal.so
             anchor/target/deploy/opal_test_caller.so
+            anchor/target/idl/opal_test_caller.json
           retention-days: 1
 
   workflow:
@@ -83,11 +84,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      # The tests load the programs this run built.
+      # The tests load the programs this run built, and read the test caller's
+      # address, instructions and error from its IDL, which isn't committed.
       - uses: actions/download-artifact@v8
         with:
           name: opal-programs
-          path: anchor/target/deploy
+          path: anchor/target
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}

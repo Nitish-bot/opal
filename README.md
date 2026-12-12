@@ -73,7 +73,7 @@ A change to the fork goes on `codex/solana-data-enums` first, so the upstream PR
 
 ### How the Tests Run
 
-One suite in `workflow/answer-question/tests/` tests the program and the workflow end to end, in Bun. It runs the `opal.so` and `opal_test_caller.so` that `anchor build` compiled on LiteSVM, with Chainlink's mock forwarder program and its devnet state, so every report reaches Opal through the forwarder as it does on devnet. The workflow's handler in `main.ts` runs in CRE's TypeScript test runtime against the same chain. Stand-ins reply for the Arweave gateways and for Parallel, so no Parallel job is paid for, and nothing runs against devnet.
+One suite in `workflow/answer-question/tests/` tests the program and the workflow end to end, in Bun. It runs the `opal.so` and `opal_test_caller.so` that `anchor build` compiled on LiteSVM, and reads the test caller's address, instructions and error from the IDL the build wrote to `anchor/target/idl/`, with Chainlink's mock forwarder program and its devnet state, so every report reaches Opal through the forwarder as it does on devnet. The workflow's handler in `main.ts` runs in CRE's TypeScript test runtime against the same chain. Stand-ins reply for the Arweave gateways and for Parallel, so no Parallel job is paid for, and nothing runs against devnet.
 
 `tests/chain.ts` is the suite's one setup. `createChain` starts LiteSVM with the programs, makes the Admin Opal's upgrade authority, creates the Config and every Route's account through Opal's own instructions and sets the clock to the Ask time. It gives each test signers, an Integrator with USDC, and the means to ask a Question, request an Attempt, send a report through the mock forwarder, settle through the test caller, read a Question and the events Opal emitted, and get the error a refused transaction failed with. `ROUTES` lists every Route with its Steps and a Fee, keyed by the IDL's `RouteConfig` variants, so the suite doesn't typecheck until a new Route is in it, and every test that runs over the Routes then covers that Route. `tests/workflow.ts` runs `main.ts` on that chain: CRE's Solana read reads LiteSVM, its report write sends the report through the mock forwarder, and its HTTP calls get the replies a test chooses.
 
@@ -124,7 +124,7 @@ cargo fmt --check
 
 `--ignore-keys` skips checking the program keypair against `declare_id!`, since CI has no keypair. `anchor build` rewrites `anchor/idls/opal.json`, so the `git diff` fails a PR whose program change leaves the committed IDL stale.
 
-Its `workflow` job takes the `opal.so` and `opal_test_caller.so` that job built, installs Bun 1.3.14, and from `workflow/answer-question/` runs:
+Its `workflow` job takes the `opal.so`, `opal_test_caller.so` and test caller IDL that job built, installs Bun 1.3.14, and from `workflow/answer-question/` runs:
 
 ```
 bun install --frozen-lockfile

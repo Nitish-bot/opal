@@ -5,6 +5,7 @@
 import { describe, expect } from 'bun:test'
 import { test } from '@chainlink/cre-sdk/test'
 import { type Address, none, some } from '@solana/kit'
+import { DECISIONS_TIMEOUT_SECONDS } from '../decisions'
 import {
 	answer,
 	Decider,
@@ -224,7 +225,7 @@ test('asks Parallel with the API key only in the header CRE fills from the Vault
 	expect(headers).toContainEqual(['x-api-key', [`{{.${PARALLEL_API_KEY_SECRET}}}`]])
 	const otherValues = headers.filter(([name]) => name !== 'x-api-key').flatMap(([, values]) => values)
 	expect(otherValues.join()).not.toContain(PARALLEL_API_KEY_SECRET)
-	expect(Number(request?.timeout?.seconds)).toBe(25)
+	expect(Number(request?.timeout?.seconds)).toBe(DECISIONS_TIMEOUT_SECONDS)
 })
 
 test('throws when the report write fails, so CRE fails the run', async () => {

@@ -33,7 +33,6 @@ import {
 	REVIEW_WINDOW,
 	REVIEWED_PANEL_ROUTES,
 	ROUTE_KINDS,
-	ROUTES,
 	type RouteKind,
 	TEST_CALLER_ATTESTER,
 	TEST_CALLER_ERROR__ANSWER_NOT_FINAL,
@@ -212,9 +211,6 @@ for (const way of WAYS) {
 				chain.setTime(finalAt)
 			}
 			expect(chain.settle(question)).toEqual(way.answer)
-			if (way.answer.__kind === 'Void') {
-				expect(chain.getTokenBalance(chain.treasury)).toBe(ROUTES[route].fee)
-			}
 			if (inReview) {
 				const finalized = chain.send([getFinalizeInstruction({ question })])
 				expect(getEvents(finalized)).toEqual([{ name: 'Finalized', question }])

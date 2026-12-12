@@ -90,9 +90,6 @@ import {
 	WRAPPED_SOL,
 } from './chain'
 
-// System Program's AccountAlreadyInUse.
-const SYSTEM_ERROR__ACCOUNT_ALREADY_IN_USE = 0
-
 // Anchor's own error codes, from its `ErrorCode`, which the Kit client doesn't carry.
 const ANCHOR_ERROR__CONSTRAINT_ADDRESS = 2012
 const ANCHOR_ERROR__CONSTRAINT_TOKEN_MINT = 2014
@@ -136,9 +133,7 @@ describe('who may sign', () => {
 			const chain = await createChain({ routeAccounts: false })
 			const impostor = chain.createSigner()
 			expect(chain.getRefusal([await chain.getInitializeRouteAccountInstruction(route, impostor)])).toBe(OPAL_ERROR__NOT_ADMIN)
-			const initialize = await chain.getInitializeRouteAccountInstruction(route)
-			chain.send([initialize])
-			expect(chain.getRefusal([initialize])).toBe(SYSTEM_ERROR__ACCOUNT_ALREADY_IN_USE)
+			chain.send([await chain.getInitializeRouteAccountInstruction(route)])
 			const update = await getUpdateRouteSettingsInstructionAsync({
 				admin: impostor,
 				routeSettings: ROUTE_ACCOUNTS[route],

@@ -125,7 +125,7 @@ A call asking for an **Attempt**. It has a number. An **Uncounted run** closes i
 _Avoid_: Job, trigger
 
 **Attempt run**:
-What the workflow decides for one **Attempt request**: to stop without a report when Opal would ignore one, or to report an **Uncounted run**, no **Answer** or an **Outcome**. It is the workflow's code free of CRE, which its host hands the means of reading the **Question**, the time, fetching the **Specification** and asking the **Panel**. The CRE handler hosts it on devnet and in production. The tests run that same handler in CRE's TypeScript test runtime.
+What the workflow decides for one **Attempt request**: to stop without a report when Opal would ignore one, or to report an **Uncounted run**, no **Answer** or an **Outcome**. It is the workflow's code free of CRE, which its host hands the means of reading the **Question**, the time, fetching the **Specification** and asking the **Panel**. CRE hosts it on devnet, in production and in the tests, which run the workflow in CRE's test runtime.
 _Avoid_: Job, execution
 
 **Attempt result**:

@@ -62,7 +62,7 @@ import {
 	ROUTE_SEED,
 	type SpecificationArgs,
 } from '../opal-client'
-import testCaller from '../../../anchor/idls/opal_test_caller.json'
+import testCaller from '../../../anchor/target/idl/opal_test_caller.json'
 import forwarderStateFixture from './fixtures/devnet-mock-forwarder-state.json'
 import usdcMintFixture from './fixtures/devnet-usdc-mint.json'
 import wrappedSolMintFixture from './fixtures/devnet-wrapped-sol-mint.json'
@@ -357,7 +357,11 @@ export type QuestionOptions = {
 	attester?: Address
 }
 
-const loadProgramsAndFixtures = () => {
+/**
+ * Starts a chain with Opal's Config and every Route's account, whose Admin is
+ * the upgrade authority, and whose clock reads the Ask time.
+ */
+export const createChain = async ({ config = true, routeAccounts = true } = {}) => {
 	// The workflow's report write must return synchronously, and Solana Kit
 	// signs asynchronously, so LiteSVM doesn't check signatures: each signer is
 	// a random address, and each transaction carries random bytes for its
@@ -379,11 +383,7 @@ const loadProgramsAndFixtures = () => {
 			space: BigInt(data.length),
 		})
 	}
-	return svm
-}
 
-const createTestRuntime = () => {
-	const svm = loadProgramsAndFixtures()
 	const setTime = (unixTimestamp: bigint) => {
 		const clock = svm.getClock()
 		clock.unixTimestamp = unixTimestamp
@@ -424,10 +424,6 @@ const createTestRuntime = () => {
 	const getRefusal = (instructions: ReadonlyArray<Instruction>, feePayer?: Address) =>
 		getErrorCode(trySend(instructions, feePayer))
 
-	return { svm, setTime, now, createSigner, anyone, buildTransaction, trySend, send, getRefusal }
-}
-
-const createTokenAccounts = (svm: LiteSVM, createSigner: () => TransactionSigner) => {
 	// Token accounts are the Token Program's, so tests write them directly,
 	// which also gives a payer devnet USDC, whose mint authority is Circle's.
 	const tokenAccountSpace = BigInt(getTokenSize())
@@ -463,19 +459,6 @@ const createTokenAccounts = (svm: LiteSVM, createSigner: () => TransactionSigner
 		const signer = createSigner()
 		return { signer, tokenAccount: createTokenAccount(signer.address, amount) }
 	}
-
-	return { createTokenAccount, getTokenBalance, createPayer }
-}
-
-/**
- * Starts a chain with Opal's Config and every Route's account, whose Admin is
- * the upgrade authority, and whose clock reads the Ask time.
- */
-export const createChain = async ({ config = true, routeAccounts = true } = {}) => {
-	const runtime = createTestRuntime()
-	const { svm, createSigner, send, trySend, anyone, now, setTime } = runtime
-	const tokens = createTokenAccounts(svm, createSigner)
-	const { createTokenAccount, createPayer } = tokens
 
 	// LiteSVM deploys Opal with no upgrade authority, so the Admin becomes it.
 	// ProgramData is a 4-byte tag, an 8-byte slot, then an Option<Address>.
@@ -639,14 +622,24 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 	}
 
 	return {
-		...runtime,
-		...tokens,
+		svm,
 		admin,
+		anyone,
 		integrator,
 		reviewer,
 		attester,
 		treasury,
 		configParams,
+		setTime,
+		now,
+		createSigner,
+		createPayer,
+		createTokenAccount,
+		getTokenBalance,
+		buildTransaction,
+		trySend,
+		send,
+		getRefusal,
 		getInitializeConfigInstruction,
 		getInitializeRouteAccountInstruction,
 		getCreateQuestionInstruction,

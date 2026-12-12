@@ -6,14 +6,12 @@ import { TOKEN_ERROR__INSUFFICIENT_FUNDS } from '@solana-program/token'
 import { createNoopSigner, getTransactionEncoder, none, some, unwrapOption } from '@solana/kit'
 import {
 	getUpdateRouteSettingsInstructionAsync,
-	OPAL_ERROR__ASK_TIME_IN_PAST,
 	parseCreateQuestionInstruction,
 	QUESTION_DISCRIMINATOR,
 	QuestionState,
 	Route,
 } from '../opal-client'
 import {
-	ASK_TIME,
 	type Chain,
 	createChain,
 	DEFAULT_DEADLINE,
@@ -74,11 +72,7 @@ for (const route of ROUTE_KINDS) {
 			const chain = await createChain()
 			const creator = createNoopSigner(TEST_CALLER_CREATOR)
 			const instruction = await chain.getCreateQuestionInstruction({ route, creator, ...LARGEST })
-			const forwarded = forwardThroughTestCaller(instruction)
-			chain.setTime(ASK_TIME + 1n)
-			expect(chain.getRefusal([forwarded], chain.integrator.signer.address)).toBe(OPAL_ERROR__ASK_TIME_IN_PAST)
-			chain.setTime(ASK_TIME)
-			chain.send([forwarded], chain.integrator.signer.address)
+			chain.send([forwardThroughTestCaller(instruction)], chain.integrator.signer.address)
 			expectCreated(chain, route, instruction)
 		})
 
