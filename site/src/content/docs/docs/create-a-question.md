@@ -38,9 +38,9 @@ The creator signs: a keypair, or a PDA your program signs for with `invoke_signe
 - the Config, at the PDA with seed `config`;
 - the chosen Route's account, at the PDA with seeds `route` and the Route's byte, the index of its `RouteConfig` variant, as [the Admin and the Fee](/docs/admin-and-fee/) describes;
 - the Fee mint, as the Config names it;
-- the payer's token account of the Fee mint;
+- the payer's token account of the Fee mint, which must belong to the Classic Token Program;
 - the treasury, as the Config names it;
-- the token program and the System Program.
+- the Classic Token Program (`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`), the only token program creation accepts, and the System Program. Any other token program fails with Anchor's `InvalidProgramId`, and a token account of the Token Extensions Program fails with `AccountOwnedByWrongProgram`.
 
 Creation moves the Fee that the chosen Route's account holds then from the payer's token account to the treasury with `transfer_checked`, so it fails if the payer holds less than that Fee. With a Fee of zero it makes no transfer, but the payer still passes a token account of the Fee mint.
 

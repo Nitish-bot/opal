@@ -8,12 +8,12 @@ description: Opal's Config account and each Route's account, which the Admin con
 The Config account lives at the PDA with seed `config`. Its `params` field holds these values in a `ConfigParams` structure.
 
 - the Admin's address;
-- one Fee mint shared by every Route;
+- one Fee mint shared by every Route, which must be a mint of the Classic Token Program;
 - the treasury, the token account of the Fee mint that receives Fees;
 - the Chainlink forwarder program and forwarder state that Opal accepts reports from;
 - the CRE workflow owner and workflow name that Opal accepts reports from.
 
-The program's upgrade authority creates the Config with `initialize_config`, naming the Admin. Any other signer fails with `NotUpgradeAuthority`. After that, only the Admin can change the Config with `update_config`. Any other signer fails with `NotAdmin`. Both instructions refuse a treasury that isn't a token account of the Fee mint, with Anchor's own token-mint constraint error.
+The program's upgrade authority creates the Config with `initialize_config`, naming the Admin. Any other signer fails with `NotUpgradeAuthority`. After that, only the Admin can change the Config with `update_config`. Any other signer fails with `NotAdmin`. Both instructions refuse a treasury that isn't a token account of the Fee mint, with Anchor's own token-mint constraint error. They also refuse a treasury that belongs to the Token Extensions Program, with Anchor's `AccountOwnedByWrongProgram`, so the Fee mint can't be a Token Extensions mint either: a Classic token account holds only a Classic mint.
 
 Because the Admin sets which workflow Opal accepts reports from, the Admin decides who can post Answers.
 

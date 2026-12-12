@@ -6,9 +6,7 @@ use {
         MIN_OUTCOME_COUNT, MIN_SPECIFICATION_LENGTH, QUESTION_SEED,
     },
     anchor_lang::prelude::*,
-    anchor_spl::token_interface::{
-        transfer_checked, Mint, TokenAccount, TokenInterface, TransferChecked,
-    },
+    anchor_spl::token::{transfer_checked, Mint, Token, TokenAccount, TransferChecked},
 };
 
 #[derive(Accounts)]
@@ -38,24 +36,22 @@ pub struct CreateQuestionAccountConstraints<'info> {
     pub route_settings: Account<'info, RouteSettings>,
 
     #[account(address = config.params.fee_mint)]
-    pub fee_mint: InterfaceAccount<'info, Mint>,
+    pub fee_mint: Account<'info, Mint>,
 
     #[account(
         mut,
         token::mint = fee_mint,
-        token::authority = payer,
-        token::token_program = token_program
+        token::authority = payer
     )]
-    pub payer_token_account: InterfaceAccount<'info, TokenAccount>,
+    pub payer_token_account: Account<'info, TokenAccount>,
 
     #[account(
         mut,
-        address = config.params.treasury,
-        token::token_program = token_program
+        address = config.params.treasury
     )]
-    pub treasury: InterfaceAccount<'info, TokenAccount>,
+    pub treasury: Account<'info, TokenAccount>,
 
-    pub token_program: Interface<'info, TokenInterface>,
+    pub token_program: Program<'info, Token>,
 
     pub system_program: Program<'info, System>,
 }

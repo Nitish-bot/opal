@@ -1,7 +1,7 @@
 use {
     crate::{error::OpalError, Config, ConfigParams, CONFIG_SEED},
     anchor_lang::prelude::*,
-    anchor_spl::token_interface::TokenAccount,
+    anchor_spl::token::TokenAccount,
 };
 
 #[derive(Accounts)]
@@ -18,7 +18,7 @@ pub struct UpdateConfigAccountConstraints<'info> {
     pub config: Account<'info, Config>,
 
     #[account(address = params.treasury, token::mint = params.fee_mint)]
-    pub treasury: InterfaceAccount<'info, TokenAccount>,
+    pub treasury: Account<'info, TokenAccount>,
 }
 
 pub fn handle_update_config(

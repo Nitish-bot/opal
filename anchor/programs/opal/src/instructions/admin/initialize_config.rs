@@ -1,7 +1,7 @@
 use {
     crate::{error::OpalError, program::Opal, Config, ConfigParams, CONFIG_SEED},
     anchor_lang::prelude::*,
-    anchor_spl::token_interface::TokenAccount,
+    anchor_spl::token::TokenAccount,
 };
 
 #[derive(Accounts)]
@@ -29,7 +29,7 @@ pub struct InitializeConfigAccountConstraints<'info> {
     pub program_data: Account<'info, ProgramData>,
 
     #[account(address = params.treasury, token::mint = params.fee_mint)]
-    pub treasury: InterfaceAccount<'info, TokenAccount>,
+    pub treasury: Account<'info, TokenAccount>,
 
     pub system_program: Program<'info, System>,
 }
