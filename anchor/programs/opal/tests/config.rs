@@ -127,3 +127,39 @@ fn the_treasury_must_hold_the_fee_mint() {
         u32::from(ErrorCode::ConstraintTokenMint)
     );
 }
+
+#[test]
+fn the_config_refuses_a_token_extensions_treasury() {
+    let mut env = TestEnv::new();
+    let upgrade_authority = env.upgrade_authority.insecure_clone();
+    let admin = env.create_funded_keypair();
+    let params = create_usdc_config_params(&mut env, admin.pubkey());
+    let token_extensions_mint = env.create_token_extensions_mint();
+    let params_with_token_extensions_treasury = ConfigParams {
+        fee_mint: token_extensions_mint,
+        treasury: env
+            .create_token_extensions_token_account(&token_extensions_mint, &Pubkey::new_unique()),
+        ..params.clone()
+    };
+
+    let instruction = build_initialize_config_instruction(
+        &upgrade_authority,
+        params_with_token_extensions_treasury.clone(),
+    );
+    let result = env.send_transaction(&[instruction], &[&upgrade_authority]);
+    assert_eq!(
+        get_error_code(result),
+        u32::from(ErrorCode::AccountOwnedByWrongProgram)
+    );
+
+    let instruction = build_initialize_config_instruction(&upgrade_authority, params);
+    env.send_transaction(&[instruction], &[&upgrade_authority])
+        .unwrap();
+    let instruction =
+        build_update_config_instruction(&admin, params_with_token_extensions_treasury);
+    let result = env.send_transaction(&[instruction], &[&admin]);
+    assert_eq!(
+        get_error_code(result),
+        u32::from(ErrorCode::AccountOwnedByWrongProgram)
+    );
+}

@@ -17,7 +17,7 @@ use {
         },
         AccountDeserialize, AnchorDeserialize, Discriminator, InstructionData, ToAccountMetas,
     },
-    anchor_spl::token::spl_token,
+    anchor_spl::{token::spl_token, token_2022::spl_token_2022},
     base64::{engine::general_purpose::STANDARD, Engine},
     litesvm::{
         types::{TransactionMetadata, TransactionResult},
@@ -117,6 +117,68 @@ impl TestEnv {
         );
         let initialize_account_instruction = spl_token::instruction::initialize_account3(
             &spl_token::ID,
+            &token_account.pubkey(),
+            mint,
+            owner,
+        )
+        .unwrap();
+        self.send_transaction(
+            &[create_account_instruction, initialize_account_instruction],
+            &[&payer, &token_account],
+        )
+        .unwrap();
+        token_account.pubkey()
+    }
+
+    /// Creates a mint of the Token Extensions Program, which Opal refuses.
+    pub fn create_token_extensions_mint(&mut self) -> Pubkey {
+        let payer = self.create_funded_keypair();
+        let mint = Keypair::new();
+        let space = spl_token_2022::state::Mint::LEN;
+        let lamports = self.svm.minimum_balance_for_rent_exemption(space);
+        let create_account_instruction = system_instruction::create_account(
+            &payer.pubkey(),
+            &mint.pubkey(),
+            lamports,
+            space as u64,
+            &spl_token_2022::ID,
+        );
+        let initialize_mint_instruction = spl_token_2022::instruction::initialize_mint2(
+            &spl_token_2022::ID,
+            &mint.pubkey(),
+            &payer.pubkey(),
+            None,
+            6,
+        )
+        .unwrap();
+        self.send_transaction(
+            &[create_account_instruction, initialize_mint_instruction],
+            &[&payer, &mint],
+        )
+        .unwrap();
+        mint.pubkey()
+    }
+
+    /// Creates a token account of the Token Extensions Program, which Opal
+    /// refuses.
+    pub fn create_token_extensions_token_account(
+        &mut self,
+        mint: &Pubkey,
+        owner: &Pubkey,
+    ) -> Pubkey {
+        let payer = self.create_funded_keypair();
+        let token_account = Keypair::new();
+        let space = spl_token_2022::state::Account::LEN;
+        let lamports = self.svm.minimum_balance_for_rent_exemption(space);
+        let create_account_instruction = system_instruction::create_account(
+            &payer.pubkey(),
+            &token_account.pubkey(),
+            lamports,
+            space as u64,
+            &spl_token_2022::ID,
+        );
+        let initialize_account_instruction = spl_token_2022::instruction::initialize_account3(
+            &spl_token_2022::ID,
             &token_account.pubkey(),
             mint,
             owner,
