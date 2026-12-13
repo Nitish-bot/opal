@@ -2,6 +2,7 @@
 import DocsLink from "../components/DocsLink.astro";
 import Faqs from "../components/Faqs.astro";
 import Base from "../layouts/Base.astro";
+import Problem from "../components/Problem.astro";
 import Routes from "../components/Routes.astro";
 
 const explorer =
@@ -50,17 +51,6 @@ const highlighted = code
   })
   .join("\n");
 
-const problems = [
-  {
-    title: "Built once, shared by every venue",
-    text: "Each venue writes its own resolution and carries its own risk of getting it wrong. It is the part that can least afford a bug, so it should be built once, done right and shared.",
-  },
-  {
-    title: "Grow without rebuilding",
-    text: "A new venue starts on the trusted attester, with one address it trusts deciding everything, then outgrows it. With Opal you pick the route per question, so you move to a stronger one on your next question, on the same integration.",
-  },
-];
-
 const trust = [
   {
     title: "The specification is fixed by its hash",
@@ -99,29 +89,16 @@ const trust = [
   <section class="hero wrap">
     <div>
       <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
-      <h1>Your market asks.<br />Opal answers.</h1>
+      <h1>Resolution infrastructure for markets on Solana</h1>
       <p class="summary">
-        Opal resolves questions for prediction markets on Solana.
-        You choose who answers each question.
+        Everything between a market’s closing and its payout,<br />
+        so your team builds markets instead of resolution.
       </p>
     </div>
     <img src="/hero.webp" width="972" height="492" alt="" fetchpriority="high" />
   </section>
 
-  <section class="section wrap" aria-labelledby="problem">
-    <h2 id="problem" data-reveal>Every venue rebuilds the one part that can't go wrong</h2>
-    <ol class="points">
-      {
-        problems.map((point, i) => (
-          <li>
-            <span class="mono">0{i + 1}</span>
-            <h3>{point.title}</h3>
-            <p>{point.text}</p>
-          </li>
-        ))
-      }
-    </ol>
-  </section>
+  <Problem />
 
   <Routes />
 
@@ -208,15 +185,16 @@ const trust = [
     text-underline-offset: 0.25em;
   }
 
+  /* Narrow phones scale the heading down with the screen, so it keeps to
+     two lines. */
   h1 {
-    font-size: clamp(2rem, 6.2vw, 5rem);
+    font-size: min(clamp(2rem, 6.2vw, 5rem), 9.4vw - 0.25rem);
     letter-spacing: -0.04em;
     line-height: 1;
   }
 
   .summary {
     margin-top: 1.25rem;
-    max-width: 38ch;
     font-size: clamp(1.25rem, 2vw, 1.625rem);
     line-height: 1.25;
   }
@@ -253,12 +231,6 @@ const trust = [
     list-style: none;
   }
 
-  .points {
-    display: grid;
-    gap: 2.5rem;
-  }
-
-  .points li,
   .trust li {
     display: grid;
     gap: 0.75rem;
@@ -267,7 +239,6 @@ const trust = [
     border-top: 1px solid var(--hairline);
   }
 
-  .points p,
   .trust p {
     max-width: 46ch;
   }
@@ -354,11 +325,6 @@ const trust = [
   }
 
   @media (min-width: 768px) {
-    .points {
-      grid-template-columns: 1fr 1fr;
-      gap: 2rem;
-    }
-
     .trust {
       grid-template-columns: repeat(2, 1fr);
       gap: 2.5rem 2rem;

@@ -1,0 +1,139 @@
+---
+import GlassCard from "./GlassCard.astro";
+
+const cards = [
+  {
+    title: "From scratch",
+    text: "Each new venue writes its own resolution before it can list a single market.",
+    tint: "sky",
+  },
+  {
+    title: "Can’t afford a bug",
+    text: "You rarely get to make a second mistake in this business.",
+    tint: "lilac",
+  },
+  {
+    title: "Then you outgrow it",
+    text: "The setup you launched with won’t carry your biggest markets, and replacing it means starting over.",
+    tint: "pink",
+  },
+] as const;
+---
+
+<script is:inline>
+  // Cards wait out of view to rise in, unless motion is reduced. If the
+  // script that brings them in never runs, they show anyway.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const root = document.documentElement;
+    root.classList.add("cards-wait");
+    setTimeout(() => root.classList.contains("cards-ready") || root.classList.remove("cards-wait"), 4000);
+  }
+</script>
+
+<section class="problem wrap" aria-labelledby="problem">
+  <h2 id="problem" data-reveal>Every market rebuilds the hard part</h2>
+  <ol class="cards">
+    {
+      cards.map((card, i) => (
+        <li style={`--i: ${i}`}>
+          <GlassCard tint={card.tint}>
+            <h3>{card.title}</h3>
+            <p>{card.text}</p>
+          </GlassCard>
+        </li>
+      ))
+    }
+  </ol>
+</section>
+
+<script>
+  // Each card rises in once, as it enters view, in reading order, and its
+  // Light follows.
+  const root = document.documentElement;
+  const cards = document.querySelectorAll<HTMLElement>(".problem .cards li");
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("in");
+        observer.unobserve(entry.target);
+      }
+    },
+    { threshold: 0.3 },
+  );
+  for (const card of cards) observer.observe(card);
+
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => {
+    observer.disconnect();
+    root.classList.remove("cards-wait");
+  });
+
+  // Only now are the cards sure to come in, so the fallback timer can stand down.
+  root.classList.add("cards-ready");
+</script>
+
+<style>
+  .problem {
+    display: grid;
+    gap: clamp(2.5rem, 5vw, 4rem);
+    padding-block: clamp(4rem, 10vw, 8rem) clamp(2rem, 5vw, 4rem);
+  }
+
+  h2 {
+    max-width: 16ch;
+    font-size: clamp(2rem, 4.2vw, 3.25rem);
+  }
+
+  .cards {
+    display: grid;
+    gap: clamp(0.875rem, 1.6vw, 1.25rem);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Each card rises in, and its Light comes up after it. */
+  .cards li {
+    display: grid;
+    transition:
+      opacity 700ms ease,
+      transform 1000ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: calc(var(--i) * 140ms);
+    --glow-delay: calc(var(--i) * 140ms + 300ms);
+  }
+
+  :global(html.cards-wait) .cards li:not(.in) {
+    opacity: 0;
+    transform: translateY(2.5rem);
+    --glow: 0;
+  }
+
+  /* Wide stacked cards set the title beside its line. */
+  @media (min-width: 600px) and (max-width: 959px) {
+    .cards :global(.glass-card) {
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+      column-gap: 2rem;
+    }
+  }
+
+  @media (min-width: 960px) {
+    .cards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: auto 1fr;
+    }
+
+    /* The cards share their title and line rows, so the lines start level
+       even when one title wraps. */
+    .cards li {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      min-height: 17rem;
+    }
+
+    .cards :global(.glass-card) {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+    }
+  }
+</style>
