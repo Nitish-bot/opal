@@ -1,90 +1,74 @@
 ---
-import DocsAction from "./DocsAction.astro";
+import Button from "./Button.astro";
 
-// Creating the Example Question on the reviewed panel with the Kit client that
-// `anchor codama generate` builds from Opal's IDL, as /docs/create-a-question/
-// describes, then sending it in one transaction with the market's own
-// instruction, as the workflow's devnet tooling sends its transactions.
-const codeBeforeRoute = `import {
-  appendTransactionMessageInstructions,
-  createTransactionMessage,
-  pipe,
-  setTransactionMessageFeePayerSigner,
-  setTransactionMessageLifetimeUsingBlockhash,
-} from "@solana/kit";
-import { getCreateQuestionInstructionAsync } from "./opal-client";
-
-const createQuestion = await getCreateQuestionInstructionAsync({
-  creator,
-  payer,
-  routeSettings, // the reviewed panel's account
-  feeMint,
-  payerTokenAccount,
-  treasury,
-  id,
-  specification, // its Arweave address, length and hash
-  outcomeCount: 4, // Alice, Bob, Carol, Other
-  askTime,
-  deadline: null, // 7 days after the ask time
-`;
-const routeCode = `  route: { // the route you choose for this question
-    __kind: "ReviewedPanel",
-    panel: null, // 12 hours between attempts, 67% confidence
-    review: {
-      reviewer,
-      reviewerCanOverrule: true,
-      reviewWindow: 86_400n, // one day
+const examples = [
+  {
+    language: "TypeScript",
+    code: `const instruction =
+  await getCreateQuestionInstructionAsync({
+    ...accounts,
+    id,
+    specification,
+    outcomeCount: 4,
+    askTime,
+    deadline: null,
+    route: {
+      __kind: "ReviewedPanel",
+      panel: null,
+      review,
     },
+  });`,
   },
-`;
-const codeAfterRoute = `});
-
-// Your market and its question, in one transaction.
-const message = pipe(
-  createTransactionMessage({ version: "legacy" }),
-  (m) => setTransactionMessageFeePayerSigner(payer, m),
-  (m) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, m),
-  (m) => appendTransactionMessageInstructions([createMarket, createQuestion], m),
-);`;
-
-const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-// Comments are set apart from the code they explain.
-const highlight = (code: string) =>
-  code
-    .split("\n")
-    .map((line) => {
-      const at = line.indexOf("//");
-      if (at < 0) return escape(line);
-      return `${escape(line.slice(0, at))}<span class="comment">${escape(line.slice(at))}</span>`;
-    })
-    .join("\n");
-
-// The route stands out, and its comment names it for anyone who can't see the
-// highlight.
-const highlighted = `${highlight(codeBeforeRoute)}<mark class="route">${highlight(routeCode)}</mark>${highlight(codeAfterRoute)}`;
+  {
+    language: "Rust",
+    code: `opal::cpi::create_question(
+    CpiContext::new(opal::ID, accounts),
+    id,
+    QuestionConfig {
+        specification,
+        outcome_count: 4,
+        ask_time,
+        deadline: None,
+    },
+    RouteConfig::ReviewedPanel {
+        panel: None,
+        review,
+    },
+)?;`,
+  },
+];
 ---
 
 <section class="integrators" aria-labelledby="integrators">
   <div class="inner wrap">
     <div class="copy">
-      <h2 id="integrators" data-reveal>One instruction, in your market's own transaction</h2>
+      <h2 id="integrators" data-reveal>One instruction, in your market’s own transaction</h2>
       <p>
-        Create the question alongside your market and pick its route. Bind your market to the question and an
-        outcome, then settle as soon as the answer is final.
+        Create the question when you open the market. Bind your market to the question, then settle as soon
+        as the answer is final.
       </p>
       <div class="actions">
-        <DocsAction href="/docs/create-a-question/" />
+        <Button href="/docs/create-a-question/" variant="docs" icon="book">Read the docs</Button>
       </div>
     </div>
-    <figure class="example">
-      <figcaption>
-        <span class="mono">Example question</span>
-        Who wins the 2028 US presidential election?
-      </figcaption>
-      <div class="frame">
-        <pre class="code" tabindex="0" aria-label="Creating the example question on the reviewed panel, in TypeScript"><code set:html={highlighted} /></pre>
+    <div class="frame">
+      <div class="languages" role="radiogroup" aria-label="Code language">
+        {examples.map(({ language }, index) => (
+          <label>
+            <input type="radio" name="language" value={language} checked={index === 0} />
+            {language}
+          </label>
+        ))}
       </div>
-    </figure>
+      <div class="examples">
+        {examples.map(({ language, code }) => {
+          const [before, route, after] = code.split(/(ReviewedPanel)/);
+          return (
+            <pre class="code" tabindex="0" aria-label={`Create a question in ${language}`}><code>{before}<mark>{route}</mark>{after}</code></pre>
+          );
+        })}
+      </div>
+    </div>
   </div>
 </section>
 
@@ -124,34 +108,50 @@ const highlighted = `${highlight(codeBeforeRoute)}<mark class="route">${highligh
     font-size: 1.125rem;
   }
 
-  .example {
+  .languages {
+    display: flex;
+    gap: 1.25rem;
+    padding-inline: var(--pad);
+    border-bottom: 1px solid var(--hairline-ink);
+  }
+
+  label {
+    position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.75rem;
+    align-items: center;
+    min-height: 3.25rem;
+    min-width: 2.75rem;
+    justify-items: center;
+    font: 600 1rem var(--font-display);
+    color: rgb(255 255 255 / 0.65);
+  }
+
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     margin: 0;
-    min-width: 0;
+    opacity: 0;
+    cursor: pointer;
   }
 
-  figcaption {
-    display: grid;
-    gap: 0.25rem;
-    font-family: var(--font-display);
-    font-size: 1.125rem;
-    font-weight: 600;
+  label:has(:focus-visible) {
+    outline: 2px solid var(--paper);
+    outline-offset: 3px;
+    border-radius: 0.25rem;
   }
 
-  .mono {
-    color: rgb(255 255 255 / 0.7);
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    font-weight: 400;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+  label:has(:checked) {
+    color: var(--paper);
+    box-shadow: inset 0 -2px currentColor;
   }
 
   /* The code catches Light along its top edge, and scrolls inside its frame
      on narrow screens so the page never does. */
   .frame {
+    --pad: clamp(0.625rem, 5vw - 0.5rem, 1.5rem);
+    min-width: 0;
     position: relative;
     border: 1px solid rgb(255 255 255 / 0.12);
     border-radius: 1rem;
@@ -170,34 +170,34 @@ const highlighted = `${highlight(codeBeforeRoute)}<mark class="route">${highligh
     opacity: 0.8;
   }
 
+  /* Both snippets size the frame so switching languages keeps the page still. */
+  .examples {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .code {
-    --pad: clamp(1rem, 3vw, 1.5rem);
+    grid-area: 1 / 1;
     margin: 0;
-    padding-block: var(--pad);
+    padding: var(--pad);
     overflow-x: auto;
-    border-radius: inherit;
-    font-size: 0.8125rem;
+    white-space: pre-wrap;
+    font-size: clamp(0.75rem, 3.2vw, 0.8125rem);
     font-variant-ligatures: none;
     line-height: 1.7;
   }
 
-  .code code {
-    display: inline-block;
-    min-width: 100%;
-    padding-inline: var(--pad);
+  mark {
+    background: rgb(255 255 255 / 0.12);
+    border-radius: 0.25rem;
+    box-shadow: 0 0 0 0.15rem rgb(255 255 255 / 0.12);
+    color: var(--paper);
+    font-weight: 600;
   }
 
-  .code :global(.comment) {
-    color: rgb(255 255 255 / 0.6);
-  }
-
-  .code :global(.route) {
-    display: block;
-    margin-inline: calc(-1 * var(--pad));
-    padding-inline: calc(var(--pad) - 2px) var(--pad);
-    border-left: 2px solid var(--paper);
-    color: inherit;
-    background: rgb(255 255 255 / 0.08);
+  .frame:has([value="Rust"]:checked) .code:first-child,
+  .frame:has([value="TypeScript"]:checked) .code:last-child {
+    visibility: hidden;
   }
 
   @media (min-width: 900px) {

@@ -1,0 +1,276 @@
+---
+import ExampleQuestion from "./ExampleQuestion.astro";
+import QuestionLayer from "./QuestionLayer.astro";
+---
+
+<section class="questions" aria-labelledby="questions">
+  <div class="wrap">
+    <h2 id="questions" data-reveal>What goes into a question</h2>
+    <p class="intro">You write a specification with three parts.</p>
+
+    <div class="structure">
+      <div class="field">
+        <div class="pane"><QuestionLayer field="title" /></div>
+        <div>
+          <h3>Title</h3>
+          <p>What are you asking? Put it in one short question.</p>
+        </div>
+      </div>
+      <div class="field">
+        <div class="pane"><QuestionLayer field="outcomes" /></div>
+        <div>
+          <h3>Outcomes</h3>
+          <p>List 2 to 32 possible answers in a fixed order. Each has two fields.</p>
+          <dl>
+            <div>
+              <dt>Name</dt>
+              <dd>Give each outcome a unique name.</dd>
+            </div>
+            <div>
+              <dt>Description <span>(optional)</span></dt>
+              <dd>Clarify what counts as that outcome.</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+      <div class="field">
+        <div class="pane"><QuestionLayer field="rules" /></div>
+        <div>
+          <h3>Rules</h3>
+          <p>Say what decides the answer, which sources count and how to handle ties or delays.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="action"><ExampleQuestion /></div>
+  </div>
+</section>
+
+<script>
+  const structure = document.querySelector<HTMLElement>(".questions .structure")!;
+  const motion = matchMedia("(min-width: 700px) and (prefers-reduced-motion: no-preference)");
+
+  // Open the stack once, leaving the field descriptions in place throughout.
+  if (motion.matches && structure.getBoundingClientRect().top >= window.innerHeight) {
+    const reveal = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      structure.classList.remove("stacked");
+      reveal.disconnect();
+    }, { threshold: 0.25 });
+
+    structure.classList.add("stacked");
+    reveal.observe(structure);
+    motion.addEventListener("change", () => {
+      structure.classList.remove("stacked");
+      reveal.disconnect();
+    }, { once: true });
+  }
+</script>
+
+<style>
+  .questions {
+    --focus-ring: var(--paper);
+    padding-block: clamp(4rem, 8vw, 6rem);
+    color: var(--paper);
+    background: var(--ink);
+  }
+
+  h2 {
+    font-size: clamp(2rem, 4.2vw, 3.25rem);
+  }
+
+  .intro {
+    margin-top: 1rem;
+    font-size: clamp(1.125rem, 1.6vw, 1.3125rem);
+  }
+
+  .structure {
+    margin-block: clamp(2.5rem, 5vw, 4rem);
+    isolation: isolate;
+  }
+
+  .field {
+    display: grid;
+    grid-template-columns: 45% 1fr;
+    gap: 10%;
+    align-items: center;
+    min-height: clamp(8rem, 12vw, 10rem);
+    padding-block: 1rem;
+  }
+
+  .pane {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .field:first-child .pane {
+    z-index: 2;
+    --offset: 58%;
+  }
+
+  .field:nth-child(2) .pane {
+    z-index: 1;
+  }
+
+  .field:last-child .pane {
+    --offset: -58%;
+  }
+
+  .pane :global(svg) {
+    position: absolute;
+    width: 88%;
+  }
+
+  /* Each leader meets the right corner of its own pane. */
+  .pane::before,
+  .pane::after {
+    content: "";
+    position: absolute;
+    right: -17%;
+  }
+
+  .pane::before {
+    width: 28%;
+    height: 1px;
+    background: linear-gradient(90deg, rgb(255 255 255 / 0.6), var(--hairline-ink));
+  }
+
+  .pane::after {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background: var(--paper);
+    box-shadow: 0 0 0.625rem var(--light-lilac);
+  }
+
+  h3 {
+    font-size: clamp(1.5rem, 2vw, 2rem);
+  }
+
+  .field p,
+  dd {
+    margin: 0.5rem 0 0;
+    font-size: 1.125rem;
+    line-height: 1.4;
+    color: rgb(255 255 255 / 0.82);
+    max-width: 48ch;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    margin: 1.25rem 0 0;
+  }
+
+  dl div {
+    border-left: 1px solid var(--hairline-ink);
+    padding-left: 1rem;
+  }
+
+  dt {
+    font: 600 1.125rem/1.25 var(--font-display);
+  }
+
+  dt span,
+  dd {
+    font: 400 1.0625rem/1.35 var(--font-body);
+    color: rgb(255 255 255 / 0.7);
+  }
+
+  dd {
+    margin-top: 0.25rem;
+    max-width: 21ch;
+    text-wrap: pretty;
+  }
+
+  .action {
+    display: flex;
+    justify-content: center;
+  }
+
+  @media (min-width: 700px) and (prefers-reduced-motion: no-preference) {
+    .pane :global(svg) {
+      transition: transform 1100ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .stacked .pane :global(svg) {
+      transform: translateY(var(--offset, 0));
+      transition: none;
+    }
+
+    .pane::before,
+    .pane::after {
+      transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1) 420ms;
+    }
+
+    .stacked .pane::before,
+    .stacked .pane::after {
+      opacity: 0;
+      transition: none;
+    }
+  }
+
+  @media (max-width: 959px) {
+    .field {
+      grid-template-columns: 40% 1fr;
+    }
+
+    .pane::before,
+    .pane::after {
+      right: -18%;
+    }
+
+    dl {
+      grid-template-columns: 1fr;
+      gap: 0.875rem;
+    }
+
+    dd {
+      max-width: none;
+    }
+  }
+
+  @media (max-width: 699px) {
+    .structure {
+      display: grid;
+      gap: 2.5rem;
+    }
+
+    .field {
+      grid-template-columns: 1fr;
+      position: relative;
+      min-height: 0;
+      padding: 0;
+      gap: 0;
+    }
+
+    .pane {
+      position: absolute;
+      top: 1.25rem;
+      left: -0.375rem;
+      width: 5rem;
+    }
+
+    .pane :global(svg) {
+      width: 100%;
+    }
+
+    .pane::before,
+    .pane::after {
+      display: none;
+    }
+
+    h3 {
+      display: flex;
+      align-items: center;
+      min-height: 2.5rem;
+      padding-left: 5.5rem;
+    }
+
+    .field p {
+      margin-top: 1rem;
+    }
+  }
+</style>

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "title": "When will the first goal be scored in the final of the 2030 FIFA Men's World Cup?",
+  "outcomes": [
+    {
+      "name": "First half",
+      "description": "The first goal is scored between kick-off and the half-time whistle, including first-half stoppage time. A goal recorded at 45+2 belongs here."
+    },
+    {
+      "name": "Second half",
+      "description": "The first half ends goalless and the first goal is scored in the second half of normal time. This includes second-half stoppage time, so a goal recorded at 90+3 belongs here."
+    },
+    {
+      "name": "Extra time",
+      "description": "Normal time ends 0-0 and the first goal is scored during either period of extra time, including any time added to that period."
+    },
+    {
+      "name": "No goal",
+      "description": "The completed match ends 0-0 after all periods of play, including extra time if played. This outcome applies even if a team wins a penalty shootout."
+    }
+  ],
+  "rules": "Use FIFA's official match report for the championship final. Wait until FIFA records the match as complete. Use the earliest goal in the report that counts toward the match score, regardless of which team scored. Include own goals and penalties scored during play. Exclude disallowed goals and all kicks in a penalty shootout. Use the period of play recorded by FIFA, even if the displayed minute overlaps another period. For a goal confirmed after a video review, use the time the ball crossed the line, not the time of confirmation. If FIFA corrects the report before the answer is posted, use the latest corrected report. If the final is postponed, follow the rescheduled match. If play is suspended and later resumes, include goals that stand from before the suspension. If FIFA annuls the match and orders a full replay, use only the replay. If the final is cancelled, decided by walkover or awarded without a completed match, leave the question unanswered. Do the same if the official report is missing or does not establish which outcome applies. Only a completed goalless match qualifies for No goal."
+}
