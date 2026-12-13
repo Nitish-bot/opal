@@ -119,7 +119,8 @@ const faq = [
       <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
       <h1>Resolution infrastructure for markets on Solana</h1>
       <p class="summary">
-        Everything between a market’s closing and its payout, so your team builds markets instead of resolution.
+        Everything between a market’s closing and its payout,<br />
+        so your team builds markets instead of resolution.
       </p>
     </div>
     <img src="/hero.webp" width="972" height="492" alt="" fetchpriority="high" />
@@ -260,15 +261,16 @@ const faq = [
     text-underline-offset: 0.25em;
   }
 
+  /* Narrow phones scale the heading down with the screen, so it keeps to
+     two lines. */
   h1 {
-    font-size: clamp(2rem, 6.2vw, 5rem);
+    font-size: min(clamp(2rem, 6.2vw, 5rem), 9.4vw - 0.25rem);
     letter-spacing: -0.04em;
     line-height: 1;
   }
 
   .summary {
     margin-top: 1.25rem;
-    max-width: 38ch;
     font-size: clamp(1.25rem, 2vw, 1.625rem);
     line-height: 1.25;
   }
