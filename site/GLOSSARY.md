@@ -37,7 +37,7 @@ The questions that close the **Dark band**, each a disclosure that opens to its 
 _Avoid_: FAQ, Questions, roadmap
 
 **Founder's note**:
-Nitish's short invitation in the landing page's **Footer**, over the **Wordmark**, with Contact and the direct **Channels**. Nitish approves its wording.
+Nitish's short invitation in the landing page's **Footer**, over the **Wordmark**, with Contact and the direct **Channels**. It is signed "Founder", not by name, and Nitish approves its wording.
 _Avoid_: Close, call to action, testimonial
 
 **Quiet Footer**:
