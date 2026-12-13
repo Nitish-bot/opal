@@ -35,9 +35,8 @@ jobs:
           persist-credentials: false
       # The run names its branch and commit but not its PR. Only a PR by someone
       # who can already push here gets a preview, so a stranger's PR never puts
-      # its pages at the site's preview address. The check asks for the author's
-      # permission here, because a PR's author_association can't see private
-      # org membership and calls this org's own members CONTRIBUTOR.
+      # its pages at the site's preview address. author_association calls private
+      # org members CONTRIBUTOR, so the step asks for the author's permission.
       - id: pr
         run: |
           pr=$(gh api "repos/$GH_REPO/pulls?state=open&head=$HEAD_OWNER:$HEAD_BRANCH" --jq '
