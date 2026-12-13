@@ -1,279 +1,212 @@
 ---
-// Each Route is a line from the Question to its Answer, with a Bead for each
-// of its Steps.
+import RoutesMark from "./RoutesMark.astro";
+
+// The three live Routes, in the order the site always gives them. Each says
+// who decides and when the Answer is final, so the comparison reads without
+// the mark.
 const routes = [
   {
     name: "trusted attester",
-    text: "An address you name posts the answer: a person, a multisig or your own program.",
-    steps: ["attest"],
+    text: "One address you name posts the answer: your multisig, a DAO or your own program. Opal checks only that it is one of your outcomes, or void.",
+    decides: "your attester",
     final: "as soon as it is posted",
   },
   {
     name: "independent panel",
-    text: "A panel of LLMs reads your question’s specification and picks an outcome.",
-    steps: ["panel"],
+    text: "The panel reads your specification, searches the web and picks an outcome when it is confident enough. For now it is one Parallel Decisions call per attempt, with up to three counted attempts.",
+    decides: "the panel",
     final: "as soon as it is posted",
   },
   {
     name: "reviewed panel",
-    text: "A panel answers, then a reviewer you name can veto the answer or, if you allow it, overrule it.",
-    steps: ["panel", "review"],
-    final: "when the review window ends, or at once if the reviewer acts",
+    text: "The panel answers, then a reviewer you name has a review window of 0 to 10\u00a0days. Your reviewer can veto at any point until the window ends, even before the panel answers, which makes the answer void. If you allow it, they can also overrule a posted answer, replacing it with another outcome.",
+    decides: "the panel, unless your reviewer acts",
+    final: "when the review window ends, or at once if your reviewer acts",
   },
 ];
-
-const next = {
-  name: "asset price",
-  text: "Questions about an asset’s price, answered from the price itself.",
-};
 ---
 
 <section class="routes wrap" id="routes" aria-labelledby="routes-heading">
   <div class="intro">
-    <h2 id="routes-heading" data-reveal>Choose a route for every question</h2>
+    <h2 id="routes-heading" data-reveal>Choose who answers each question</h2>
     <p class="lead">
-      A route is how a question gets its answer. Pick the one that fits each question, and a different one for the
-      next. More routes are on the way.
+      You choose a route when you create a question, and that question keeps it. Your next question can take a
+      different route, through the same integration.
     </p>
   </div>
-  <ul class="route-list">
-    {
-      routes.map((route) => (
-        <li class="route">
-          <div class="route-text">
-            <h3>{route.name}</h3>
+  <div class="mark"><RoutesMark /></div>
+  <div class="compare">
+    <p class="mono">Live on Solana devnet</p>
+    <ol class="route-list">
+      {
+        routes.map((route, i) => (
+          <li>
+            <h3>
+              <span class="mono">0{i + 1}</span>
+              {route.name}
+            </h3>
             <p>{route.text}</p>
-          </div>
-          <div class="route-line">
-            <div class="track">
-              <span class="cap" aria-hidden="true" />
-              <ol class="steps">
-                {route.steps.map((step) => (
-                  <li>
-                    <span class="bead" aria-hidden="true" />
-                    <span class="step">{step}</span>
-                  </li>
-                ))}
-              </ol>
-              <span class="cap" aria-hidden="true" />
-            </div>
-            <p class="final">
-              <span class="label">final</span>
-              {route.final}
-            </p>
-          </div>
-        </li>
-      ))
-    }
-    <li class="route route-next">
-      <div class="route-text">
-        <h3>{next.name}</h3>
-        <p>{next.text}</p>
-      </div>
-      <div class="route-line">
-        <div class="track" aria-hidden="true">
-          <span class="cap"></span>
-          <ol class="steps">
-            <li><span class="bead"></span></li>
-          </ol>
-          <span class="cap"></span>
-        </div>
-        <p class="final"><span class="label">coming later</span></p>
-      </div>
-    </li>
-  </ul>
+            <dl>
+              <div>
+                <dt class="mono">Who decides</dt>
+                <dd>{route.decides}</dd>
+              </div>
+              <div>
+                <dt class="mono">Final</dt>
+                <dd>{route.final}</dd>
+              </div>
+            </dl>
+          </li>
+        ))
+      }
+    </ol>
+    <p class="note">
+      On every route, if no answer is posted by the question’s deadline, anyone can post void. On the reviewed panel,
+      a reviewer allowed to overrule can still replace that void during the review window. More routes are planned,
+      and none of them is available yet.
+    </p>
+  </div>
 </section>
 
 <style>
   .routes {
     display: grid;
     gap: clamp(2rem, 4vw, 3rem);
-    align-content: center;
-    min-height: calc(100svh - 4.625rem);
-    padding-block: clamp(3rem, 7vw, 6rem);
+    padding-block: clamp(2rem, 5vw, 4rem) clamp(4rem, 10vw, 8rem);
   }
 
   .intro {
     display: grid;
     gap: 1.25rem;
+    align-content: center;
   }
 
   h2 {
-    max-width: 20ch;
+    max-width: 16ch;
     font-size: clamp(2rem, 4.2vw, 3.25rem);
   }
 
   .lead {
-    max-width: 46ch;
-    font-size: 1.125rem;
-  }
-
-  .route-list {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    border-bottom: 1px solid var(--hairline);
-  }
-
-  .route {
-    display: grid;
-    gap: 1.5rem;
-    padding-block: clamp(1.25rem, 2.4vw, 2rem);
-    border-top: 1px solid var(--hairline);
-  }
-
-  .route-text {
-    display: grid;
-    gap: 0.75rem;
-    align-content: start;
-  }
-
-  .route h3 {
-    font-size: clamp(1.5rem, 2.6vw, 2rem);
-  }
-
-  .route-text p {
     max-width: 44ch;
-    font-size: 1.0625rem;
+    font-size: clamp(1.125rem, 1.6vw, 1.3125rem);
+    line-height: 1.4;
   }
 
-  /* The Route as a line, a Bead on it for each Step. */
-  .track {
-    position: relative;
-    display: grid;
-    grid-template-columns: auto 1fr auto;
+  .mark {
+    width: min(100%, 36rem);
+    justify-self: center;
   }
 
-  .track::before {
-    content: "";
-    position: absolute;
-    inset: 0.5rem 3.5px auto;
-    height: 1px;
-    background: var(--ink);
-    opacity: 0.3;
-  }
-
-  .cap {
-    width: 7px;
-    height: 7px;
-    margin-top: calc(0.5rem - 3.5px);
-    border-radius: 50%;
-    background: var(--ink);
-  }
-
-  .steps {
-    display: flex;
-    justify-content: space-evenly;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .steps li {
-    display: grid;
-    justify-items: center;
-    gap: 0.6rem;
-  }
-
-  .bead {
-    position: relative;
-    width: 1rem;
-    height: 1rem;
-    border: 1.5px solid var(--ink);
-    border-radius: 50%;
-    background: var(--paper);
-    transition:
-      background 300ms ease,
-      border-color 300ms ease,
-      box-shadow 300ms ease;
-  }
-
-  .step,
-  .label {
-    font: 500 0.75rem/1.4 var(--font-mono);
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 400;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 
-  .final {
-    margin-top: 1.25rem;
+  .compare {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .route-list {
+    display: grid;
+    gap: 2.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .route-list li {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--ink);
+  }
+
+  h3 {
+    display: grid;
+    gap: 0.5rem;
+    font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+  }
+
+  .route-list p {
+    max-width: 44ch;
+    font-size: 1.0625rem;
+  }
+
+  dl {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+  }
+
+  dl div {
+    display: grid;
+    gap: 0.25rem;
+    align-content: start;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--hairline);
+  }
+
+  dd {
+    margin: 0;
+    font-size: 1.0625rem;
+    line-height: 1.35;
+  }
+
+  .note {
+    max-width: 60ch;
+    margin-top: 0.75rem;
     font-size: 0.9375rem;
   }
 
-  .label {
-    margin-right: 0.5rem;
-  }
-
-  /* The Route that isn't live yet is drawn dashed and faint. */
-  .route-next .track {
-    opacity: 0.55;
-  }
-
-  .route-next .track::before {
-    height: 0;
-    background: none;
-    border-top: 1px dashed var(--ink);
-    opacity: 1;
-  }
-
-  .route-next .bead {
-    border-style: dashed;
-  }
-
-  /* As a Question reaches them, a Route's Beads fill with Light. */
-  @media (hover: hover) {
-    .route:not(.route-next):hover .bead {
-      border-color: transparent;
-      background: var(--light);
-      box-shadow: 0 0 14px 2px var(--light-lilac);
+  @media (min-width: 600px) and (max-width: 899px) {
+    dl {
+      grid-template-columns: 1fr 1fr;
+      column-gap: 1.5rem;
     }
   }
 
-  /* On a phone the section is two screens, so no neighbour shows in its second. */
-  @media (max-width: 639px) {
-    .routes {
-      min-height: calc(2 * (100svh - 4.625rem));
-    }
-  }
-
+  /* Side by side, the Routes line up row by row so each fact compares across. */
   @media (min-width: 900px) {
-    .route {
-      grid-template-columns: 5fr 4fr;
-      gap: clamp(2rem, 6vw, 6rem);
-      align-items: center;
+    .route-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: repeat(4, auto);
+      gap: 1rem clamp(1.5rem, 3vw, 2.5rem);
+    }
+
+    .route-list li {
+      grid-row: span 4;
+      grid-template-rows: subgrid;
+    }
+
+    dl {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
     }
   }
 
-  /* Wide enough, the heading sits beside the routes, on the page's 12 columns,
-     and the section fits one screen. */
+  /* Wide enough, the heading sits beside the mark on the page's 12 columns. */
   @media (min-width: 1100px) {
     .routes {
       grid-template-columns: repeat(12, minmax(0, 1fr));
       column-gap: 24px;
-      align-items: center;
-      padding-block: clamp(3rem, 5vw, 4.5rem);
     }
 
     .intro {
       grid-column: 1 / span 5;
     }
 
-    .route-list {
+    .mark {
       grid-column: 6 / -1;
+      width: 100%;
     }
 
-    h2 {
-      font-size: clamp(2rem, 3.4vw, 3rem);
-    }
-
-    .lead {
-      max-width: 40ch;
-    }
-
-    .route {
-      gap: 2rem;
-      padding-block: 1.5rem;
+    .compare {
+      grid-column: 1 / -1;
     }
   }
 </style>

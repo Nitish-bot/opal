@@ -1,0 +1,99 @@
+---
+// Two situations in which a question has no obvious answer. Each quotes the
+// rule a market might have written, then says what happened.
+const situations = [
+  {
+    label: "The rules leave room",
+    rule: "Resolves yes if the token launches by 31\u00a0March.",
+    text: "It goes live at 23:30 in New York, when it is already 1\u00a0April in London. The rules never said whose clock. Someone has to read them and decide.",
+  },
+  {
+    label: "The source goes quiet",
+    rule: "Resolves to the final score the league publishes on its website.",
+    text: "The league’s site goes offline before it posts the score. With no result where the rules point, there may be no clear answer, and someone has to say so.",
+  },
+];
+---
+
+<section class="problem wrap" aria-labelledby="problem">
+  <h2 id="problem" data-reveal>Someone has to decide what happened</h2>
+  <ol class="situations">
+    {
+      situations.map((situation) => (
+        <li>
+          <h3>{situation.label}</h3>
+          <blockquote>{situation.rule}</blockquote>
+          <p>{situation.text}</p>
+        </li>
+      ))
+    }
+  </ol>
+  <p class="turn">
+    Settle the rules with your team before trading opens. Opal can’t make loose rules clear or bring back a source
+    that went quiet. It lets you choose who decides each question, and when their answer is final.
+  </p>
+</section>
+
+<style>
+  .problem {
+    display: grid;
+    gap: clamp(2rem, 4vw, 3rem);
+    align-content: center;
+    padding-block: clamp(4rem, 10vw, 8rem) clamp(2rem, 5vw, 4rem);
+  }
+
+  h2 {
+    max-width: 18ch;
+    font-size: clamp(2rem, 4.2vw, 3.25rem);
+  }
+
+  .situations {
+    display: grid;
+    gap: 2.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .situations li {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--hairline);
+  }
+
+  h3 {
+    font-size: 1.25rem;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  /* The market's own words, set as a quoted rule. */
+  blockquote {
+    margin: 0;
+    padding-left: 1rem;
+    border-left: 1.5px solid var(--ink);
+    font-size: 1.0625rem;
+    font-style: italic;
+  }
+
+  .situations p,
+  .turn {
+    max-width: 44ch;
+    font-size: 1.0625rem;
+  }
+
+  .turn {
+    max-width: 52ch;
+    font-size: clamp(1.125rem, 1.6vw, 1.3125rem);
+    line-height: 1.4;
+  }
+
+  @media (min-width: 768px) {
+    .situations {
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+    }
+  }
+</style>
