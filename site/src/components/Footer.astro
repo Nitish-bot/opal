@@ -98,11 +98,18 @@ const full = Astro.url.pathname === "/";
   }
 
   .direct {
+    border-color: rgb(12 12 16 / 0.12);
     background: rgb(255 255 255 / 0.7);
-    backdrop-filter: blur(10px);
     font-family: var(--font-mono);
     font-size: 0.875rem;
     font-weight: 400;
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    .direct {
+      background: rgb(255 255 255 / 0.45);
+      backdrop-filter: blur(10px);
+    }
   }
 
   .groups,
