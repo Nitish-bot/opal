@@ -30,7 +30,7 @@ const commitments: Array<{
   {
     icon: "wallet",
     title: "Your market holds the funds",
-    text: "Your market holds its funds and settles them from the answer. Opal records the answer and charges the route’s fee in USDC when the question is created. It never holds your market’s funds.",
+    text: "Your market holds its funds and settles them from the answer. Opal records the answer and charges the applicable fee when the question is created. It never holds your market’s funds.",
   },
   {
     icon: "source-code",
@@ -59,7 +59,7 @@ const commitments: Array<{
               <p>{item.text}</p>
               {item.links && (
                 <p class="links">
-                {item.links.map((link) => (
+                  {item.links.map((link) => (
                     <a href={link.href}>
                       <StrokeIcon name="github" />
                       {link.label}
@@ -79,7 +79,6 @@ const commitments: Array<{
   /* Trust continues the Dark band from Integrators, on the same Ink. */
   .trust {
     --focus-ring: var(--paper);
-    --hairline-ink: rgb(255 255 255 / 0.14);
     padding-block: clamp(4rem, 10vw, 8rem);
     color: var(--paper);
     background: var(--ink);

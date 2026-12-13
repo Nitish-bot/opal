@@ -29,7 +29,7 @@ The 2028 US presidential election Question, with Outcomes Alice, Bob, Carol and 
 _Avoid_: Demo, sample market, mock
 
 **Dark band**:
-The continuous run of **Ink** that holds **Integrators**, **Trust** and **FAQ**, the only landing-page sections set on Ink.
+The continuous run of **Ink** that holds **Integrators** and **Trust**, the only landing-page sections set on Ink.
 _Avoid_: Dark mode, dark section, Dark theme
 
 ### Look

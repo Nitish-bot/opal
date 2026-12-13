@@ -34,6 +34,7 @@
   --lilac-tint: #e1dbfa;
 
   --hairline: rgb(12 12 16 / 0.08);
+  --hairline-ink: rgb(255 255 255 / 0.14);
 
   /* Light: the opal spectrum, in this order. Use it only as light (in the
      Hero artwork, glass reflections, the Dark band's code edge, hover and

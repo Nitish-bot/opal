@@ -5,7 +5,14 @@ import DocsAction from "./DocsAction.astro";
 // `anchor codama generate` builds from Opal's IDL, as /docs/create-a-question/
 // describes, then sending it in one transaction with the market's own
 // instruction, as the workflow's devnet tooling sends its transactions.
-const before = `import { getCreateQuestionInstructionAsync } from "./opal-client";
+const codeBeforeRoute = `import {
+  appendTransactionMessageInstructions,
+  createTransactionMessage,
+  pipe,
+  setTransactionMessageFeePayerSigner,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
+import { getCreateQuestionInstructionAsync } from "./opal-client";
 
 const createQuestion = await getCreateQuestionInstructionAsync({
   creator,
@@ -20,7 +27,7 @@ const createQuestion = await getCreateQuestionInstructionAsync({
   askTime,
   deadline: null, // 7 days after the ask time
 `;
-const route = `  route: { // the route you choose for this question
+const routeCode = `  route: { // the route you choose for this question
     __kind: "ReviewedPanel",
     panel: null, // 12 hours between attempts, 67% confidence
     review: {
@@ -30,13 +37,13 @@ const route = `  route: { // the route you choose for this question
     },
   },
 `;
-const after = `});
+const codeAfterRoute = `});
 
 // Your market and its question, in one transaction.
 const message = pipe(
   createTransactionMessage({ version: "legacy" }),
   (m) => setTransactionMessageFeePayerSigner(payer, m),
-  (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+  (m) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, m),
   (m) => appendTransactionMessageInstructions([createMarket, createQuestion], m),
 );`;
 
@@ -54,7 +61,7 @@ const highlight = (code: string) =>
 
 // The route stands out, and its comment names it for anyone who can't see the
 // highlight.
-const highlighted = `${highlight(before)}<mark class="route">${highlight(route)}</mark>${highlight(after)}`;
+const highlighted = `${highlight(codeBeforeRoute)}<mark class="route">${highlight(routeCode)}</mark>${highlight(codeAfterRoute)}`;
 ---
 
 <section class="integrators" aria-labelledby="integrators">
@@ -157,15 +164,8 @@ const highlighted = `${highlight(before)}<mark class="route">${highlight(route)}
     position: absolute;
     inset: -1px 10% auto;
     height: 1px;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      var(--light-cyan),
-      var(--light-lilac),
-      var(--light-pink),
-      var(--light-peach),
-      transparent
-    );
+    background: var(--light);
+    mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
     box-shadow: 0 0 18px 1px var(--light-lilac);
     opacity: 0.8;
   }
