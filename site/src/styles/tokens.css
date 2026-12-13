@@ -1,8 +1,12 @@
-@import "./alegreya.css";
+@import "@fontsource/alegreya-sans/400.css";
+@import "@fontsource/alegreya-sans/400-italic.css";
+@import "@fontsource/alegreya-sans/700.css";
+@import "@fontsource/alegreya-sans/700-italic.css";
 @import "@fontsource-variable/geist-mono";
 
 /* Stand-ins scaled to the width and height of Alegreya Sans and of Basic
-   Sans's bold, so text sets the same lines whichever font it gets. */
+   Sans's bold, so text keeps its line breaks, nearly always, while the
+   fonts load. */
 @font-face {
   font-family: "Alegreya Sans fallback";
   src: local("Arial"), local("Helvetica"), local("Roboto");
