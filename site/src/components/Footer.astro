@@ -1,4 +1,5 @@
 ---
+import Button from "./Button.astro";
 import StrokeIcon from "./StrokeIcon.astro";
 import { direct, footerGroups } from "./channels";
 
@@ -18,10 +19,9 @@ const full = Astro.url.pathname === "/";
           </p>
           <div class="actions">
             {direct.map(({ name, handle, href, icon }) => (
-              <a class="button direct" href={href} aria-label={`${name}, ${handle}`}>
-                <StrokeIcon name={icon} />
+              <Button variant="handle" href={href} icon={icon} aria-label={`${name}, ${handle}`}>
                 {handle}
-              </a>
+              </Button>
             ))}
           </div>
         </div>
@@ -95,21 +95,6 @@ const full = Astro.url.pathname === "/";
 
   .actions {
     margin-top: 0.5rem;
-  }
-
-  .direct {
-    border-color: rgb(12 12 16 / 0.12);
-    background: rgb(255 255 255 / 0.7);
-    font-family: var(--font-mono);
-    font-size: 0.875rem;
-    font-weight: 400;
-  }
-
-  @supports (backdrop-filter: blur(1px)) {
-    .direct {
-      background: rgb(255 255 255 / 0.45);
-      backdrop-filter: blur(10px);
-    }
   }
 
   .groups,
@@ -187,10 +172,6 @@ const full = Astro.url.pathname === "/";
   }
 
   @media (max-width: 768px) {
-    .direct {
-      padding-inline: 1rem;
-    }
-
     .groups {
       justify-self: start;
     }

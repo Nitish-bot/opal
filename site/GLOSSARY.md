@@ -55,7 +55,7 @@ The docs' theme of paper text on an **Ink** ground, picked with a light and dark
 _Avoid_: Dark mode, Dark band, night mode
 
 **Light**:
-The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, glass reflections, the Contact button’s edge, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
+The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, glass reflections, the reflections on clear buttons, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
 **Glass card**:
