@@ -2,7 +2,6 @@
 import DocsLink from "../components/DocsLink.astro";
 import StrokeIcon from "../components/StrokeIcon.astro";
 import Base from "../layouts/Base.astro";
-import Prism from "../components/Prism.astro";
 import Routes from "../components/Routes.astro";
 
 const explorer =
@@ -59,19 +58,6 @@ const problems = [
   {
     title: "Grow without rebuilding",
     text: "A new venue starts on the trusted attester, with one address it trusts deciding everything, then outgrows it. With Opal you pick the route per question, so you move to a stronger one on your next question, on the same integration.",
-  },
-];
-
-const beyond = [
-  {
-    kind: "A DAO decision",
-    question: "Did the grantee ship milestone two by 1 March?",
-    text: "A panel answers from the public record, and the DAO's multisig reviews the answer before the treasury releases the next payment.",
-  },
-  {
-    kind: "An awards vote",
-    question: "Which project wins best new protocol?",
-    text: "The judges you list each vote onchain, and the outcome they pick is the answer.",
   },
 ];
 
@@ -139,15 +125,15 @@ const faq = [
   </script>
 
   <section class="hero wrap">
-    <div class="copy">
+    <div>
       <p class="status"><a href={explorer}>Live on Solana devnet</a></p>
-      <h1>A programmable resolution engine for markets on Solana</h1>
-      <div class="actions">
-        <DocsLink />
-        <a class="button" href="/contact">Contact us</a>
-      </div>
+      <h1>Your market asks.<br />Opal answers.</h1>
+      <p class="summary">
+        Opal resolves questions for prediction markets on Solana.
+        You choose who answers each question.
+      </p>
     </div>
-    <Prism />
+    <img src="/hero.webp" width="972" height="492" alt="" fetchpriority="high" />
   </section>
 
   <section class="section wrap" aria-labelledby="problem">
@@ -176,29 +162,13 @@ const faq = [
           outcome, then settle as soon as the answer is final.
         </p>
         <div class="actions">
-          <DocsLink light />
+          <DocsLink />
         </div>
       </div>
       <figure class="example">
         <figcaption class="mono">Example question · the 2028 US presidential election</figcaption>
         <pre class="code" tabindex="0" aria-label="Creating the example question in TypeScript"><code set:html={highlighted} /></pre>
       </figure>
-    </div>
-  </section>
-
-  <section class="section wrap" aria-labelledby="beyond">
-    <h2 id="beyond" data-reveal>Beyond markets</h2>
-    <p class="lead">Any question with a fixed list of outcomes can get its answer from Opal.</p>
-    <div class="cards">
-      {
-        beyond.map((item) => (
-          <article class="card">
-            <p class="mono">{item.kind}</p>
-            <h3>{item.question}</h3>
-            <p>{item.text}</p>
-          </article>
-        ))
-      }
     </div>
   </section>
 
@@ -270,7 +240,7 @@ const faq = [
     <h2 id="close" data-reveal>Pick how your next question gets its answer</h2>
     <div class="actions">
       <DocsLink />
-      <a class="button" href="/contact">Contact us</a>
+      <a class="button button-primary" href="/contact">Contact us</a>
     </div>
   </section>
 </Base>
@@ -285,33 +255,46 @@ const faq = [
   }
 
   /* Each section is at least one screen under the nav. */
-  .hero,
   .section,
   .band {
     min-height: calc(100svh - 4.625rem);
   }
 
   .hero {
-    display: grid;
-    gap: 1rem;
+    position: relative;
+    isolation: isolate;
+    padding-block: clamp(15rem, 29vw, 23rem) clamp(4rem, 9vw, 7rem);
+  }
+
+  .hero img {
+    position: absolute;
+    z-index: -1;
+    top: 8%;
+    right: 0;
+    width: 61%;
+    height: auto;
+  }
+
+  .status a {
+    display: inline-flex;
     align-items: center;
-    padding-block: clamp(3rem, 9vw, 6rem) clamp(2rem, 6vw, 4rem);
-  }
-
-  .copy {
-    display: grid;
-    gap: 1.5rem;
-  }
-
-  .status {
+    min-height: 44px;
     font-family: var(--font-mono);
     font-size: 0.8125rem;
-    font-weight: 500;
+    text-underline-offset: 0.25em;
   }
 
   h1 {
-    font-size: clamp(2.5rem, 6vw, 4.75rem);
-    max-width: 16ch;
+    font-size: clamp(2rem, 6.2vw, 5rem);
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  .summary {
+    margin-top: 1.25rem;
+    max-width: 38ch;
+    font-size: clamp(1.25rem, 2vw, 1.625rem);
+    line-height: 1.25;
   }
 
   h2 {
@@ -337,12 +320,6 @@ const faq = [
     gap: clamp(2rem, 4vw, 3rem);
     align-content: center;
     padding-block: clamp(4rem, 10vw, 8rem);
-  }
-
-  .lead {
-    margin-top: -1rem;
-    max-width: 46ch;
-    font-size: 1.125rem;
   }
 
   ol,
@@ -447,25 +424,6 @@ const faq = [
     color: rgb(255 255 255 / 0.6);
   }
 
-  .cards {
-    display: grid;
-    gap: 1rem;
-  }
-
-  .card {
-    display: grid;
-    gap: 1rem;
-    align-content: start;
-    padding: clamp(1.5rem, 3vw, 2.25rem);
-    border: 1px solid var(--hairline);
-    border-radius: 1.5rem;
-  }
-
-  .card h3 {
-    font-size: clamp(1.375rem, 2.4vw, 1.75rem);
-    max-width: 22ch;
-  }
-
   .trust {
     display: grid;
     gap: 2rem;
@@ -523,11 +481,6 @@ const faq = [
     transition: transform 200ms ease;
   }
 
-  summary:is(:hover, :active) {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
   details[open] summary :global(svg) {
     transform: rotate(45deg);
   }
@@ -552,8 +505,7 @@ const faq = [
   }
 
   @media (min-width: 768px) {
-    .points,
-    .cards {
+    .points {
       grid-template-columns: 1fr 1fr;
       gap: 2rem;
     }
@@ -569,21 +521,19 @@ const faq = [
     }
   }
 
-  /* Stacked, the Hero starts under the nav, so the Prism fits on the first
-     screen below the headline. */
   @media (max-width: 899px) {
     .hero {
-      align-content: start;
-      padding-top: 2.5rem;
+      /* The stacked artwork is 100% wide at 972:492, about 51vw tall. */
+      padding-top: 51vw;
+    }
+
+    .hero img {
+      width: 100%;
+      top: 1.5rem;
     }
   }
 
   @media (min-width: 900px) {
-    .hero {
-      grid-template-columns: 1fr 1fr;
-      gap: 2rem;
-    }
-
     .band-inner {
       grid-template-columns: 5fr 7fr;
     }

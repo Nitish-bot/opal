@@ -1,22 +1,8 @@
 ---
 import StrokeIcon from "./StrokeIcon.astro";
-
-interface Props {
-  light?: boolean;
-}
-
-const { light = false } = Astro.props;
 ---
 
-<a class:list={["button", light ? "button-light" : "button-primary"]} href="/docs">
+<a class="button button-docs" href="/docs">
   <StrokeIcon name="book" />
   Read the docs
 </a>
-
-<style>
-  .button-light {
-    color: var(--ink);
-    border-color: var(--paper);
-    background: var(--paper);
-  }
-</style>

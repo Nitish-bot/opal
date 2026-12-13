@@ -31,7 +31,6 @@
     margin-block: -12px;
   }
 
-  /* Flat Ink type. On hover a band of Light passes through the letters. */
   .footer-word {
     font-family: var(--font-display);
     display: block;
@@ -44,40 +43,9 @@
     letter-spacing: -0.05em;
     text-decoration: none;
     color: var(--ink);
-    background-image: linear-gradient(
-      100deg,
-      var(--ink) 0 35%,
-      var(--light-cyan) 41%,
-      var(--light-sky) 44%,
-      var(--light-lilac) 47%,
-      var(--light-pink) 50%,
-      var(--light-peach) 53%,
-      var(--ink) 59% 100%
-    );
-    background-size: 300% 100%;
-    background-position: 100% 0;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    transition: background-position 1.2s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .footer-word:hover,
-  .footer-word:focus-visible {
-    background-position: 0 0;
-  }
-
-  .footer-line a:is(:hover, :focus-visible) {
-    text-decoration-thickness: 2px;
   }
 
   a:active {
     opacity: 0.7;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .footer-word:is(:hover, :focus-visible) {
-      background-position: 50% 0;
-    }
   }
 </style>

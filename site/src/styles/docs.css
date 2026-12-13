@@ -72,39 +72,10 @@ h1#_top {
   letter-spacing: -0.03em;
 }
 
-/* Links are underlined in the text colour, and on hover the underline catches
-   Light. Content links rest underlined; nav links only when current. */
-.sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)),
-.docs-nav a {
+.sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)) {
   color: var(--sl-color-white);
-  text-decoration: none;
-  background-image: linear-gradient(currentColor, currentColor), var(--light);
-  background-size:
-    var(--underline-rest, 100%) 1px,
-    0 2px;
-  background-position:
-    0 100%,
-    0 100%;
-  background-origin: content-box;
-  background-clip: content-box;
-  background-repeat: no-repeat;
-  transition: background-size 250ms ease;
-}
-
-.sl-markdown-content a:not(.sl-anchor-link, :where(.not-content *)):hover,
-.docs-nav a:is(:hover, :focus-visible) {
-  background-size:
-    0 1px,
-    100% 2px;
-}
-
-.docs-nav a {
-  --underline-rest: 0;
-  background-position: center bottom;
-}
-
-.docs-nav a[aria-current="page"] {
-  --underline-rest: 100%;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 /* The current sidebar page is Ink on a pale ground, not a coloured fill. */
