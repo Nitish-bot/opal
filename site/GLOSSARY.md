@@ -33,15 +33,15 @@ The one continuous stretch of **Ink** on the landing page, from **Integrators** 
 _Avoid_: Dark mode, dark section, Dark theme
 
 **FAQs**:
-The questions that close the **Dark band**, each a disclosure that opens to its answer. Routes not yet in the program are named here as planned.
+The questions that close the **Dark band**, each a disclosure that closes the previous answer when it opens. Routes not yet in the program are named here as planned.
 _Avoid_: FAQ, Questions, roadmap
 
 **Founder's note**:
-Nitish's short invitation in the landing page's **Footer**, over the **Wordmark**, with Contact and the direct **Channels**. It is signed "Founder", not by name, and Nitish approves its wording.
+Nitish's short invitation in the landing page's **Footer**, over the **Wordmark**, with the Telegram and email **Channels**. It is signed "Founder", not by name, and Nitish approves its wording.
 _Avoid_: Close, call to action, testimonial
 
 **Quiet Footer**:
-The **Footer** on every page but the landing page and the docs: a line of links over a smaller, fainter **Wordmark**, without the **Founder's note**. The docs have no Footer.
+The **Footer** on every page but the landing page and the docs: the Opal and Nitish **Channel** icons over a smaller, fainter **Wordmark**, without the **Founder's note**. The docs have no Footer.
 _Avoid_: Mini footer, compact footer
 
 ### Look
@@ -55,7 +55,7 @@ The docs' theme of paper text on an **Ink** ground, picked with a light and dark
 _Avoid_: Dark mode, Dark band, night mode
 
 **Light**:
-The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, glass reflections, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
+The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, glass reflections, button edges, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
 **Glass card**:
@@ -81,5 +81,5 @@ _Avoid_: Demo page, playground
 ### Contact page
 
 **Channel**:
-One way to reach the team, shown as a card on the Contact page: Telegram and email first, then Opal and Nitish on X, then GitHub. The **Footer** links Telegram and email directly.
+One way to reach the team, shown as a card on the Contact page: Telegram and email first, then Opal and Nitish on X, then GitHub. The **Footer** groups the icons under Opal and Nitish. The landing page also shows Telegram and email beside the **Founder's note**.
 _Avoid_: Social, link, contact method

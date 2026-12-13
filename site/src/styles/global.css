@@ -81,16 +81,30 @@ pre {
 }
 
 .button {
+  position: relative;
   display: inline-flex;
   gap: 0.5rem;
   align-items: center;
   min-height: 48px;
   padding: 0 1.5rem;
-  border: 1.5px solid var(--ink);
+  border: 0;
   border-radius: var(--radius-pill);
   font-weight: 600;
   text-decoration: none;
-  transition: box-shadow 150ms ease;
+  transition: box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Keep the glass edge separate from the fill and the larger mobile tap target. */
+.button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: var(--light);
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
 }
 
 .button:active {
@@ -99,14 +113,12 @@ pre {
 
 .button-docs {
   color: var(--ink);
-  border-color: rgb(12 12 16 / 0.07);
   background-color: var(--lilac-tint);
 }
 
 .button-primary {
   color: var(--ink);
   background-color: var(--blue-tint);
-  border: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

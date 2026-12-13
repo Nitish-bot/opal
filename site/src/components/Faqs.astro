@@ -6,15 +6,20 @@ import StrokeIcon from "./StrokeIcon.astro";
 const faqs = [
   {
     q: "Who pays the fee, and in what?",
-    a: "The payer you name when you create a question pays its route’s fee in USDC, in the same transaction. Each route has its own fee, and on the independent and reviewed panels it covers every attempt the question takes. Opal keeps the fee on every route, even if the answer is void.",
+    a: "The payer you name when you create a question pays its route’s fee in USDC, in the same transaction. Each route has its own fee, and it covers every step of the route.",
   },
   {
     q: "What happens when the panel can’t decide?",
-    a: "If the panel isn’t sure enough, or the event hasn’t concluded yet, the attempt counts with no answer and the question stays pending. Anyone can request the next attempt once the attempt interval has passed: 12 hours, unless you set another. After three counted attempts without an answer, the answer is void. A run that fails through Opal’s or a provider’s fault counts no attempt.",
+    a: "If the event is still underway or the panel is unsure, the attempt counts but the question stays open. Before the deadline, anyone can try again after the interval you set (12 hours by default). Three such attempts make the answer void, but failures caused by Opal or a provider don’t count.",
   },
   {
     q: "When is the answer void, and what does that mean for my market?",
-    a: "The answer is void after three counted attempts without an answer, if anyone calls for the next attempt after the question’s 10th request while it is still pending, once that request has a report or has gone 60 seconds without one, if anyone voids it after its deadline while it is still pending, if your reviewer vetoes it, or if your attester posts void. Opal only records void. What it means for your market’s funds, such as refunding every position, is your market’s decision, so state it before anyone trades.",
+    a: "Void means no outcome wins. Your market decides whether to refund traders or settle another way. Make that clear before trading starts.",
+    more: {
+      text: "An attester can post void, a reviewer can veto, or a question can go unanswered until it",
+      link: "runs out of attempts, requests or time",
+      href: "/docs/question-lifecycle/#2-attempt-requests",
+    },
   },
   {
     q: "When is a posted answer final?",
@@ -45,23 +50,58 @@ const faqs = [
     <div class="list">
       {
         faqs.map((item) => (
-          <details>
+          <details name="faqs">
             <summary>
               <span>{item.q}</span>
               <StrokeIcon name="add" size="1.5rem" />
             </summary>
-            <p>{item.a}</p>
+            <div class="answer">
+              <p>{item.a}</p>
+              {item.more && (
+                <p>
+                  {item.more.text} <a href={item.more.href}>{item.more.link}</a>.
+                </p>
+              )}
+            </div>
           </details>
         ))
       }
-      <p class="more">Something else? <a href="/contact">Talk to us</a>.</p>
     </div>
   </div>
 </section>
 
+<script>
+  const list = document.querySelector<HTMLElement>(".faqs .list")!;
+  let frame: number;
+  for (const details of list.querySelectorAll("details")) {
+    const summary = details.querySelector("summary")!;
+    const answer = details.querySelector<HTMLElement>(".answer")!;
+
+    // Tab can arrive before the queued toggle event, while the link is fading out.
+    new MutationObserver(() => {
+      answer.inert = !details.open;
+    }).observe(details, { attributeFilter: ["open"] });
+
+    // Keep the selected question under the pointer as an earlier answer
+    // closes. Only compensate for changes inside the list, leaving scroll free.
+    summary.addEventListener("click", () => {
+      cancelAnimationFrame(frame);
+      let previous = summary.offsetTop;
+      function keepPosition() {
+        const current = summary.offsetTop;
+        if (current !== previous) window.scrollBy(0, current - previous);
+        previous = current;
+        if (list.getAnimations({ subtree: true }).length) frame = requestAnimationFrame(keepPosition);
+      }
+      frame = requestAnimationFrame(keepPosition);
+    });
+  }
+</script>
+
 <style>
   /* FAQs close the Dark band, on the same Ink as Integrators and Trust. */
   .faqs {
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
     padding-block: clamp(4rem, 10vw, 8rem);
     color: var(--paper);
     background: var(--ink);
@@ -78,8 +118,9 @@ const faqs = [
   }
 
   .list {
-    display: grid;
-    max-width: 52rem;
+    position: relative;
+    width: min(100%, 52rem);
+    overflow-anchor: none;
   }
 
   details {
@@ -88,6 +129,11 @@ const faqs = [
 
   details:first-child {
     border-top: 1px solid rgb(255 255 255 / 0.14);
+  }
+
+  summary,
+  .answer a {
+    scroll-margin-block-start: 6rem;
   }
 
   summary {
@@ -111,48 +157,55 @@ const faqs = [
 
   summary :global(svg) {
     flex-shrink: 0;
-    transition: transform 200ms ease;
+    transition: transform 280ms var(--ease);
   }
 
-  /* Pressing a question nudges its icon; opening turns the plus into a close. */
   summary:active :global(svg) {
-    transform: scale(0.85);
+    opacity: 0.65;
   }
 
   details[open] summary :global(svg) {
     transform: rotate(45deg);
   }
 
-  details[open] summary:active :global(svg) {
-    transform: rotate(45deg) scale(0.85);
+  .answer {
+    min-height: 0;
+    overflow: clip;
   }
 
-  details p {
+  .answer p {
     max-width: 60ch;
-    padding-bottom: 1.5rem;
+    padding-bottom: 1rem;
     font-size: 1.0625rem;
     color: rgb(255 255 255 / 0.82);
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    details[open] p {
-      animation: open 250ms ease both;
-    }
+  .answer p:last-child {
+    padding-bottom: 1.5rem;
   }
 
-  @keyframes open {
-    from {
-      opacity: 0;
-      transform: translateY(-0.375rem);
-    }
-  }
-
-  .more {
-    margin-top: 2rem;
-    font-size: 1.0625rem;
-  }
-
-  .more a {
+  .answer a {
     text-underline-offset: 0.2em;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Keep the grid laid out through closing, including in WebKit. */
+    details::details-content {
+      content-visibility: visible;
+      visibility: hidden;
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition:
+        grid-template-rows 320ms var(--ease),
+        opacity 240ms var(--ease),
+        visibility 320ms;
+    }
+
+    details[open]::details-content {
+      visibility: visible;
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
   }
 </style>
