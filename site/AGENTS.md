@@ -32,7 +32,7 @@ Keep the devnet Explorer link above the two-line heading and explain the builder
 
 ## FAQs, Footer and Contact
 
-Keep the FAQs as native disclosures on the Dark band, separated by hairlines only, with no cards or joined shapes. Check every answer against the docs whenever the program changes, especially the Fee, Void, and when a posted Answer is final. Name Routes not yet in the program as planned. Don't change the Founder's note without Nitish's approval. Keep text over the Wordmark at full Ink contrast. Put Telegram and email first, in `src/components/channels.ts`, which Contact and the Footer share. Channels and FAQs respond to focus and press, never hover.
+Keep the FAQs as native disclosures on the Dark band, separated by hairlines only, with no cards or joined shapes. Check every answer against the docs whenever the program changes, especially the Fee, Void, and when a posted Answer is final. Name Routes not yet in the program as planned. Don't change the Founder's note without Nitish's approval. Keep text over the Wordmark at full Ink contrast. Put Telegram and email first, in `src/components/channels.ts`, which Contact and the Footer share. A button that shows a Channel's handle, like the Footer's direct Channels, sets it in Geist Mono at 400: the one exception to Basic Sans 600 on buttons. Channels and FAQs respond to focus and press, never hover.
 
 ## Hosting
 

@@ -1,9 +1,10 @@
 ---
 import StrokeIcon from "./StrokeIcon.astro";
-import { direct } from "./channels";
+import { channels, direct } from "./channels";
 
-// The landing page closes on Nitish's note over the Wordmark. Blog and Contact
-// get a quieter Footer: a smaller Wordmark under one line of links.
+// The landing page closes on Nitish's note over the Wordmark. Every other page
+// but the docs gets the Quiet Footer: one line of links over a smaller Wordmark.
+const github = channels.find(({ name }) => name === "GitHub")!;
 const path = Astro.url.pathname.replace(/\/$/, "");
 const full = path === "";
 const onContact = path === "/contact";
@@ -23,7 +24,7 @@ const onContact = path === "/contact";
       decoding="async"
     />
     {
-      full ? (
+      full && (
         <div class="note wrap">
           <h2>Bring us the question that worries you</h2>
           <p>
@@ -45,23 +46,14 @@ const onContact = path === "/contact";
             ))}
           </div>
         </div>
-      ) : (
-        <p class="line wrap">
-          <span>Opal is open source.</span>
-          <a href="https://github.com/jewl-labs/opal">Code on GitHub</a>
-          {!onContact && <a href="/contact">Talk to us</a>}
-        </p>
       )
     }
+    <p class="line wrap">
+      <span>Opal is open source.</span>
+      <a href={github.href}>Code on GitHub</a>
+      {!full && !onContact && <a href="/contact">Talk to us</a>}
+    </p>
   </div>
-  {
-    full && (
-      <p class="line wrap">
-        <span>Opal is open source.</span>
-        <a href="https://github.com/jewl-labs/opal">Code on GitHub</a>
-      </p>
-    )
-  }
 </footer>
 
 <style>
@@ -171,11 +163,14 @@ const onContact = path === "/contact";
     text-underline-offset: 0.2em;
   }
 
+  /* Under the note and the Wordmark in the full Footer, over the Wordmark in
+     the Quiet Footer. */
   .full .line {
+    grid-area: 2 / 1;
     border-top: 1px solid var(--hairline);
   }
 
-  /* The quiet Footer: a smaller, fainter Wordmark behind a line of links. */
+  /* The Quiet Footer: a smaller, fainter Wordmark behind a line of links. */
   .quiet {
     border-top: 1px solid var(--hairline);
   }
@@ -192,11 +187,7 @@ const onContact = path === "/contact";
     padding-bottom: clamp(6rem, 22vw, 14rem);
   }
 
-  a:active {
+  .line a:active {
     opacity: 0.7;
-  }
-
-  .button:active {
-    opacity: 1;
   }
 </style>

@@ -13,9 +13,10 @@ import { channels } from "../components/channels";
     </p>
     <ul class="channels" role="list">
       {
-        channels.map(({ name, handle, href, icon }) => {
+        channels.map((channel) => {
+          const { name, handle, href, icon } = channel;
+          const copy = "copy" in channel && channel.copy;
           const opensNewTab = href.startsWith("https://");
-          const email = href.startsWith("mailto:") ? handle : undefined;
           return (
             <li>
               <a
@@ -28,18 +29,18 @@ import { channels } from "../components/channels";
                   <span class="channel-icon">
                     <StrokeIcon name={icon} size="100%" />
                   </span>
-                  {!email && <StrokeIcon name={opensNewTab ? "external" : "right-arrow"} size="1.5rem" />}
+                  {!copy && <StrokeIcon name={opensNewTab ? "external" : "right-arrow"} size="1.5rem" />}
                   <span class="channel-name">{name}</span>
                   <span class="channel-handle">{handle}</span>
                 </span>
               </a>
-              {email && (
-                <button class="copy" type="button" data-copy={email} aria-label={`Copy ${email}`}>
+              {copy && (
+                <button class="copy" type="button" data-copy={handle} aria-label={`Copy ${handle}`}>
                   <StrokeIcon name="copy" size="1.5rem" class="copy-icon" />
                   <StrokeIcon name="tick" size="1.5rem" class="done-icon" />
                 </button>
               )}
-              {email && <span class="copied" role="status" />}
+              {copy && <span class="copied" role="status" />}
             </li>
           );
         })
@@ -50,9 +51,9 @@ import { channels } from "../components/channels";
 
 <script>
   // Copying the address confirms itself, for anyone without a mail app.
-  const status = document.querySelector<HTMLElement>(".copied")!;
-  let clear: ReturnType<typeof setTimeout>;
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    const status = button.nextElementSibling as HTMLElement;
+    let clear: ReturnType<typeof setTimeout>;
     button.addEventListener("click", async () => {
       clearTimeout(clear);
       try {

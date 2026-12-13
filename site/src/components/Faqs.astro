@@ -6,7 +6,7 @@ import StrokeIcon from "./StrokeIcon.astro";
 const faqs = [
   {
     q: "Who pays the fee, and in what?",
-    a: "The payer you name when you create a question pays its route’s fee in USDC, in the same transaction. Each route has its own fee. On the independent and reviewed panels it covers every attempt the question takes, and Opal keeps it if the answer is void.",
+    a: "The payer you name when you create a question pays its route’s fee in USDC, in the same transaction. Each route has its own fee, and on the independent and reviewed panels it covers every attempt the question takes. Opal keeps the fee on every route, even if the answer is void.",
   },
   {
     q: "What happens when the panel can’t decide?",
@@ -14,11 +14,11 @@ const faqs = [
   },
   {
     q: "When is the answer void, and what does that mean for my market?",
-    a: "The answer is void after three counted attempts without an answer, once a question’s 10 attempt requests are used up, if anyone voids it after its deadline while it is still pending, if your reviewer vetoes it, or if your attester posts void. Opal only records void. What it means for your market’s funds, such as refunding every position, is your market’s decision, so state it before anyone trades.",
+    a: "The answer is void after three counted attempts without an answer, if anyone calls for the next attempt after the question’s 10th request while it is still pending, once that request has a report or has gone 60 seconds without one, if anyone voids it after its deadline while it is still pending, if your reviewer vetoes it, or if your attester posts void. Opal only records void. What it means for your market’s funds, such as refunding every position, is your market’s decision, so state it before anyone trades.",
   },
   {
     q: "When is a posted answer final?",
-    a: "On the trusted attester and the independent panel, an answer is final as soon as it is posted. On the reviewed panel it becomes final when its review window ends: until then your reviewer can veto it, or overrule it if you allow, and that includes a void posted by the panel or the deadline. A veto or an overrule is final at once. Once final, an answer never changes. Settle on the final answer, never on the deadline, which posts nothing on its own.",
+    a: "On the trusted attester and the independent panel, an answer is final as soon as it is posted. On the reviewed panel it becomes final when its review window ends: until then your reviewer can veto it, or overrule it if you allow, and that includes a void posted because the deadline passed, the three counted attempts were used up or the 10 attempt requests were used up. A veto or an overrule is final at once. Once final, an answer never changes. Settle on the final answer, never on the deadline, which posts nothing on its own.",
   },
   {
     q: "Does Opal hold my market’s funds?",
