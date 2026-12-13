@@ -1,99 +1,139 @@
 ---
-// Two situations in which a question has no obvious answer. Each quotes the
-// rule a market might have written, then says what happened.
-const situations = [
+import GlassCard from "./GlassCard.astro";
+
+const cards = [
   {
-    label: "The rules leave room",
-    rule: "Resolves yes if the token launches by 31\u00a0March.",
-    text: "It goes live at 23:30 in New York, when it is already 1\u00a0April in London. The rules never said whose clock. Someone has to read them and decide.",
+    title: "From scratch",
+    text: "Each new venue writes its own resolution before it can list a single market.",
+    tint: "sky",
   },
   {
-    label: "The source goes quiet",
-    rule: "Resolves to the final score the league publishes on its website.",
-    text: "The league’s site goes offline before it posts the score. With no result where the rules point, there may be no clear answer, and someone has to say so.",
+    title: "Can’t afford a bug",
+    text: "You rarely get to make a second mistake in this business.",
+    tint: "lilac",
   },
-];
+  {
+    title: "Then you outgrow it",
+    text: "The setup you launched with won’t carry your biggest markets, and replacing it means starting over.",
+    tint: "pink",
+  },
+] as const;
 ---
 
+<script is:inline>
+  // Cards wait out of view to rise in, unless motion is reduced. If the
+  // script that brings them in never runs, they show anyway.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const root = document.documentElement;
+    root.classList.add("cards-wait");
+    setTimeout(() => root.classList.contains("cards-ready") || root.classList.remove("cards-wait"), 4000);
+  }
+</script>
+
 <section class="problem wrap" aria-labelledby="problem">
-  <h2 id="problem" data-reveal>Someone has to decide what happened</h2>
-  <ol class="situations">
+  <h2 id="problem" data-reveal>Every market rebuilds the hard part</h2>
+  <ol class="cards">
     {
-      situations.map((situation) => (
-        <li>
-          <h3>{situation.label}</h3>
-          <blockquote>{situation.rule}</blockquote>
-          <p>{situation.text}</p>
+      cards.map((card, i) => (
+        <li style={`--i: ${i}`}>
+          <GlassCard tint={card.tint}>
+            <h3>{card.title}</h3>
+            <p>{card.text}</p>
+          </GlassCard>
         </li>
       ))
     }
   </ol>
-  <p class="turn">
-    Settle the rules with your team before trading opens. Opal can’t make loose rules clear or bring back a source
-    that went quiet. It lets you choose who decides each question, and when their answer is final.
-  </p>
 </section>
+
+<script>
+  // Each card rises in once, as it enters view, in reading order, and its
+  // Light follows.
+  const root = document.documentElement;
+  const cards = document.querySelectorAll<HTMLElement>(".problem .cards li");
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("in");
+        observer.unobserve(entry.target);
+      }
+    },
+    { threshold: 0.3 },
+  );
+  for (const card of cards) observer.observe(card);
+
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => {
+    observer.disconnect();
+    root.classList.remove("cards-wait");
+  });
+
+  // Only now are the cards sure to come in, so the fallback timer can stand down.
+  root.classList.add("cards-ready");
+</script>
 
 <style>
   .problem {
     display: grid;
-    gap: clamp(2rem, 4vw, 3rem);
-    align-content: center;
+    gap: clamp(2.5rem, 5vw, 4rem);
     padding-block: clamp(4rem, 10vw, 8rem) clamp(2rem, 5vw, 4rem);
   }
 
   h2 {
-    max-width: 18ch;
+    max-width: 16ch;
     font-size: clamp(2rem, 4.2vw, 3.25rem);
   }
 
-  .situations {
+  .cards {
     display: grid;
-    gap: 2.5rem;
+    gap: clamp(0.875rem, 1.6vw, 1.25rem);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .situations li {
+  /* Each card rises in, and its Light comes up after it. */
+  .cards li {
     display: grid;
-    gap: 1rem;
-    align-content: start;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--hairline);
+    transition:
+      opacity 700ms ease,
+      transform 1000ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: calc(var(--i) * 140ms);
+    --glow-delay: calc(var(--i) * 140ms + 300ms);
   }
 
-  h3 {
-    font-size: 1.25rem;
-    line-height: 1.25;
-    letter-spacing: -0.01em;
+  :global(html.cards-wait) .cards li:not(.in) {
+    opacity: 0;
+    transform: translateY(2.5rem);
+    --glow: 0;
   }
 
-  /* The market's own words, set as a quoted rule. */
-  blockquote {
-    margin: 0;
-    padding-left: 1rem;
-    border-left: 1.5px solid var(--ink);
-    font-size: 1.0625rem;
-    font-style: italic;
+  /* Wide stacked cards set the title beside its line. */
+  @media (min-width: 600px) and (max-width: 959px) {
+    .cards :global(.glass-card) {
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+      column-gap: 2rem;
+    }
   }
 
-  .situations p,
-  .turn {
-    max-width: 44ch;
-    font-size: 1.0625rem;
-  }
+  @media (min-width: 960px) {
+    .cards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: auto 1fr;
+    }
 
-  .turn {
-    max-width: 52ch;
-    font-size: clamp(1.125rem, 1.6vw, 1.3125rem);
-    line-height: 1.4;
-  }
+    /* The cards share their title and line rows, so the lines start level
+       even when one title wraps. */
+    .cards li {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      min-height: 17rem;
+    }
 
-  @media (min-width: 768px) {
-    .situations {
-      grid-template-columns: 1fr 1fr;
-      gap: 2rem;
+    .cards :global(.glass-card) {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
     }
   }
 </style>
