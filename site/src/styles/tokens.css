@@ -4,6 +4,17 @@
 @import "@fontsource/alegreya-sans/700-italic.css";
 @import "@fontsource-variable/geist-mono";
 
+/* A stand-in for Alegreya Sans, scaled to its width and height, so prose
+   keeps its line breaks while the font loads. */
+@font-face {
+  font-family: "Alegreya Sans fallback";
+  src: local("Arial"), local("Helvetica"), local("Roboto");
+  size-adjust: 85.7%;
+  ascent-override: 105%;
+  descent-override: 35%;
+  line-gap-override: 0%;
+}
+
 /* The site's tokens and focus glow, shared by global.css and the docs. */
 :root {
   --ink: #0c0c10;
@@ -38,7 +49,7 @@
     0 4px 14px 2px var(--light-peach);
 
   --font-display: "basic-sans", system-ui, sans-serif;
-  --font-body: "Alegreya Sans", system-ui, sans-serif;
+  --font-body: "Alegreya Sans", "Alegreya Sans fallback", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
   --wrap: min(1200px, 100% - 2 * clamp(1.25rem, 4vw, 2.5rem));
