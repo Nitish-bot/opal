@@ -19,10 +19,10 @@ Start from the ticket you were given: read it, and if it is a sub-issue, read it
 - **Brand assets.** Use the design team's [logo](public/opal.svg) from opal-mockup.vercel.app/assets/logo.svg and [Hero artwork](public/hero.webp) extracted from page 1 of the design study. Ask the team for new assets.
 - **Claims.** Never call Opal an oracle. Never say "audited" until an audit report exists. Never mention a bonded, dispute-and-token-vote route, and never suggest Integrators can compose their own Routes.
 - **Docs follow the program.** The docs describe only what the program does. A program PR that changes how Integrators use Opal updates the docs and landing page in the same PR.
-- **Motion.** The page scrolls normally and nothing is pinned or scrubbed. Under reduced motion nothing moves: keep feedback static and scrolling native.
+- **Motion.** The page scrolls normally and nothing is pinned or scrubbed. Under reduced motion nothing moves: the Routes mark shows its Still, feedback stays static and scrolling stays native.
 - **Routes.** The section explains that the Integrator chooses a Route per Question, says more Routes are coming, and describes each live Route in a line, with a Bead for each of its Steps. Routes not yet in the program, such as asset price, appear dashed and marked as coming. It shows no Question's states: Pending, Answered and Resolved belong in the docs.
 - **Privacy.** No cookies and no consent banner.
-- **Every page** has a title, a description and a share image. Build pages on `src/layouts/Base.astro`, which also gives them the nav, the skip link and the Footer. The docs are the exception: Starlight lays them out, with the shared nav links from `src/components/nav-links.ts` in its header and no Footer, and each docs page sets its title and description in its frontmatter, with the share image from `astro.config.mjs`.
+- **Every page** has a title, a description and a share image. Build pages on `src/layouts/Base.astro`, which also gives them the nav, the skip link and the Footer. The docs are the exception: Starlight lays them out, with the shared nav links from `src/components/nav-links.ts` in its header and no Footer, and each docs page sets its title and description in its frontmatter, with the share image from `astro.config.mjs`. A review page kept off the public site, like the Artwork review, passes `noindex` to `Base.astro` and is filtered out of the sitemap in `astro.config.mjs`.
 
 ## Header and Hero
 
@@ -38,7 +38,7 @@ A page wanted "at opalhq.xyz/x" means an Astro page at `/x` that shows up in the
 
 ## Dependencies
 
-The site uses npm with `package-lock.json`, not pnpm or Bun. Pin every dependency exactly (`npm install --save-exact`), at the newest patch of the minor before the latest. Two take the latest minor, still pinned exactly: `wrangler`, because older minors bring in a `ws` that `npm audit` flags, and `@astrojs/rss`, because older minors don't escape feed fields ([GHSA-8j5q-mfj2-5q9q](https://github.com/advisories/GHSA-8j5q-mfj2-5q9q)).
+The site uses npm with `package-lock.json`, not pnpm or Bun. Pin every dependency exactly (`npm install --save-exact`), at the newest patch of the minor before the latest. Three take the latest minor, still pinned exactly: `wrangler`, because older minors bring in a `ws` that `npm audit` flags, `@astrojs/sitemap`, because older minors bring in a `zod` that `npm audit` flags, and `@astrojs/rss`, because older minors don't escape feed fields ([GHSA-8j5q-mfj2-5q9q](https://github.com/advisories/GHSA-8j5q-mfj2-5q9q)).
 
 ## Checks
 
@@ -50,4 +50,4 @@ npm run build
 npm run links
 ```
 
-There are no unit tests and, for now, no end-to-end tests. The built site is the one test target, and every PR is reviewed by eye on its preview link. Check headings, prose, controls and code at phone and desktop widths on the landing page, Blog, Contact and both docs themes. Repeat with the Adobe kit blocked to catch clipped labels and awkward line breaks.
+There are no unit tests and, for now, no end-to-end tests. The built site is the one test target, and every PR is reviewed by eye on its preview link. Check headings, prose, controls and code at phone and desktop widths on the landing page, Blog, Contact and both docs themes.

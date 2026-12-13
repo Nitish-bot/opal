@@ -50,6 +50,22 @@ _Avoid_: Brand colour, accent, rainbow
 A small ring of Ink representing one **Step** on a **Route**. Hovering over a Route fills its Beads with **Light**.
 _Avoid_: Pane, Facet, node, block
 
+**Still**:
+One frame that stands in for moving artwork. For the **Routes mark** it is the resting pose, shown while it loads, if playback fails and under reduced motion.
+_Avoid_: Poster, snapshot
+
+**Routes mark**:
+The prerendered glass drops beside **Routes** that move apart and join into the mark. It plays once while at least half of it is in view, pauses when it leaves and rests on its last frame, which matches its **Still**. Scrolling never drives it.
+_Avoid_: Metaballs, logo animation, scroll animation
+
+**Wordmark**:
+The glass render of the word Opal, without the mark or any page text, set large and pale behind the **Footer**. It stays still.
+_Avoid_: Logo, footer image
+
+**Artwork review**:
+The page at `/artwork/` where designers judge the **Routes mark** and the **Wordmark** in a browser. It is left out of the navigation, the sitemap and search engines.
+_Avoid_: Demo page, playground
+
 ### Contact page
 
 **Channel**:

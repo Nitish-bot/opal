@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
+import sitemap from "@astrojs/sitemap";
 import starlight from "@astrojs/starlight";
 import { adobeKit } from "./src/lib/fonts.ts";
 import { feed } from "./src/lib/feed.ts";
@@ -22,6 +23,9 @@ export default defineConfig({
     ],
   },
   integrations: [
+    // Starlight adds its own sitemap unless the site does. This one leaves out
+    // the artwork review, which stays off the public site.
+    sitemap({ filter: (page) => new URL(page).pathname !== "/artwork/" }),
     starlight({
       title: "Opal",
       description: "How to integrate Opal: create a Question, read its Answer and settle your market.",
