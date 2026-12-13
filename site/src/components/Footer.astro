@@ -16,7 +16,6 @@ const full = Astro.url.pathname === "/";
             What would your market need to settle? I’d love to hear it, especially the questions that don’t fit
             neatly. Send it over and we’ll work it out together.
           </p>
-          <p class="sign">— Founder</p>
           <div class="actions">
             {direct.map(({ name, handle, href, icon }) => (
               <a class="button direct" href={href} aria-label={`${name}, ${handle}`}>
@@ -83,18 +82,13 @@ const full = Astro.url.pathname === "/";
     gap: 1rem;
   }
 
-  h2,
-  .sign {
+  h2 {
     font-size: 1.125rem;
     line-height: 1.3;
     letter-spacing: normal;
   }
 
-  .sign {
-    font-weight: 600;
-  }
-
-  .note p:first-of-type {
+  .note p {
     font-size: clamp(1.625rem, 2.25vw, 2.25rem);
     line-height: 1.2;
   }
@@ -171,13 +165,21 @@ const full = Astro.url.pathname === "/";
     }
   }
 
-  @media (max-width: 768px) {
-    .full .wordmark {
-      top: auto;
-      height: min(100%, 150vw);
-      object-position: 38% center;
+  @media (max-width: 1024px), (orientation: portrait) {
+    .full {
+      overflow: clip;
     }
 
+    .full .wordmark {
+      inset: 50% auto auto 50%;
+      translate: -50% -50%;
+      min-width: 38rem;
+      height: auto;
+      mask-image: linear-gradient(black 82%, transparent);
+    }
+  }
+
+  @media (max-width: 768px) {
     .direct {
       padding-inline: 1rem;
     }
