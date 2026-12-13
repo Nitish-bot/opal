@@ -13,13 +13,13 @@ const routes = [
   },
   {
     name: "independent panel",
-    text: "The panel reads your specification, searches the web and picks an outcome when it is confident enough. For now it is one Parallel Decisions call per attempt, with up to three attempts.",
+    text: "The panel reads your specification, searches the web and picks an outcome when it is confident enough. For now it is one Parallel Decisions call per attempt, with up to three counted attempts.",
     decides: "the panel",
     final: "as soon as it is posted",
   },
   {
     name: "reviewed panel",
-    text: "The panel answers, then a reviewer you name has a review window of up to 10\u00a0days. Your reviewer can veto, which makes the answer void. If you allow it, they can also overrule, replacing the answer with another outcome.",
+    text: "The panel answers, then a reviewer you name has a review window of 0 to 10\u00a0days. Your reviewer can veto at any point until the window ends, even before the panel answers, which makes the answer void. If you allow it, they can also overrule a posted answer, replacing it with another outcome.",
     decides: "the panel, unless your reviewer acts",
     final: "when the review window ends, or at once if your reviewer acts",
   },
@@ -61,8 +61,9 @@ const routes = [
       }
     </ol>
     <p class="note">
-      On every route, if no answer is posted by the question’s deadline, anyone can post void. More routes are
-      planned, and none of them is available yet.
+      On every route, if no answer is posted by the question’s deadline, anyone can post void. On the reviewed panel,
+      a reviewer allowed to overrule can still replace that void during the review window. More routes are planned,
+      and none of them is available yet.
     </p>
   </div>
 </section>
