@@ -1,0 +1,208 @@
+---
+import StrokeIcon from "./StrokeIcon.astro";
+
+// Each answer is checked against the docs: the Fee, the Question lifecycle and
+// reading a Question. Planned Routes are named as planned.
+const faqs = [
+  {
+    q: "Who pays the fee, and in what?",
+    a: "The payer you name when you create a question pays its route’s fee in USDC, in the same transaction. Each route has its own fee, and it covers every step of the route.",
+  },
+  {
+    q: "What happens when the panel can’t decide?",
+    a: "If the event is still underway or the panel is unsure, the attempt counts but the question stays open. Before the deadline, anyone can try again after the interval you set (12 hours by default). Three such attempts make the answer void, but failures caused by Opal or a provider don’t count.",
+  },
+  {
+    q: "When is the answer void, and what does that mean for my market?",
+    a: "Void means no outcome wins. Your market decides whether to refund traders or settle another way. Make that clear before trading starts.",
+    more: {
+      text: "An attester can post void, a reviewer can veto, or a question can go unanswered until it",
+      link: "runs out of attempts, requests or time",
+      href: "/docs/question-lifecycle/#2-attempt-requests",
+    },
+  },
+  {
+    q: "When is a posted answer final?",
+    a: "On the trusted attester and the independent panel, an answer is final as soon as it is posted. On the reviewed panel it becomes final when its review window ends: until then your reviewer can veto it, or overrule it if you allow, and that includes a void posted because the deadline passed, the three counted attempts were used up or the 10 attempt requests were used up. A veto or an overrule is final at once. Once final, an answer never changes. Settle on the final answer, never on the deadline, which posts nothing on its own.",
+  },
+  {
+    q: "Does Opal hold my market’s funds?",
+    a: "No. Your market holds its own funds and settles them from the final answer. Opal records the answer and takes only the fee, when the question is created.",
+  },
+  {
+    q: "Can I use Opal today?",
+    a: "Yes, on Solana devnet, with all three routes. On devnet, reports reach Opal through Chainlink’s mock forwarder, which checks no signatures, so treat devnet answers as test results rather than authenticated ones.",
+  },
+  {
+    q: "Which routes are coming?",
+    a: "Planned, and not in the program yet: a vote, where a list of voters you set picks the outcome, on its own or after a panel, and asset price, for questions answered from an asset’s price. Today you can choose the trusted attester, the independent panel or the reviewed panel.",
+  },
+  {
+    q: "Can I use Opal for something other than a prediction market?",
+    a: "Yes, for any question with 2 to 32 fixed outcomes and rules a reader can check, such as a DAO deciding whether a condition was met or an awards site naming a winner. Any program can create a question and act on its final answer.",
+  },
+];
+---
+
+<section class="faqs" aria-labelledby="faqs">
+  <div class="wrap faqs-inner">
+    <h2 id="faqs" data-reveal>FAQs</h2>
+    <div class="list">
+      {
+        faqs.map((item) => (
+          <details name="faqs">
+            <summary>
+              <span>{item.q}</span>
+              <StrokeIcon name="add" size="1.5rem" />
+            </summary>
+            <div class="answer">
+              <div class="copy">
+                <p>{item.a}</p>
+                {item.more && (
+                  <p>
+                    {item.more.text} <a href={item.more.href}>{item.more.link}</a>.
+                  </p>
+                )}
+              </div>
+            </div>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<script>
+  const list = document.querySelector<HTMLElement>(".faqs .list")!;
+  const summaries = Array.from(list.querySelectorAll("summary"));
+  const answers = Array.from(list.querySelectorAll(".copy"));
+
+  // Measure the text inside the animated rows. Its natural height only changes
+  // when it reflows, so opening an answer never moves the Footer.
+  const height = (element: Element) => element.getBoundingClientRect().height;
+  const sizes = new ResizeObserver(() => {
+    const closed = summaries.reduce((sum, summary) => sum + height(summary), 0);
+    list.style.minHeight = `${closed + Math.max(...answers.map(height))}px`;
+  });
+  for (const element of [...summaries, ...answers]) sizes.observe(element);
+
+  for (const details of list.querySelectorAll("details")) {
+    const answer = details.querySelector<HTMLElement>(".answer")!;
+
+    // Tab can arrive before the queued toggle event, while the link is fading out.
+    new MutationObserver(() => {
+      answer.inert = !details.open;
+    }).observe(details, { attributeFilter: ["open"] });
+  }
+</script>
+
+<style>
+  /* FAQs close the Dark band, on the same Ink as Integrators and Trust. */
+  .faqs {
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    padding-block: clamp(4rem, 10vw, 8rem) clamp(2rem, 4vw, 4rem);
+    color: var(--paper);
+    background: var(--ink);
+    --focus-ring: var(--paper);
+  }
+
+  .faqs-inner {
+    display: grid;
+    gap: clamp(2rem, 4vw, 3rem);
+  }
+
+  h2 {
+    font-size: clamp(2rem, 4.2vw, 3.25rem);
+  }
+
+  .list {
+    width: min(100%, 52rem);
+    overflow-anchor: none;
+  }
+
+  details:last-child {
+    box-shadow: inset 0 -1px rgb(255 255 255 / 0.14);
+  }
+
+  summary,
+  .answer a {
+    scroll-margin-block-start: 6rem;
+  }
+
+  summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.5rem;
+    align-items: center;
+    min-height: 48px;
+    padding-block: 1.25rem;
+    border-top: 1px solid rgb(255 255 255 / 0.14);
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.3;
+    cursor: pointer;
+    list-style: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary :global(svg) {
+    flex-shrink: 0;
+    transition: transform 280ms var(--ease);
+  }
+
+  summary:active :global(svg) {
+    opacity: 0.65;
+  }
+
+  details[open] summary :global(svg) {
+    transform: rotate(45deg);
+  }
+
+  .answer {
+    min-height: 0;
+    overflow: clip;
+  }
+
+  .copy {
+    max-width: 60ch;
+    padding-bottom: 1.5rem;
+    font-size: 1.0625rem;
+    color: rgb(255 255 255 / 0.82);
+  }
+
+  .copy p + p {
+    margin-top: 1rem;
+  }
+
+  .answer a {
+    text-underline-offset: 0.2em;
+  }
+
+  /* Keep the copy measurable when closed, including under reduced motion. */
+  details::details-content {
+    content-visibility: visible;
+    visibility: hidden;
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+
+  details[open]::details-content {
+    visibility: visible;
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content {
+      transition:
+        grid-template-rows 320ms var(--ease),
+        opacity 240ms var(--ease),
+        visibility 320ms;
+    }
+  }
+</style>

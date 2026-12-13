@@ -2,6 +2,7 @@
 // The docs action: on hover, focus or press its book stretches away from the
 // label and turns its pages. One link, whose label and target never change.
 import { iconPaths, strokeAttributes } from "../lib/icons";
+import Button from "./Button.astro";
 
 interface Props {
   href: string;
@@ -11,7 +12,7 @@ const { href } = Astro.props;
 const [leftPage, rightPage] = iconPaths("book");
 ---
 
-<a class="docs-action" href={href}>
+<Button class="docs-action" variant="docs" href={href}>
   <span class="goo" aria-hidden="true">
     <span class="blob blob-book"></span>
     <span class="blob blob-label"></span>
@@ -23,7 +24,7 @@ const [leftPage, rightPage] = iconPaths("book");
     <path class="leaf" d={rightPage} />
   </svg>
   <span class="label">Read the docs</span>
-</a>
+</Button>
 
 <svg class="filters" aria-hidden="true" focusable="false" width="0" height="0">
   <filter id="docs-goo" x="-20%" y="-50%" width="140%" height="200%">
@@ -36,23 +37,22 @@ const [leftPage, rightPage] = iconPaths("book");
   /* The book is a circle at the start of the pill, merged with the label's
      half. Separating, the circle shrinks and the label's half slides into a
      gap's width kept spare at the end, so the target never moves. */
-  .docs-action {
+  .docs-action.docs {
     --size: 3rem;
     --gap: 1.25rem;
     --open: 0;
-    --blob: var(--lilac-tint);
-    position: relative;
-    isolation: isolate;
-    display: inline-flex;
-    align-items: center;
+    gap: 0;
     min-height: var(--size);
-    padding-right: calc(1.5rem + var(--gap));
-    border-radius: var(--radius-pill);
-    color: var(--ink);
-    font-family: var(--font-display);
-    font-weight: 600;
-    text-decoration: none;
+    padding-inline: 0 calc(1.5rem + var(--gap));
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Keep the shared glass rim at rest. Only the stretching shapes remain
+     when the book separates. */
+  .docs-action.docs::before {
+    right: var(--gap);
+    opacity: calc(1 - var(--open));
+    transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .goo {
@@ -60,6 +60,8 @@ const [leftPage, rightPage] = iconPaths("book");
     z-index: -1;
     inset: 0;
     filter: url(#docs-goo);
+    opacity: var(--open);
+    transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .blob {
@@ -67,7 +69,7 @@ const [leftPage, rightPage] = iconPaths("book");
     top: 0;
     height: 100%;
     border-radius: var(--radius-pill);
-    background: var(--blob);
+    background: var(--tint);
   }
 
   .blob-book {
@@ -90,10 +92,11 @@ const [leftPage, rightPage] = iconPaths("book");
 
   .leaf {
     --delay: 0ms;
-    fill: var(--blob);
+    fill: var(--tint);
+    opacity: var(--open);
     transform-box: view-box;
     transform-origin: 12px 50%;
-    animation: var(--turn, none) 640ms ease-in-out var(--delay) forwards;
+    animation: var(--turn, none) 640ms cubic-bezier(0.42, 0, 0.58, 1) var(--delay) forwards;
   }
 
   .leaf + .leaf {
@@ -108,7 +111,7 @@ const [leftPage, rightPage] = iconPaths("book");
 
   .label,
   .blob {
-    transition-property: transform, left, right, background-color;
+    transition-property: transform, left, right;
     transition-duration: 420ms;
     transition-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1);
   }
@@ -144,12 +147,12 @@ const [leftPage, rightPage] = iconPaths("book");
   @media (prefers-reduced-motion: reduce) {
     @media (hover: hover) {
       .docs-action:hover {
-        --blob: var(--paper);
+        --tint: var(--paper);
       }
     }
 
     .docs-action:is(:focus-visible, :active) {
-      --blob: var(--paper);
+      --tint: var(--paper);
     }
   }
 </style>

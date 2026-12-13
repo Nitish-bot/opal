@@ -1,23 +1,21 @@
 ---
 import Base from "../layouts/Base.astro";
 import StrokeIcon from "../components/StrokeIcon.astro";
-
-const channels = [
-  { name: "Opal on X", handle: "@opal_hq", href: "https://x.com/opal_hq", icon: "x" },
-  { name: "Nitish on X", handle: "@nitish_boht", href: "https://x.com/nitish_boht", icon: "x" },
-  { name: "Telegram", handle: "@qtrsb", href: "https://t.me/qtrsb", icon: "telegram" },
-  { name: "Email", handle: "hello@opalhq.xyz", href: "mailto:hello@opalhq.xyz", icon: "mail" },
-  { name: "GitHub", handle: "jewl-labs/opal", href: "https://github.com/jewl-labs/opal", icon: "github" },
-] as const;
+import { channels } from "../components/channels";
 ---
 
-<Base title="Contact us" description="Reach the team behind Opal on X, Telegram, email or GitHub.">
+<Base title="Contact us" description="Reach the team behind Opal on Telegram, by email, on X or on GitHub.">
   <section class="page wrap">
     <h1>Contact us</h1>
-    <p>Reach us wherever you already are. Every channel gets to the team.</p>
+    <p>
+      Tell us what your market needs to settle. Telegram and email reach us fastest, and every channel gets to the
+      team.
+    </p>
     <ul class="channels" role="list">
       {
-        channels.map(({ name, handle, href, icon }) => {
+        channels.map((channel) => {
+          const { name, handle, href, icon } = channel;
+          const copy = "copy" in channel && channel.copy;
           const opensNewTab = href.startsWith("https://");
           return (
             <li>
@@ -31,11 +29,18 @@ const channels = [
                   <span class="channel-icon">
                     <StrokeIcon name={icon} size="100%" />
                   </span>
-                  <StrokeIcon name={opensNewTab ? "external" : "right-arrow"} size="1.5rem" />
+                  {!copy && <StrokeIcon name={opensNewTab ? "external" : "right-arrow"} size="1.5rem" />}
                   <span class="channel-name">{name}</span>
                   <span class="channel-handle">{handle}</span>
                 </span>
               </a>
+              {copy && (
+                <button class="copy" type="button" data-copy={handle} aria-label={`Copy ${handle}`}>
+                  <StrokeIcon name="copy" size="1.5rem" class="copy-icon" />
+                  <StrokeIcon name="tick" size="1.5rem" class="done-icon" />
+                </button>
+              )}
+              {copy && <span class="copied" role="status" />}
             </li>
           );
         })
@@ -44,8 +49,33 @@ const channels = [
   </section>
 </Base>
 
+<script>
+  // Copying the address confirms itself, for anyone without a mail app.
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    const status = button.nextElementSibling as HTMLElement;
+    let resetTimer: ReturnType<typeof setTimeout>;
+    button.addEventListener("click", async () => {
+      clearTimeout(resetTimer);
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy!);
+        button.dataset.done = "";
+        status.textContent = "Copied";
+      } catch {
+        delete button.dataset.done;
+        status.textContent = "Couldn’t copy";
+      }
+      // Another copy can finish while this one is waiting on the clipboard.
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => {
+        delete button.dataset.done;
+        status.textContent = "";
+      }, 4000);
+    });
+  }
+</script>
+
 <style>
-  /* Two X cards, then three: six columns split 3 + 3, then 2 + 2 + 2. */
+  /* Telegram and email, then three: six columns split 3 + 3, then 2 + 2 + 2. */
   .channels {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
@@ -56,6 +86,7 @@ const channels = [
   }
 
   .channels li {
+    position: relative;
     grid-column: span 2;
   }
 
@@ -85,18 +116,15 @@ const channels = [
       box-shadow 250ms ease;
   }
 
-  .channel:hover:not(:focus-visible) .channel-card {
-    box-shadow:
-      0 0 22px 4px color-mix(in srgb, var(--light-lilac) 34%, transparent),
-      -3px 0 12px 1px color-mix(in srgb, var(--light-cyan) 42%, transparent),
-      3px 0 12px 1px color-mix(in srgb, var(--light-pink) 42%, transparent),
-      0 3px 12px 1px color-mix(in srgb, var(--light-peach) 36%, transparent);
+  /* No hover: focus glows with Light around the card, and a press edges it in
+     Ink and, where motion is allowed, sinks it. */
+  .channel:active .channel-card {
+    border-color: currentColor;
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    /* Keep the link stationary so the lift cannot move it away from the pointer. */
-    .channel:hover:not(:focus-visible, :active) .channel-card {
-      transform: translateY(-4px);
+    .channel:active .channel-card {
+      transform: scale(0.985);
     }
   }
 
@@ -104,11 +132,6 @@ const channels = [
     width: 1.75rem;
     height: 1.75rem;
     margin-bottom: 1.5rem;
-  }
-
-  .channel:active .channel-card {
-    border-color: currentColor;
-    transform: none;
   }
 
   .channel-name {
@@ -125,6 +148,50 @@ const channels = [
     font-family: var(--font-mono);
     font-size: 0.9375rem;
     overflow-wrap: anywhere;
+  }
+
+  /* The copy button sits where the other cards show their arrow. */
+  .copy {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    color: inherit;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .copy > :global(svg) {
+    grid-area: 1 / 1;
+  }
+
+  .copy:active {
+    background: var(--hairline);
+  }
+
+  .copy :global(.done-icon),
+  .copy[data-done] :global(.copy-icon) {
+    visibility: hidden;
+  }
+
+  .copy[data-done] :global(.done-icon) {
+    visibility: visible;
+  }
+
+  /* The result shows under the button, in the card's free corner. */
+  .copied {
+    position: absolute;
+    top: 3.75rem;
+    right: 1.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
   }
 
   @media (max-width: 900px) {
@@ -156,6 +223,16 @@ const channels = [
       width: 1.5rem;
       height: 1.5rem;
       margin-bottom: 1rem;
+    }
+
+    .copy {
+      top: 0.5rem;
+      right: 0.5rem;
+    }
+
+    .copied {
+      top: 3.5rem;
+      right: 1.25rem;
     }
   }
 </style>

@@ -16,9 +16,9 @@ _Avoid_: Member, delegate, juror
 
 ### Landing page
 
-**Hero**, **Problem**, **Routes**, **Integrators**, **Trust**, **Roadmap**, **FAQ**, **Close**, **Footer**:
-The landing page's sections, in that order. A section's heading on the page may differ from its name here.
-_Avoid_: How it works, pinned section, timeline
+**Hero**, **Problem**, **Routes**, **Integrators**, **Trust**, **FAQs**, **Footer**:
+The landing page's sections, in that order: three on white, three on the **Dark band**, then white again for the **Footer**. A section's heading on the page may differ from its name here.
+_Avoid_: How it works, pinned section, timeline, roadmap, close
 
 **Status line**:
 The link above the **Hero** heading to Opal's deployment on Solana devnet in Explorer.
@@ -29,8 +29,20 @@ The 2028 US presidential election Question, with Outcomes Alice, Bob, Carol and 
 _Avoid_: Demo, sample market, mock
 
 **Dark band**:
-The continuous run of **Ink** that holds **Integrators** and **Trust**, the only landing-page sections set on Ink.
+The one continuous stretch of **Ink** on the landing page, from **Integrators** through **Trust** to the **FAQs**.
 _Avoid_: Dark mode, dark section, Dark theme
+
+**FAQs**:
+The questions that close the **Dark band**, each a disclosure that closes the previous answer when it opens. Routes not yet in the program are named here as planned.
+_Avoid_: FAQ, Questions, roadmap
+
+**Founder's note**:
+Nitish's short, unsigned invitation in the landing page's **Footer**, over the **Wordmark**, with the Telegram and email **Channels**. Nitish approves its wording.
+_Avoid_: Close, call to action, testimonial
+
+**Quiet Footer**:
+The **Footer** on every page but the landing page and the docs: the Opal and Nitish **Channel** icons over a smaller, fainter **Wordmark**, without the **Founder's note**. The docs have no Footer.
+_Avoid_: Mini footer, compact footer
 
 ### Look
 
@@ -43,7 +55,7 @@ The docs' theme of paper text on an **Ink** ground, picked with a light and dark
 _Avoid_: Dark mode, Dark band, night mode
 
 **Light**:
-The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, glass reflections, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
+The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, glass reflections, the reflections on clear buttons, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
 **Glass card**:
@@ -59,7 +71,7 @@ The prerendered glass drops beside **Routes** that move apart and join into the 
 _Avoid_: Metaballs, logo animation, scroll animation
 
 **Wordmark**:
-The glass render of the word Opal, without the mark or any page text, set large and pale behind the **Footer**. It stays still.
+The glass render of the word Opal, without the mark or any page text, set large and pale behind the **Footer**, smaller in the **Quiet Footer**. It stays still.
 _Avoid_: Logo, footer image
 
 **Artwork review**:
@@ -69,5 +81,5 @@ _Avoid_: Demo page, playground
 ### Contact page
 
 **Channel**:
-One way to reach the team, shown as a card on the Contact page.
+One way to reach the team, shown as a card on the Contact page: Telegram and email first, then Opal and Nitish on X, then GitHub. The **Footer** groups the icons under Opal and Nitish. The landing page also shows email followed by Telegram under the **Founder's note**.
 _Avoid_: Social, link, contact method
