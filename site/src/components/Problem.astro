@@ -3,7 +3,7 @@ import GlassCard from "./GlassCard.astro";
 
 const cards = [
   {
-    title: "From scratch, every time",
+    title: "From scratch",
     text: "Each new venue writes its own resolution before it can list a single market.",
     tint: "sky",
   },
@@ -91,8 +91,7 @@ const cards = [
     list-style: none;
   }
 
-  /* Each card rises in, its Light comes up, and then a band of Light passes
-     along the cards in reading order. */
+  /* Each card rises in, and its Light comes up after it. */
   .cards li {
     display: grid;
     transition:
@@ -100,14 +99,12 @@ const cards = [
       transform 1000ms cubic-bezier(0.16, 1, 0.3, 1);
     transition-delay: calc(var(--i) * 140ms);
     --glow-delay: calc(var(--i) * 140ms + 300ms);
-    --sheen-delay: calc(900ms + var(--i) * 420ms);
   }
 
   :global(html.cards-wait) .cards li:not(.in) {
     opacity: 0;
     transform: translateY(2.5rem);
     --glow: 0;
-    --sheen: paused;
   }
 
   /* Wide stacked cards set the title beside its line. */
@@ -121,15 +118,20 @@ const cards = [
   @media (min-width: 960px) {
     .cards {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: auto 1fr;
     }
 
+    /* The cards share their title and line rows, so the lines start level
+       even when one title wraps. */
     .cards li {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
       min-height: 17rem;
     }
 
-    /* Titles take two lines' room, so the lines below them start level. */
-    .cards h3 {
-      min-height: 2lh;
+    .cards :global(.glass-card) {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
     }
   }
 </style>
