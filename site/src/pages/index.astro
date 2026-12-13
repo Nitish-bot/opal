@@ -1,6 +1,6 @@
 ---
-import DocsLink from "../components/DocsLink.astro";
-import StrokeIcon from "../components/StrokeIcon.astro";
+import Button from "../components/Button.astro";
+import Faqs from "../components/Faqs.astro";
 import Base from "../layouts/Base.astro";
 import Problem from "../components/Problem.astro";
 import Routes from "../components/Routes.astro";
@@ -72,34 +72,6 @@ const trust = [
   },
 ];
 
-const live = [
-  { route: "trusted attester", text: "One address you name, such as a multisig or your own program, posts the answer." },
-  { route: "independent panel", text: "A panel of LLMs posts the answer." },
-  { route: "reviewed panel", text: "A panel posts the answer, and in its review window your reviewer can veto it, or overrule it if you allow." },
-];
-
-const faq = [
-  {
-    q: "What does void mean?",
-    a: "Void is the answer when a question can't be answered: the panel finds no outcome in three attempts, its 10 attempt requests are used up and anyone sends the next one, anyone posts void once its deadline passes, a reviewer vetoes the answer, or the attester posts void. On the reviewed panel, a void the panel or the deadline posts still goes through the review window, so settle only once the answer is final. What void means for your market's funds is up to you, so say so before anyone trades.",
-  },
-  {
-    q: "Which routes are there besides the trusted attester and the reviewed panel?",
-    a: "The independent panel, a panel on its own whose answer is final as soon as it is posted, is live too. Panel → vote, where voters can change the panel's answer, comes next.",
-  },
-  {
-    q: "Who pays the fee, and in what?",
-    a: "The independent panel, the reviewed panel and the trusted attester each have their own fee. The payer you name pays that route's fee in USDC when you create the question.",
-  },
-  {
-    q: "What happens if the panel can't decide?",
-    a: "It reports no answer, and the question stays pending. Anyone can request its next attempt once its attempt interval has passed: 12 hours, unless you set another. After three attempts without an answer, the panel posts void. Once its deadline passes, anyone can submit a transaction that posts void.",
-  },
-  {
-    q: "Does Opal hold funds?",
-    a: "No. Your market holds its own funds and settles them from the answer. Opal takes only its fee.",
-  },
-];
 ---
 
 <Base
@@ -139,7 +111,7 @@ const faq = [
           outcome, then settle as soon as the answer is final.
         </p>
         <div class="actions">
-          <DocsLink />
+          <Button href="/docs" variant="docs" icon="book">Read the docs</Button>
         </div>
       </div>
       <figure class="example">
@@ -171,55 +143,7 @@ const faq = [
     </ul>
   </section>
 
-  <section class="section wrap" aria-labelledby="roadmap">
-    <h2 id="roadmap" data-reveal>Roadmap</h2>
-    <div class="roadmap">
-      <div>
-        <p class="mono">Live on devnet</p>
-        <ul>
-          {
-            live.map((item) => (
-              <li>
-                <strong>{item.route}</strong>
-                <span>{item.text}</span>
-              </li>
-            ))
-          }
-        </ul>
-      </div>
-      <div>
-        <p class="mono">Next</p>
-        <ul>
-          <li>
-            <strong>panel → vote</strong>
-            <span>A panel posts the answer, and a vote can change it in its window.</span>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="section wrap" aria-labelledby="faq">
-    <h2 id="faq" data-reveal>Questions</h2>
-    <div class="faq">
-      {
-        faq.map((item) => (
-          <details>
-            <summary>{item.q}<StrokeIcon name="add" /></summary>
-            <p>{item.a}</p>
-          </details>
-        ))
-      }
-    </div>
-  </section>
-
-  <section class="close wrap" aria-labelledby="close">
-    <h2 id="close" data-reveal>Pick how your next question gets its answer</h2>
-    <div class="actions">
-      <DocsLink />
-      <a class="button button-primary" href="/contact">Contact us</a>
-    </div>
-  </section>
+  <Faqs />
 </Base>
 
 <script>
@@ -400,91 +324,12 @@ const faq = [
     gap: 2rem;
   }
 
-  .roadmap {
-    display: grid;
-    gap: 2.5rem;
-  }
-
-  .roadmap ul {
-    display: grid;
-    margin-top: 1rem;
-  }
-
-  .roadmap li {
-    display: grid;
-    gap: 0.25rem;
-    padding-block: 1rem;
-    border-top: 1px solid var(--hairline);
-  }
-
-  .roadmap strong {
-    font-size: 1.25rem;
-  }
-
-  .faq {
-    display: grid;
-    border-bottom: 1px solid var(--hairline);
-  }
-
-  details {
-    border-top: 1px solid var(--hairline);
-  }
-
-  summary {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    align-items: center;
-    min-height: 48px;
-    padding-block: 1.25rem;
-    font-size: 1.125rem;
-    font-weight: 600;
-    cursor: pointer;
-    list-style: none;
-  }
-
-  summary::-webkit-details-marker {
-    display: none;
-  }
-
-  summary :global(svg) {
-    flex-shrink: 0;
-    transition: transform 200ms ease;
-  }
-
-  details[open] summary :global(svg) {
-    transform: rotate(45deg);
-  }
-
-  details p {
-    max-width: 60ch;
-    padding-bottom: 1.5rem;
-  }
-
-  .close {
-    display: grid;
-    gap: 2rem;
-    justify-items: center;
-    align-content: center;
-    min-height: 50svh;
-    padding-block: clamp(4rem, 10vw, 8rem) 0;
-    text-align: center;
-  }
-
-  .close .actions {
-    justify-content: center;
-  }
-
   @media (min-width: 768px) {
     .trust {
       grid-template-columns: repeat(2, 1fr);
       gap: 2.5rem 2rem;
     }
 
-    .roadmap {
-      grid-template-columns: 2fr 1fr;
-      gap: 2rem;
-    }
   }
 
   @media (max-width: 899px) {
@@ -508,10 +353,6 @@ const faq = [
   @media (min-width: 1100px) {
     .trust {
       grid-template-columns: repeat(3, 1fr);
-    }
-
-    .faq {
-      max-width: 52rem;
     }
   }
 </style>
