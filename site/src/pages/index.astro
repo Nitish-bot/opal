@@ -4,73 +4,11 @@ import StrokeIcon from "../components/StrokeIcon.astro";
 import Base from "../layouts/Base.astro";
 import Problem from "../components/Problem.astro";
 import Routes from "../components/Routes.astro";
+import Integrators from "../components/Integrators.astro";
+import Trust from "../components/Trust.astro";
 
 const explorer =
   "https://explorer.solana.com/address/9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji?cluster=devnet";
-const github = "https://github.com/jewl-labs/opal";
-
-// Creating the Example Question on the reviewed panel, with the client that
-// `anchor codama generate` builds from Opal's IDL.
-const code = `import { getCreateQuestionInstructionAsync } from "./opal-client";
-
-// In the same transaction as your market.
-const createQuestion = await getCreateQuestionInstructionAsync({
-  creator,
-  payer,
-  routeSettings, // the reviewed panel's account
-  feeMint,
-  payerTokenAccount,
-  treasury,
-  tokenProgram,
-  id,
-  specification, // its Arweave address, length and hash
-  outcomeCount: 4, // Alice, Bob, Carol, Other
-  askTime,
-  deadline: null, // 7 days after the ask time
-  // The route: the reviewed panel. A panel answers, then
-  // your reviewer can veto or overrule it for a day.
-  route: {
-    __kind: "ReviewedPanel",
-    panel: null, // 12 hours between attempts, 67% confidence
-    review: {
-      reviewer,
-      reviewerCanOverrule: true,
-      reviewWindow: 86_400n,
-    },
-  },
-});`;
-
-const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-// Comments are set apart from the code they explain.
-const highlighted = code
-  .split("\n")
-  .map((line) => {
-    const at = line.indexOf("//");
-    if (at < 0) return escape(line);
-    return `${escape(line.slice(0, at))}<span class="comment">${escape(line.slice(at))}</span>`;
-  })
-  .join("\n");
-
-const trust = [
-  {
-    title: "The specification is fixed by its hash",
-    text: "A question records its specification's SHA-256 hash when it is created, so its rules can't change afterwards.",
-  },
-  {
-    title: "Everything happens onchain",
-    text: "Every question, answer and decision is recorded on Solana, where anyone can check it.",
-  },
-  { title: "Final once resolved", text: "Once a question is resolved, its answer never changes." },
-  {
-    title: "Opal holds no market funds",
-    text: "Your market keeps its own funds and settles them from the answer. Opal only records it.",
-  },
-  {
-    title: "Open source",
-    text: "The program and the workflow that answers questions are public on GitHub.",
-    link: { href: github, label: "See the code" },
-  },
-];
 
 const live = [
   { route: "trusted attester", text: "One address you name, such as a multisig or your own program, posts the answer." },
@@ -130,46 +68,9 @@ const faq = [
 
   <Routes />
 
-  <section class="band" aria-labelledby="integrators">
-    <div class="band-inner wrap">
-      <div class="band-copy">
-        <h2 id="integrators" data-reveal>One instruction, in your market's own transaction</h2>
-        <p>
-          Create the question alongside your market and pick its route. Bind your market to the question and an
-          outcome, then settle as soon as the answer is final.
-        </p>
-        <div class="actions">
-          <DocsLink />
-        </div>
-      </div>
-      <figure class="example">
-        <figcaption class="mono">Example question · the 2028 US presidential election</figcaption>
-        <pre class="code" tabindex="0" aria-label="Creating the example question in TypeScript"><code set:html={highlighted} /></pre>
-      </figure>
-    </div>
-  </section>
+  <Integrators />
 
-  <section class="section wrap" aria-labelledby="trust">
-    <h2 id="trust" data-reveal>What holds on every route</h2>
-    <ul class="trust">
-      {
-        trust.map((item) => (
-          <li>
-            <h3>{item.title}</h3>
-            <p>
-              {item.text}
-              {item.link && (
-                <>
-                  {" "}
-                  <a href={item.link.href}>{item.link.label}</a>
-                </>
-              )}
-            </p>
-          </li>
-        ))
-      }
-    </ul>
-  </section>
+  <Trust />
 
   <section class="section wrap" aria-labelledby="roadmap">
     <h2 id="roadmap" data-reveal>Roadmap</h2>
@@ -232,8 +133,7 @@ const faq = [
   }
 
   /* Each section is at least one screen under the nav. */
-  .section,
-  .band {
+  .section {
     min-height: calc(100svh - 4.625rem);
   }
 
@@ -305,99 +205,6 @@ const faq = [
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-
-  .trust li {
-    display: grid;
-    gap: 0.75rem;
-    align-content: start;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--hairline);
-  }
-
-  .trust p {
-    max-width: 46ch;
-  }
-
-  .band {
-    display: grid;
-    align-items: center;
-    padding-block: clamp(4rem, 10vw, 8rem);
-    color: var(--paper);
-    background: var(--ink);
-  }
-
-  .band-inner {
-    display: grid;
-    gap: clamp(2rem, 5vw, 4rem);
-    align-items: center;
-  }
-
-  .band-copy {
-    display: grid;
-    gap: 1.5rem;
-  }
-
-  .band-copy p {
-    max-width: 42ch;
-    font-size: 1.125rem;
-  }
-
-  /* Focus on Ink shows as a Paper ring, still glowing with Light. */
-  .band :focus-visible {
-    outline-color: var(--paper);
-  }
-
-  .example {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-    min-width: 0;
-  }
-
-  .example figcaption {
-    color: rgb(255 255 255 / 0.7);
-  }
-
-  /* The code catches Light along its top edge. */
-  .code {
-    position: relative;
-    margin: 0;
-    padding: 1.5rem;
-    overflow-x: auto;
-    border: 1px solid rgb(255 255 255 / 0.12);
-    border-radius: 1rem;
-    background: rgb(255 255 255 / 0.03);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
-    font-size: 0.8125rem;
-    line-height: 1.7;
-  }
-
-  .code::before {
-    content: "";
-    position: absolute;
-    inset: -1px 10% auto;
-    height: 1px;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      var(--light-cyan),
-      var(--light-lilac),
-      var(--light-pink),
-      var(--light-peach),
-      transparent
-    );
-    box-shadow: 0 0 18px 1px var(--light-lilac);
-    opacity: 0.8;
-  }
-
-  .code :global(.comment) {
-    color: rgb(255 255 255 / 0.6);
-  }
-
-  .trust {
-    display: grid;
-    gap: 2rem;
   }
 
   .roadmap {
@@ -476,11 +283,6 @@ const faq = [
   }
 
   @media (min-width: 768px) {
-    .trust {
-      grid-template-columns: repeat(2, 1fr);
-      gap: 2.5rem 2rem;
-    }
-
     .roadmap {
       grid-template-columns: 2fr 1fr;
       gap: 2rem;
@@ -499,17 +301,7 @@ const faq = [
     }
   }
 
-  @media (min-width: 900px) {
-    .band-inner {
-      grid-template-columns: 5fr 7fr;
-    }
-  }
-
   @media (min-width: 1100px) {
-    .trust {
-      grid-template-columns: repeat(3, 1fr);
-    }
-
     .faq {
       max-width: 52rem;
     }

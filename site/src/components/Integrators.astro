@@ -1,0 +1,208 @@
+---
+import DocsAction from "./DocsAction.astro";
+
+// Creating the Example Question on the reviewed panel with the Kit client that
+// `anchor codama generate` builds from Opal's IDL, as /docs/create-a-question/
+// describes, then sending it in one transaction with the market's own
+// instruction, as the workflow's devnet tooling sends its transactions.
+const before = `import { getCreateQuestionInstructionAsync } from "./opal-client";
+
+const createQuestion = await getCreateQuestionInstructionAsync({
+  creator,
+  payer,
+  routeSettings, // the reviewed panel's account
+  feeMint,
+  payerTokenAccount,
+  treasury,
+  id,
+  specification, // its Arweave address, length and hash
+  outcomeCount: 4, // Alice, Bob, Carol, Other
+  askTime,
+  deadline: null, // 7 days after the ask time
+`;
+const route = `  route: { // the route you choose for this question
+    __kind: "ReviewedPanel",
+    panel: null, // 12 hours between attempts, 67% confidence
+    review: {
+      reviewer,
+      reviewerCanOverrule: true,
+      reviewWindow: 86_400n, // one day
+    },
+  },
+`;
+const after = `});
+
+// Your market and its question, in one transaction.
+const message = pipe(
+  createTransactionMessage({ version: "legacy" }),
+  (m) => setTransactionMessageFeePayerSigner(payer, m),
+  (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+  (m) => appendTransactionMessageInstructions([createMarket, createQuestion], m),
+);`;
+
+const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Comments are set apart from the code they explain.
+const highlight = (code: string) =>
+  code
+    .split("\n")
+    .map((line) => {
+      const at = line.indexOf("//");
+      if (at < 0) return escape(line);
+      return `${escape(line.slice(0, at))}<span class="comment">${escape(line.slice(at))}</span>`;
+    })
+    .join("\n");
+
+// The route stands out, and its comment names it for anyone who can't see the
+// highlight.
+const highlighted = `${highlight(before)}<mark class="route">${highlight(route)}</mark>${highlight(after)}`;
+---
+
+<section class="integrators" aria-labelledby="integrators">
+  <div class="inner wrap">
+    <div class="copy">
+      <h2 id="integrators" data-reveal>One instruction, in your market's own transaction</h2>
+      <p>
+        Create the question alongside your market and pick its route. Bind your market to the question and an
+        outcome, then settle as soon as the answer is final.
+      </p>
+      <div class="actions">
+        <DocsAction href="/docs/create-a-question/" />
+      </div>
+    </div>
+    <figure class="example">
+      <figcaption>
+        <span class="mono">Example question</span>
+        Who wins the 2028 US presidential election?
+      </figcaption>
+      <div class="frame">
+        <pre class="code" tabindex="0" aria-label="Creating the example question on the reviewed panel, in TypeScript"><code set:html={highlighted} /></pre>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<style>
+  /* Integrators opens the Dark band. The sections after it on Ink continue it
+     with the same ground and no gap. */
+  .integrators {
+    --focus-ring: var(--paper);
+    display: grid;
+    align-items: center;
+    min-height: calc(100svh - 4.625rem);
+    padding-block: clamp(4rem, 10vw, 8rem);
+    color: var(--paper);
+    background: var(--ink);
+  }
+
+  .inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(2rem, 5vw, 4rem);
+    align-items: center;
+  }
+
+  .copy {
+    display: grid;
+    gap: 1.5rem;
+    min-width: 0;
+  }
+
+  h2 {
+    font-size: clamp(2rem, 4.2vw, 3.25rem);
+    max-width: 20ch;
+  }
+
+  .copy p {
+    max-width: 42ch;
+    font-size: 1.125rem;
+  }
+
+  .example {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    margin: 0;
+    min-width: 0;
+  }
+
+  figcaption {
+    display: grid;
+    gap: 0.25rem;
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
+  .mono {
+    color: rgb(255 255 255 / 0.7);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  /* The code catches Light along its top edge, and scrolls inside its frame
+     on narrow screens so the page never does. */
+  .frame {
+    position: relative;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 1rem;
+    background: rgb(255 255 255 / 0.03);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  .frame::before {
+    content: "";
+    position: absolute;
+    inset: -1px 10% auto;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--light-cyan),
+      var(--light-lilac),
+      var(--light-pink),
+      var(--light-peach),
+      transparent
+    );
+    box-shadow: 0 0 18px 1px var(--light-lilac);
+    opacity: 0.8;
+  }
+
+  .code {
+    --pad: clamp(1rem, 3vw, 1.5rem);
+    margin: 0;
+    padding-block: var(--pad);
+    overflow-x: auto;
+    border-radius: inherit;
+    font-size: 0.8125rem;
+    font-variant-ligatures: none;
+    line-height: 1.7;
+  }
+
+  .code code {
+    display: inline-block;
+    min-width: 100%;
+    padding-inline: var(--pad);
+  }
+
+  .code :global(.comment) {
+    color: rgb(255 255 255 / 0.6);
+  }
+
+  .code :global(.route) {
+    display: block;
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: calc(var(--pad) - 2px) var(--pad);
+    border-left: 2px solid var(--paper);
+    color: inherit;
+    background: rgb(255 255 255 / 0.08);
+  }
+
+  @media (min-width: 900px) {
+    .inner {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+  }
+</style>

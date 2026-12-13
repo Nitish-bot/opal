@@ -1,0 +1,162 @@
+---
+// The docs action: on hover, focus or press its book stretches away from the
+// label and turns its pages. One link, whose label and target never change.
+import { iconPaths, strokeAttributes } from "../lib/icons";
+
+interface Props {
+  href: string;
+}
+
+const { href } = Astro.props;
+const [leftPage, rightPage] = iconPaths("book");
+---
+
+<a class="docs-action" href={href}>
+  <span class="goo" aria-hidden="true">
+    <span class="blob blob-book"></span>
+    <span class="blob blob-label"></span>
+  </span>
+  <svg class="book" aria-hidden="true" focusable="false" width="1.25em" height="1.25em" {...strokeAttributes}>
+    <path d={leftPage} />
+    <path d={rightPage} />
+    <path class="leaf" d={rightPage} />
+    <path class="leaf" d={rightPage} />
+  </svg>
+  <span class="label">Read the docs</span>
+</a>
+
+<svg class="filters" aria-hidden="true" focusable="false" width="0" height="0">
+  <filter id="docs-goo" x="-20%" y="-50%" width="140%" height="200%">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="4" />
+    <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" />
+  </filter>
+</svg>
+
+<style>
+  /* The book is a circle at the start of the pill, merged with the label's
+     half. Separating, the circle shrinks and the label's half slides into a
+     gap's width kept spare at the end, so the target never moves. */
+  .docs-action {
+    --size: 3rem;
+    --gap: 1.25rem;
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--size);
+    padding-right: calc(1.5rem + var(--gap));
+    border-radius: var(--radius-pill);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-weight: 600;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .goo {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    filter: url(#docs-goo);
+  }
+
+  .blob {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background: var(--lilac-tint);
+  }
+
+  .blob-book {
+    left: 0;
+    width: var(--size);
+  }
+
+  .blob-label {
+    left: calc(var(--size) / 2);
+    right: var(--gap);
+  }
+
+  .book {
+    flex-shrink: 0;
+    width: var(--size);
+    padding-inline: calc((var(--size) - 1.25em) / 2);
+    overflow: visible;
+  }
+
+  .leaf {
+    --delay: 0ms;
+    fill: var(--lilac-tint);
+    transform-box: view-box;
+    transform-origin: 12px 50%;
+  }
+
+  .label,
+  .blob {
+    transition-property: transform, left, right;
+    transition-duration: 420ms;
+    transition-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+
+  .label {
+    padding-left: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .filters {
+    position: absolute;
+  }
+
+  /* Pointer hover, keyboard focus and a press all separate the halves. Touch
+     never sees hover, so a single tap follows the link. */
+  @media (hover: hover) {
+    .docs-action:hover .label {
+      transform: translateX(var(--gap));
+    }
+
+    .docs-action:hover .blob-book {
+      transform: scale(0.9);
+    }
+
+    .docs-action:hover .blob-label {
+      left: calc(var(--size) + 0.375rem);
+      right: 0;
+    }
+
+    .docs-action:hover .leaf {
+      animation: turn 640ms ease-in-out var(--delay) forwards;
+    }
+  }
+
+  .docs-action:is(:focus-visible, :active) .label {
+    transform: translateX(var(--gap));
+  }
+
+  .docs-action:is(:focus-visible, :active) .blob-book {
+    transform: scale(0.9);
+  }
+
+  .docs-action:is(:focus-visible, :active) .blob-label {
+    left: calc(var(--size) + 0.375rem);
+    right: 0;
+  }
+
+  .docs-action:is(:focus-visible, :active) .leaf {
+    animation: turn 640ms ease-in-out var(--delay) forwards;
+  }
+
+  .leaf + .leaf {
+    --delay: 140ms;
+  }
+
+  @keyframes turn {
+    to {
+      transform: scaleX(-1);
+    }
+  }
+
+  .docs-action:focus-visible {
+    outline-color: var(--paper);
+  }
+</style>
