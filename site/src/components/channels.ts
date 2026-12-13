@@ -4,8 +4,8 @@ const opal = { name: "Opal on X", handle: "@opal_hq", href: "https://x.com/opal_
 const nitish = { name: "Nitish on X", handle: "@nitish_boht", href: "https://x.com/nitish_boht", icon: "x" } as const;
 const github = { name: "GitHub", handle: "jewl-labs/opal", href: "https://github.com/jewl-labs/opal", icon: "github" } as const;
 
-export const direct = [telegram, email];
-export const channels = [...direct, opal, nitish, github];
+export const direct = [email, telegram];
+export const channels = [telegram, email, opal, nitish, github];
 export const footerGroups = [
   { label: "Opal", links: [opal, email, telegram, github] },
   { label: "Nitish", links: [nitish] },

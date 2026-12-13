@@ -81,5 +81,5 @@ _Avoid_: Demo page, playground
 ### Contact page
 
 **Channel**:
-One way to reach the team, shown as a card on the Contact page: Telegram and email first, then Opal and Nitish on X, then GitHub. The **Footer** groups the icons under Opal and Nitish. The landing page also shows Telegram and email beside the **Founder's note**.
+One way to reach the team, shown as a card on the Contact page: Telegram and email first, then Opal and Nitish on X, then GitHub. The **Footer** groups the icons under Opal and Nitish. The landing page also shows email followed by Telegram under the **Founder's note**.
 _Avoid_: Social, link, contact method

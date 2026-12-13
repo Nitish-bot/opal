@@ -46,7 +46,7 @@ Keep the FAQs as native disclosures on the Dark band, separated by hairlines onl
 
 Keep the Founder's note unsigned. Don't change it without Nitish's approval. Use the supplied Wordmark as a static, decorative background. On smaller screens, center it in the full Footer and crop the sides evenly once it reaches its minimum width. Keep text over it at full Ink contrast. Only the handles and icons are links. Group the icons under Opal and Nitish in both Footers.
 
-Put Telegram and email first in `src/components/channels.ts`, which Contact and the Footer share. A button that shows a Channel's handle, like the Footer's direct Channels, sets it in Geist Mono at 400: the one exception to Basic Sans 600 on buttons. Keep focus visible on all links. Give Contact cards and FAQs press feedback and avoid hover effects.
+Share the Channels in `src/components/channels.ts`. Lead with Telegram and email on Contact. In the Footer, put email before Telegram. On phones, stack those buttons close together at their natural widths. As the screen narrows, give the heading, note and button pair more space between them if height allows. A button that shows a Channel's handle, like the Footer's direct Channels, sets it in Geist Mono at 400: the one exception to Basic Sans 600 on buttons. Keep focus visible on all links. Give Contact cards and FAQs press feedback and avoid hover effects.
 
 ## Hosting
 
