@@ -61,6 +61,7 @@ import { channels } from "../components/channels";
         button.dataset.done = "";
         status.textContent = "Copied";
       } catch {
+        delete button.dataset.done;
         status.textContent = "Couldn’t copy";
       }
       clear = setTimeout(() => {
@@ -113,10 +114,16 @@ import { channels } from "../components/channels";
       box-shadow 250ms ease;
   }
 
-  /* No hover: focus glows with Light around the card, and a press sinks it. */
+  /* No hover: focus glows with Light around the card, and a press edges it in
+     Ink and, where motion is allowed, sinks it. */
   .channel:active .channel-card {
     border-color: currentColor;
-    transform: scale(0.985);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .channel:active .channel-card {
+      transform: scale(0.985);
+    }
   }
 
   .channel-icon {

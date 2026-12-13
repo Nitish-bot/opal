@@ -12,17 +12,6 @@ const onContact = path === "/contact";
 
 <footer class:list={["footer", full ? "full" : "quiet"]}>
   <div class="stage">
-    <img
-      class="wordmark"
-      src="/artwork/opal.webp"
-      srcset="/artwork/opal-small.webp 960w, /artwork/opal.webp 2200w"
-      sizes={full ? "108vw" : "min(60vw, 44rem)"}
-      width="2200"
-      height="1080"
-      alt=""
-      loading="lazy"
-      decoding="async"
-    />
     {
       full && (
         <div class="note wrap">
@@ -52,6 +41,19 @@ const onContact = path === "/contact";
       <a href={github.href}>Code on GitHub</a>
       {!full && !onContact && <a href="/contact">Talk to us</a>}
     </p>
+    {/* Last, so Tab reaches it after the note and links laid over it. */}
+    <a class="wordmark" href="/" aria-label="Opal, home">
+      <img
+        src="/artwork/opal.webp"
+        srcset="/artwork/opal-small.webp 960w, /artwork/opal.webp 2200w"
+        sizes={full ? "108vw" : "min(60vw, 44rem)"}
+        width="2200"
+        height="1080"
+        alt=""
+        loading="lazy"
+        decoding="async"
+      />
+    </a>
   </div>
 </footer>
 
@@ -71,11 +73,34 @@ const onContact = path === "/contact";
     grid-area: 1 / 1;
   }
 
+  /* The Wordmark links home. Text laid over it passes taps through to the
+     link wherever there is no text or control. */
+  .stage > :not(.wordmark) {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .stage > :not(.wordmark) > * {
+    pointer-events: auto;
+  }
+
   .wordmark {
     display: block;
-    height: auto;
     align-self: end;
-    pointer-events: none;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* The ring sits inside the link, which spans the page's full width. */
+  .wordmark:focus-visible {
+    outline-offset: -6px;
+  }
+
+  .wordmark img {
+    display: block;
+    width: 100%;
+    height: auto;
     user-select: none;
   }
 
@@ -85,8 +110,12 @@ const onContact = path === "/contact";
   }
 
   .full .wordmark {
+    margin-bottom: -6%;
+  }
+
+  .full .wordmark img {
     width: 108%;
-    margin: 0 0 -6% -4%;
+    margin-left: -4%;
     opacity: 0.5;
   }
 
@@ -174,6 +203,9 @@ const onContact = path === "/contact";
     width: min(60vw, 44rem);
     justify-self: end;
     margin-bottom: -8%;
+  }
+
+  .quiet .wordmark img {
     opacity: 0.3;
   }
 
