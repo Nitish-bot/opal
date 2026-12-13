@@ -38,9 +38,6 @@ Work in this order on a new or reworked section. It is how the Hero, Problem and
 - **Write like Stripe and Privy.** Use short, declarative headings, plain words and the idea before the mechanics. A card's title makes a claim, and its line adds the consequence instead of restating it. Keep titles to one line at desktop widths. Use examples a founder would believe, not ones any careful market already handles, such as an unstated time zone.
 - **Take only what a reference is cited for.** From the design study, take the element named, such as the Glass card, and not its copy or layout. Before choosing a layout, look at how sites like Privy and Stripe lay out the same kind of content on desktop and phone.
 - **Lay out from the content.** Give parallel points equal weight: an even row on wide screens, a stack with clear gaps on phones, and a layout of their own in between, such as a wide card with its title beside its line. Never overlap or stagger cards that carry text. Line text up across cards with a shared grid (subgrid), not fixed heights.
-- **Glass cards.** Use `GlassCard.astro` with one Light tint per card. Keep the Light strong in the upper corner and faint along the foot. Size it in rem, so it stays in the corner whatever the card's shape.
-- **One entrance per section.** Bring content in once as it enters view, in reading order, and stop there, with no sweeps or loops on top. Hide content for its entrance with a class set before first paint, add a timer that shows it if the script never runs, and never hide it under reduced motion.
-- **Check the first load.** Load the page cold and watch for text that rewraps or jumps. Fix the cause, such as font metrics or space left unreserved, instead of hiding it.
 - **Look before pushing.** Check the page in a browser at 375, 820, 1024 and 1440px wide, both mid-animation and at rest, with no horizontal overflow.
 
 ## Hosting
