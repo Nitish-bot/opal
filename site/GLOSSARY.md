@@ -25,7 +25,12 @@ The link above the **Hero** heading to Opal's deployment on Solana devnet in Exp
 _Avoid_: Badge, banner, announcement
 
 **Questions**:
-The section that shows the three parts a builder writes in the Specification. Each has a glass layer beside its explanation. The Title sits above the Outcomes and the rules sit below them. Each Outcome has a name and an optional description.
+The section that shows what a builder writes in the Specification: its title, Outcomes and rules, each on a **Glass pane** beside its explanation. Each Outcome has a name and an optional description. It also says the Question records the Specification's hash.
+_Avoid_: Anatomy, schema, specification section
+
+**Glass pane**:
+A frosted, tilted sheet in **Questions** that sketches one part of the Specification. The three stack like layers, title above Outcomes above rules, joined to their explanations by leader lines.
+_Avoid_: Glass layer, card, slide
 
 **Example Question**:
 “See an example question” at the end of **Questions** opens the JSON Specification for the first goal in the 2030 World Cup final. Its four Outcomes match the count in the TypeScript and Rust snippets. The docs use the 2028 US presidential election with Outcomes Alice, Bob, Carol and Other. Label each example as such.
