@@ -22,13 +22,17 @@ Start from the ticket you were given: read it, and if it is a sub-issue, read it
 - **Motion.** The page scrolls normally and nothing is pinned or scrubbed. Under reduced motion nothing moves: the Routes mark shows its Still, feedback stays static and scrolling stays native.
 - **Routes.** The section explains that the Integrator chooses a Route per Question, says more Routes are coming, and describes each live Route in a line, with a Bead for each of its Steps. Routes not yet in the program, such as asset price, appear dashed and marked as coming. It shows no Question's states: Pending, Answered and Resolved belong in the docs.
 - **Privacy.** No cookies and no consent banner.
-- **Every page** has a title, a description and a share image. Build pages on `src/layouts/Base.astro`, which also gives them the nav, the skip link and the Footer. The docs are the exception: Starlight lays them out, with the shared nav links from `src/components/nav-links.ts` in its header and no Footer, and each docs page sets its title and description in its frontmatter, with the share image from `astro.config.mjs`. A review page kept off the public site, like the Artwork review, passes `noindex` to `Base.astro` and is filtered out of the sitemap in `astro.config.mjs`.
+- **Every page** has a title, a description and a share image. Build pages on `src/layouts/Base.astro`, which also gives them the nav, the skip link and the Footer: the full Footer with the Founder's note on the landing page, and the Quiet Footer everywhere else. The docs are the exception: Starlight lays them out, with the shared nav links from `src/components/nav-links.ts` in its header and no Footer, and each docs page sets its title and description in its frontmatter, with the share image from `astro.config.mjs`. A review page kept off the public site, like the Artwork review, passes `noindex` to `Base.astro` and is filtered out of the sitemap in `astro.config.mjs`.
 
 ## Header and Hero
 
 Keep Blog and Docs visible beside a single primary action, Contact us, linking to Contact. Keep one translucent surface with Ink lettering and faint edge reflections. Let the page show through the blur without switching colours on scroll. Keep navigation and buttons free of hover underlines. Keep inline links underlined and keyboard focus visible. On phones keep a 44px tap target around the smaller Contact us pill. Check it with blur disabled too. Keep the logo and Footer wordmark static. Check that the focus ring stays visible and a single tap goes home. The docs are the exception: to keep them minimal and readable, their header shows the same links as plain text, with no Contact us pill.
 
 Keep the devnet Explorer link above the two-line heading and explain the builder's choice just below. Leave actions in the header. Place the static joined drops above the copy on phones and to its upper right on wider screens. Reserve their space before the image loads. Check both layouts with the Adobe kit blocked.
+
+## FAQs, Footer and Contact
+
+Keep the FAQs as native disclosures on the Dark band, separated by hairlines only, with no cards or joined shapes. Check every answer against the docs whenever the program changes, especially the Fee, Void, and when a posted Answer is final. Name Routes not yet in the program as planned. Don't change the Founder's note without Nitish's approval. Keep text over the Wordmark at full Ink contrast. Put Telegram and email first, in `src/components/channels.ts`, which Contact and the Footer share. Channels and FAQs respond to focus and press, never hover.
 
 ## Hosting
 

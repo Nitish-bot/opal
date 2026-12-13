@@ -1,51 +1,202 @@
-<footer class="footer">
-  <div class="wrap">
-    <p class="footer-line">
-      <span>Opal is open source.</span>
-      <a href="https://github.com/jewl-labs/opal">Code on GitHub</a>
-    </p>
-    <a class="footer-word" href="/" aria-label="Opal, home">Opal</a>
+---
+import StrokeIcon from "./StrokeIcon.astro";
+import { direct } from "./channels";
+
+// The landing page closes on Nitish's note over the Wordmark. Blog and Contact
+// get a quieter Footer: a smaller Wordmark under one line of links.
+const path = Astro.url.pathname.replace(/\/$/, "");
+const full = path === "";
+const onContact = path === "/contact";
+---
+
+<footer class:list={["footer", full ? "full" : "quiet"]}>
+  <div class="stage">
+    <img
+      class="wordmark"
+      src="/artwork/opal.webp"
+      srcset="/artwork/opal-small.webp 960w, /artwork/opal.webp 2200w"
+      sizes={full ? "108vw" : "min(60vw, 44rem)"}
+      width="2200"
+      height="1080"
+      alt=""
+      loading="lazy"
+      decoding="async"
+    />
+    {
+      full ? (
+        <div class="note wrap">
+          <h2>Bring us the question that worries you</h2>
+          <p>
+            If you’re building a market and one of its questions keeps you up, send it to me: the rule you can’t pin
+            down, the source that might go quiet, the outcome nobody listed. We’ll work out together which route fits
+            it, or whether Opal fits at all.
+          </p>
+          <p class="sign">Nitish, founder of Opal</p>
+          <div class="actions">
+            <a class="button button-primary" href="/contact">
+              Talk to us
+              <StrokeIcon name="right-arrow" />
+            </a>
+            {direct.map(({ name, handle, href, icon }) => (
+              <a class="button direct" href={href} aria-label={`${name}, ${handle}`}>
+                <StrokeIcon name={icon} />
+                <span>{handle}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p class="line wrap">
+          <span>Opal is open source.</span>
+          <a href="https://github.com/jewl-labs/opal">Code on GitHub</a>
+          {!onContact && <a href="/contact">Talk to us</a>}
+        </p>
+      )
+    }
   </div>
+  {
+    full && (
+      <p class="line wrap">
+        <span>Opal is open source.</span>
+        <a href="https://github.com/jewl-labs/opal">Code on GitHub</a>
+      </p>
+    )
+  }
 </footer>
 
 <style>
   .footer {
     margin-top: clamp(4rem, 10vw, 8rem);
-    padding-top: 2rem;
-    border-top: 1px solid var(--hairline);
-    overflow: hidden;
+    overflow: clip;
   }
 
-  .footer-line {
+  /* The note and the Wordmark share one cell: the note on top, the glass
+     resting along the bottom behind it. */
+  .stage {
+    display: grid;
+  }
+
+  .stage > * {
+    grid-area: 1 / 1;
+  }
+
+  .wordmark {
+    display: block;
+    height: auto;
+    align-self: end;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .full {
+    margin-top: 0;
+    padding-top: clamp(5rem, 12vw, 9rem);
+  }
+
+  .full .wordmark {
+    width: 108%;
+    margin: 0 0 -6% -4%;
+    opacity: 0.5;
+  }
+
+  .note {
+    position: relative;
+    display: grid;
+    gap: 1.25rem;
+    align-content: start;
+    justify-items: start;
+    /* Leave the lower half of the Wordmark clear of text. */
+    padding-bottom: clamp(9rem, 30vw, 26rem);
+  }
+
+  .note h2 {
+    font-size: clamp(2rem, 4.2vw, 3.25rem);
+    max-width: 18ch;
+  }
+
+  .note p {
+    max-width: 46ch;
+    font-size: clamp(1.125rem, 1.6vw, 1.3125rem);
+    line-height: 1.45;
+  }
+
+  .note .sign {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .note .sign::before {
+    content: "— ";
+  }
+
+  .note .actions {
+    margin-top: 0.75rem;
+  }
+
+  /* Direct Channels read as glass over the Wordmark, with their handles. */
+  .direct {
+    border-color: rgb(12 12 16 / 0.12);
+    background: rgb(255 255 255 / 0.7);
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    .direct {
+      background: rgb(255 255 255 / 0.45);
+      backdrop-filter: blur(10px);
+    }
+  }
+
+  .line {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
     gap: 0.5rem 1.5rem;
+    padding-block: 1.5rem;
     font-size: 0.9375rem;
   }
 
-  .footer-line a {
+  .line span {
+    margin-right: auto;
+  }
+
+  .line a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
     margin-block: -12px;
+    text-underline-offset: 0.2em;
   }
 
-  .footer-word {
-    font-family: var(--font-display);
-    display: block;
-    width: fit-content;
-    margin-top: clamp(1.5rem, 4vw, 3rem);
-    font-size: clamp(6rem, 28vw, 22rem);
-    font-weight: 700;
-    line-height: 0.78;
-    padding-bottom: 0.14em;
-    letter-spacing: -0.05em;
-    text-decoration: none;
-    color: var(--ink);
+  .full .line {
+    border-top: 1px solid var(--hairline);
+  }
+
+  /* The quiet Footer: a smaller, fainter Wordmark behind a line of links. */
+  .quiet {
+    border-top: 1px solid var(--hairline);
+  }
+
+  .quiet .wordmark {
+    width: min(60vw, 44rem);
+    justify-self: end;
+    margin-bottom: -8%;
+    opacity: 0.3;
+  }
+
+  .quiet .line {
+    align-self: start;
+    padding-bottom: clamp(6rem, 22vw, 14rem);
   }
 
   a:active {
     opacity: 0.7;
+  }
+
+  .button:active {
+    opacity: 1;
   }
 </style>
