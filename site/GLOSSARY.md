@@ -46,6 +46,10 @@ _Avoid_: Dark mode, Dark band, night mode
 The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, glass reflections, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
+**Glass card**:
+A frosted card with a soft edge that catches **Light** from its upper corner and glows warm along its foot, after the cards in the design study. The **Problem** sets out its three points in them.
+_Avoid_: Bubble, pill, tile
+
 **Still**:
 One frame that stands in for moving artwork. For the **Routes mark** it is the resting pose, shown while it loads, if playback fails and under reduced motion.
 _Avoid_: Poster, snapshot
