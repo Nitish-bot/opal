@@ -51,7 +51,6 @@ const cards = [
   // Light follows.
   const root = document.documentElement;
   const cards = document.querySelectorAll<HTMLElement>(".problem .cards li");
-  root.classList.add("cards-ready");
 
   const observer = new IntersectionObserver(
     (entries) => {
@@ -69,6 +68,9 @@ const cards = [
     observer.disconnect();
     root.classList.remove("cards-wait");
   });
+
+  // Only now are the cards sure to come in, so the fallback timer can stand down.
+  root.classList.add("cards-ready");
 </script>
 
 <style>
