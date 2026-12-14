@@ -34,11 +34,27 @@ pub const MAX_OUTCOME_COUNT: u8 = 32;
 #[constant]
 pub const MIN_SPECIFICATION_LENGTH: u32 = 1;
 
-/// Byte length of the longest Specification file. The workflow puts the file's
-/// text in one Parallel Decisions question, which Parallel's docs cap at 5,000
-/// characters (https://docs.parallel.ai/decisions/question-types).
+/// Byte length of the longest Specification file. Keeps the rendered question
+/// well under Parallel Decisions' 5,000-character limit after adding the guard
+/// prompt and formatting.
 #[constant]
-pub const MAX_SPECIFICATION_LENGTH: u32 = 5_000;
+pub const MAX_SPECIFICATION_LENGTH: u32 = 3_200;
+
+/// Number of Panel member slots stored in the Config.
+#[constant]
+pub const PANEL_MEMBER_SLOTS: u8 = 32;
+
+/// Byte length of a Panel member's slug name in the Config.
+#[constant]
+pub const PANEL_MEMBER_NAME_LENGTH: u8 = 32;
+
+/// Maximum number of Panel members a Question can select.
+#[constant]
+pub const MAX_PANEL_MEMBERS: u8 = 5;
+
+pub(crate) const CONFIG_RESERVED_BYTES: usize = 64;
+
+pub(crate) const ROUTE_SETTINGS_RESERVED_BYTES: usize = 64;
 
 /// The fewest seconds from the Ask time to the Deadline.
 #[constant]

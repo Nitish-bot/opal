@@ -1,5 +1,8 @@
 use {
-    crate::{error::OpalError, Config, Route, RouteParams, RouteSettings, CONFIG_SEED, ROUTE_SEED},
+    crate::{
+        error::OpalError, Config, Route, RouteParams, RouteSettings, CONFIG_SEED, ROUTE_SEED,
+        ROUTE_SETTINGS_RESERVED_BYTES,
+    },
     anchor_lang::prelude::*,
 };
 
@@ -14,7 +17,7 @@ pub struct InitializeRouteSettingsAccountConstraints<'info> {
         bump = config.bump,
         constraint = config.params.admin == admin.key() @ OpalError::NotAdmin
     )]
-    pub config: Account<'info, Config>,
+    pub config: Box<Account<'info, Config>>,
 
     #[account(
         init,
@@ -39,6 +42,7 @@ pub fn handle_initialize_route_settings(
         route,
         params,
         bump: context.bumps.route_settings,
+        reserved: [0; ROUTE_SETTINGS_RESERVED_BYTES],
     });
     Ok(())
 }

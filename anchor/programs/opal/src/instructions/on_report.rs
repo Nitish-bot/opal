@@ -30,7 +30,7 @@ pub struct OnReportAccountConstraints<'info> {
         seeds = [CONFIG_SEED],
         bump = config.bump
     )]
-    pub config: Account<'info, Config>,
+    pub config: Box<Account<'info, Config>>,
 }
 
 /// The metadata CRE's forwarder passes with every report.

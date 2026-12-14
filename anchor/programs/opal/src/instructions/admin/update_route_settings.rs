@@ -12,7 +12,7 @@ pub struct UpdateRouteSettingsAccountConstraints<'info> {
         bump = config.bump,
         constraint = config.params.admin == admin.key() @ OpalError::NotAdmin
     )]
-    pub config: Account<'info, Config>,
+    pub config: Box<Account<'info, Config>>,
 
     #[account(
         mut,

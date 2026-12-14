@@ -55,6 +55,33 @@ pub mod opal {
         instructions::admin::update_route_settings::handle_update_route_settings(context, params)
     }
 
+    pub fn add_panel_member(
+        context: Context<AddPanelMemberAccountConstraints>,
+        name: [u8; 32],
+    ) -> Result<()> {
+        instructions::admin::add_panel_member::handle_add_panel_member(context, name)
+    }
+
+    pub fn set_panel_member_open(
+        context: Context<SetPanelMemberOpenAccountConstraints>,
+        slot: u8,
+        open: bool,
+    ) -> Result<()> {
+        instructions::admin::set_panel_member_open::handle_set_panel_member_open(
+            context, slot, open,
+        )
+    }
+
+    pub fn set_default_panel_members(
+        context: Context<SetDefaultPanelMembersAccountConstraints>,
+        default_panel_members: u32,
+    ) -> Result<()> {
+        instructions::admin::set_default_panel_members::handle_set_default_panel_members(
+            context,
+            default_panel_members,
+        )
+    }
+
     pub fn create_question(
         context: Context<CreateQuestionAccountConstraints>,
         id: u64,

@@ -107,7 +107,7 @@ impl Question {
         self.answer.filter(|_| self.is_final(now))
     }
 
-    /// The Panel configuration, the defaults if the Integrator gave none.
+    /// The Panel configuration stored on the Question.
     /// Refuses unless the Route has a Panel Step.
     pub fn get_panel_config(&self) -> Result<PanelConfig> {
         self.route

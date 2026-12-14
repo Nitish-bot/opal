@@ -1,13 +1,74 @@
 use {
-    crate::{WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH},
+    crate::{
+        error::OpalError, CONFIG_RESERVED_BYTES, MAX_PANEL_MEMBERS, PANEL_MEMBER_SLOTS,
+        WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
+    },
     anchor_lang::prelude::*,
 };
+
+#[derive(
+    AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, Default, PartialEq, Eq, Debug,
+)]
+pub struct PanelMember {
+    /// Non-empty ASCII slug (`a-z`, `0-9`, `-`), right-padded with zero bytes.
+    /// An all-zero name marks an unused slot.
+    pub name: [u8; 32],
+    pub open: bool,
+}
+
+impl PanelMember {
+    pub fn is_used(&self) -> bool {
+        self.name != [0; 32]
+    }
+
+    pub fn validate_name(name: &[u8; 32]) -> Result<()> {
+        require!(name[0] != 0, OpalError::InvalidPanelMemberName);
+        let mut saw_zero = false;
+        for &byte in name {
+            if byte == 0 {
+                saw_zero = true;
+            } else {
+                require!(!saw_zero, OpalError::InvalidPanelMemberName);
+                require!(
+                    matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'),
+                    OpalError::InvalidPanelMemberName
+                );
+            }
+        }
+        Ok(())
+    }
+}
 
 #[account]
 #[derive(InitSpace)]
 pub struct Config {
     pub params: ConfigParams,
+    pub panel_members: [PanelMember; 32],
+    pub default_panel_members: u32,
     pub bump: u8,
+    pub reserved: [u8; CONFIG_RESERVED_BYTES],
+}
+
+impl Config {
+    /// Validates a Panel member bitmask (1 to `MAX_PANEL_MEMBERS`, every bit
+    /// pointing to a used and open slot) and returns how many members it selects.
+    pub fn validate_panel_members(&self, mask: u32) -> Result<u8> {
+        let count = mask.count_ones() as u8;
+        require!(
+            (1..=MAX_PANEL_MEMBERS).contains(&count),
+            OpalError::InvalidPanelMembers
+        );
+        for slot in 0..PANEL_MEMBER_SLOTS {
+            if (mask & (1u32 << slot)) != 0 {
+                let member = &self.panel_members[slot as usize];
+                require!(
+                    member.is_used() && member.open,
+                    OpalError::InvalidPanelMembers
+                );
+            }
+        }
+        Ok(count)
+    }
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, PartialEq, Debug)]

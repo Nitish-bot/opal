@@ -1,7 +1,7 @@
 //! Routes, and the Steps each is made of.
 
 use {
-    crate::{AttestConfig, PanelConfig, ReviewConfig},
+    crate::{AttestConfig, Config, PanelConfig, ReviewConfig},
     anchor_lang::prelude::*,
 };
 
@@ -38,15 +38,21 @@ pub enum RouteConfig {
 }
 
 impl RouteConfig {
-    /// The Route configuration a Question stores, if each Step configuration
-    /// given is in range.
-    pub fn new_checked(route: RouteConfig) -> Result<Self> {
+    /// The Route configuration a Question stores, filling Opal's defaults when
+    /// a Panel configuration is omitted and checking every Step configuration.
+    pub fn new_checked(route: RouteConfig, config: &Config) -> Result<Self> {
+        let resolve_panel = |panel: Option<PanelConfig>| -> Result<Option<PanelConfig>> {
+            Ok(Some(match panel {
+                Some(panel_config) => PanelConfig::new_checked(panel_config, config)?,
+                None => PanelConfig::from_defaults(config)?,
+            }))
+        };
         Ok(match route {
             RouteConfig::IndependentPanel { panel } => RouteConfig::IndependentPanel {
-                panel: panel.map(PanelConfig::new_checked).transpose()?,
+                panel: resolve_panel(panel)?,
             },
             RouteConfig::ReviewedPanel { panel, review } => RouteConfig::ReviewedPanel {
-                panel: panel.map(PanelConfig::new_checked).transpose()?,
+                panel: resolve_panel(panel)?,
                 review: ReviewConfig::new_checked(review)?,
             },
             RouteConfig::TrustedAttester { attest } => RouteConfig::TrustedAttester { attest },
@@ -68,12 +74,11 @@ impl RouteConfig {
         }
     }
 
-    /// The Panel configuration if the Route has a Panel Step: the one given,
-    /// or Opal's defaults if none was.
+    /// The stored Panel configuration if the Route has a Panel Step.
     pub fn get_panel_config(&self) -> Option<PanelConfig> {
         match self {
             RouteConfig::IndependentPanel { panel } | RouteConfig::ReviewedPanel { panel, .. } => {
-                Some(panel.clone().unwrap_or_default())
+                *panel
             }
             RouteConfig::TrustedAttester { .. } => None,
         }
