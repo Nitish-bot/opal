@@ -33,7 +33,7 @@ A frosted, tilted sheet in **Questions** that sketches one part of the Specifica
 _Avoid_: Glass layer, card, slide
 
 **Example Question**:
-“See an example question” at the end of **Questions** opens the JSON Specification for the first goal in the 2030 World Cup final. Its four Outcomes match the count in the TypeScript and Rust snippets. The docs use the 2028 US presidential election with Outcomes Alice, Bob, Carol and Other. Label each example as such.
+“See an example question” at the end of **Questions** opens the JSON Specification for the first goal in the 2030 World Cup final. Its four Outcomes match the count in the TypeScript and Rust snippets. The docs use the 2028 US presidential election with Outcomes Alice, Bob, Carol and Other. Label each example as such. The **Question stream** shows short example questions with no visible label: they read as examples on their own, and assistive tech hears them as example markets.
 _Avoid_: Demo, sample market, mock
 
 **Dark band**:
@@ -66,6 +66,10 @@ _Avoid_: Dark mode, Dark band, night mode
 The opal spectrum (cyan, sky, lilac, pink, peach) as one fixed gradient. It appears only as light, in the **Hero** artwork, glass reflections, the reflections on clear buttons, the code block's top edge in the **Dark band**, hover and focus, and is never a flat fill or a text colour.
 _Avoid_: Brand colour, accent, rainbow
 
+**Question stream**:
+The rows of frosted pills under the **Routes** copy, each the question of an example market of a different kind. The rows drift past each other while in view, stop with a pause button and stand still under reduced motion. They carry no visible label: the questions read as examples on their own, and assistive tech hears them as example markets.
+_Avoid_: Marquee, ticker, carousel
+
 **Glass card**:
 A frosted card with a soft edge that catches **Light** from its upper corner and glows warm along its foot, after the cards in the design study. The **Problem** sets out its three points in them.
 _Avoid_: Bubble, pill, tile
@@ -75,7 +79,7 @@ One frame that stands in for moving artwork. For the **Routes mark** it is the r
 _Avoid_: Poster, snapshot
 
 **Routes mark**:
-The prerendered glass drops beside **Routes** that move apart and join into the mark. It plays once while at least half of it is in view, pauses when it leaves and rests on its last frame, which matches its **Still**. Scrolling never drives it.
+The prerendered glass drops that move apart and join into the mark, kept on the **Artwork review**. **Routes** shows only its **Still**, beside the copy on wide screens. It plays once while at least half of it is in view, pauses when it leaves and rests on its last frame, which matches its **Still**. Scrolling never drives it.
 _Avoid_: Metaballs, logo animation, scroll animation
 
 **Wordmark**:

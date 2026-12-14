@@ -1,88 +1,120 @@
 ---
-import RoutesMark from "./RoutesMark.astro";
+import StrokeIcon from "./StrokeIcon.astro";
 
-// The three live Routes, in the order the site always gives them. Each says
-// who decides and when the Answer is final, so the comparison reads without
-// the mark.
-const routes = [
-  {
-    name: "trusted attester",
-    text: "One address you name posts the answer: your multisig, a DAO or your own program. Opal checks only that it is one of your outcomes, or void.",
-    decides: "your attester",
-    final: "as soon as it is posted",
-  },
-  {
-    name: "independent panel",
-    text: "The panel reads your specification, searches the web and picks an outcome when it is confident enough. For now it is one Parallel Decisions call per attempt, with up to three counted attempts.",
-    decides: "the panel",
-    final: "as soon as it is posted",
-  },
-  {
-    name: "reviewed panel",
-    text: "The panel answers, then a reviewer you name has a review window of 0 to 10\u00a0days. Your reviewer can veto at any point until the window ends, even before the panel answers, which makes the answer void. If you allow it, they can also overrule a posted answer, replacing it with another outcome.",
-    decides: "the panel, unless your reviewer acts",
-    final: "when the review window ends, or at once if your reviewer acts",
-  },
+// Example markets of every kind, in three rows that drift past each other.
+const rows = [
+  [
+    "Bitcoin up or down in the next 5 minutes?",
+    "Who scores first tonight?",
+    "Will the Fed cut rates in December?",
+    "Who takes Best Picture?",
+    "Will ETH close above $4,000 today?",
+    "Does the merger close by March?",
+    "Will it rain in London on 1 January?",
+    "Which AI model tops the leaderboard in June?",
+  ],
+  [
+    "Who wins the 2028 US presidential election?",
+    "SOL above $300 by Friday?",
+    "Will the launch slip past June?",
+    "How many goals in the final?",
+    "Will inflation come in above 3%?",
+    "Most-streamed song this week?",
+    "Will the bill pass the Senate?",
+    "Will the strike end this month?",
+  ],
+  [
+    "Who wins game 7?",
+    "Will “AI” be said 10+ times on the earnings call?",
+    "Which film opens biggest this weekend?",
+    "Will a new token pass $1B this week?",
+    "Who wins the mayoral race?",
+    "Hottest day of the year above 40°C?",
+    "Does the album drop before summer?",
+    "Will the underdog cover the spread?",
+  ],
 ];
 ---
 
-<section class="routes wrap" id="routes" aria-labelledby="routes-heading">
-  <div class="intro">
-    <h2 id="routes-heading" data-reveal>Choose who answers each question</h2>
-    <p class="lead">
-      You choose a route when you create a question, and that question keeps it. Your next question can take a
-      different route, through the same integration.
-    </p>
+<section class="routes" id="routes" aria-labelledby="routes-heading">
+  <div class="intro wrap">
+    <div class="copy">
+      <h2 id="routes-heading" data-reveal>Run every kind of market on one integration</h2>
+      <p class="lead">
+        From sports scores to elections, you decide who calls each market. The obvious ones can pay out as soon as
+        the result is in, and the close ones get a second look.
+      </p>
+    </div>
+    <img class="still" src="/artwork/routes.webp" alt="" width="864" height="486" loading="lazy" decoding="async" />
   </div>
-  <div class="mark"><RoutesMark /></div>
-  <div class="compare">
-    <p class="mono">Live on Solana devnet</p>
-    <ol class="route-list">
+
+  <div class="stream" data-stream>
+    <div class="rows">
       {
-        routes.map((route, i) => (
-          <li>
-            <h3>
-              <span class="mono">0{i + 1}</span>
-              {route.name}
-            </h3>
-            <p>{route.text}</p>
-            <dl>
-              <div>
-                <dt class="mono">Who decides</dt>
-                <dd>{route.decides}</dd>
-              </div>
-              <div>
-                <dt class="mono">Final</dt>
-                <dd>{route.final}</dd>
-              </div>
-            </dl>
-          </li>
+        rows.map((row, i) => (
+          <div class="row" style={`--i: ${i}`}>
+            {/* The second copy makes the loop seamless and is hidden from assistive tech. */}
+            {[0, 1].map((copy) => (
+              <ul
+                class="track"
+                aria-label={copy === 0 ? "Example markets" : undefined}
+                aria-hidden={copy === 1 ? "true" : undefined}
+              >
+                {row.map((question) => (
+                  <li class="pill">{question}</li>
+                ))}
+              </ul>
+            ))}
+          </div>
         ))
       }
-    </ol>
-    <p class="note">
-      On every route, if no answer is posted by the question’s deadline, anyone can post void. On the reviewed panel,
-      a reviewer allowed to overrule can still replace that void during the review window. More routes are planned,
-      and none of them is available yet.
-    </p>
+    </div>
+    <div class="wrap controls">
+      <button class="toggle" type="button" data-stream-toggle aria-label="Pause the example markets">
+        <StrokeIcon name="pause" class="when-playing" />
+        <StrokeIcon name="play" class="when-paused" />
+      </button>
+    </div>
   </div>
 </section>
 
 <style>
   .routes {
     display: grid;
-    gap: clamp(2rem, 4vw, 3rem);
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(2.5rem, 5vw, 4rem);
     padding-block: clamp(2rem, 5vw, 4rem) clamp(4rem, 10vw, 8rem);
+    overflow: hidden;
   }
 
-  .intro {
+  .copy {
     display: grid;
     gap: 1.25rem;
-    align-content: center;
+  }
+
+  /* The Routes mark's Still fills the space beside the copy on wide screens.
+     Narrower, the copy and the stream carry the section alone. */
+  .still {
+    display: none;
+  }
+
+  @media (min-width: 900px) {
+    .intro {
+      display: grid;
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+      gap: clamp(1.5rem, 4vw, 3rem);
+      align-items: center;
+    }
+
+    .still {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
   }
 
   h2 {
-    max-width: 16ch;
+    max-width: 18ch;
     font-size: clamp(2rem, 4.2vw, 3.25rem);
   }
 
@@ -92,121 +124,156 @@ const routes = [
     line-height: 1.4;
   }
 
-  .mark {
-    width: min(100%, 36rem);
-    justify-self: center;
-  }
-
-  .mono {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 400;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .compare {
+  .stream,
+  .rows {
     display: grid;
-    gap: 1.25rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.875rem;
   }
 
-  .route-list {
-    display: grid;
-    gap: 2.5rem;
+  /* The rows fade out at both edges of the page. The padding keeps the
+     pills' shadows inside the mask. */
+  .rows {
+    margin-block: -1.5rem;
+    padding-block: 1.5rem;
+    mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  }
+
+  .row {
+    display: flex;
+    width: max-content;
+    /* Each row starts at a different point, so the pills never line up. */
+    margin-left: calc(var(--i) * -7rem);
+  }
+
+  .track {
+    display: flex;
+    gap: 0.875rem;
     margin: 0;
-    padding: 0;
+    padding: 0 0.875rem 0 0;
     list-style: none;
   }
 
-  .route-list li {
+  .pill {
+    position: relative;
+    isolation: isolate;
+    padding: 0.875rem 1.5rem;
+    border-radius: var(--radius-pill);
+    background: rgb(255 255 255 / 0.6);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.8),
+      0 0 0 1px rgb(12 12 16 / 0.05),
+      0 1rem 2rem -1.5rem rgb(12 12 16 / 0.18);
+    font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  /* Light caught at one end of each pill, a different colour along the row. */
+  .pill::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: radial-gradient(60% 140% at 0% 0%, var(--tint), transparent 70%);
+    filter: blur(6px);
+    opacity: 0.7;
+  }
+
+  .pill:nth-child(5n + 1) {
+    --tint: var(--light-cyan);
+  }
+  .pill:nth-child(5n + 2) {
+    --tint: var(--light-lilac);
+  }
+  .pill:nth-child(5n + 3) {
+    --tint: var(--light-peach);
+  }
+  .pill:nth-child(5n + 4) {
+    --tint: var(--light-sky);
+  }
+  .pill:nth-child(5n + 5) {
+    --tint: var(--light-pink);
+  }
+
+  .controls {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .toggle {
     display: grid;
-    gap: 1rem;
-    align-content: start;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--ink);
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.6);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.8),
+      0 0 0 1px rgb(12 12 16 / 0.08);
+    color: var(--ink);
+    cursor: pointer;
+    transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
   }
 
-  h3 {
-    display: grid;
-    gap: 0.5rem;
-    font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+  .toggle:active {
+    transform: scale(0.94);
   }
 
-  .route-list p {
-    max-width: 44ch;
-    font-size: 1.0625rem;
+  .toggle :global(svg) {
+    grid-area: 1 / 1;
   }
 
-  dl {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
+  .toggle :global(.when-paused),
+  .stream.paused .toggle :global(.when-playing) {
+    visibility: hidden;
   }
 
-  dl div {
-    display: grid;
-    gap: 0.25rem;
-    align-content: start;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--hairline);
+  .stream.paused .toggle :global(.when-paused) {
+    visibility: visible;
   }
 
-  dd {
-    margin: 0;
-    font-size: 1.0625rem;
-    line-height: 1.35;
-  }
+  /* Each row drifts one copy's width, then repeats; the middle row runs the
+     other way. A loop like this needs a constant speed, so it is linear. */
+  @media (prefers-reduced-motion: no-preference) {
+    .row {
+      animation: drift calc(55s + var(--i) * 12s) linear infinite;
+    }
 
-  .note {
-    max-width: 60ch;
-    margin-top: 0.75rem;
-    font-size: 0.9375rem;
-  }
+    .row:nth-child(2) {
+      animation-direction: reverse;
+    }
 
-  @media (min-width: 600px) and (max-width: 899px) {
-    dl {
-      grid-template-columns: 1fr 1fr;
-      column-gap: 1.5rem;
+    .stream.paused .row,
+    .stream.offscreen .row {
+      animation-play-state: paused;
     }
   }
 
-  /* Side by side, the Routes line up row by row so each fact compares across. */
-  @media (min-width: 900px) {
-    .route-list {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      grid-template-rows: repeat(4, auto);
-      gap: 1rem clamp(1.5rem, 3vw, 2.5rem);
-    }
-
-    .route-list li {
-      grid-row: span 4;
-      grid-template-rows: subgrid;
-    }
-
-    dl {
-      grid-row: span 2;
-      grid-template-rows: subgrid;
+  @media (prefers-reduced-motion: reduce) {
+    .controls {
+      display: none;
     }
   }
 
-  /* Wide enough, the heading sits beside the mark on the page's 12 columns. */
-  @media (min-width: 1100px) {
-    .routes {
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      column-gap: 24px;
-    }
-
-    .intro {
-      grid-column: 1 / span 5;
-    }
-
-    .mark {
-      grid-column: 6 / -1;
-      width: 100%;
-    }
-
-    .compare {
-      grid-column: 1 / -1;
+  @keyframes drift {
+    to {
+      transform: translateX(-50%);
     }
   }
 </style>
+
+<script>
+  const stream = document.querySelector<HTMLElement>("[data-stream]")!;
+  const toggle = stream.querySelector<HTMLButtonElement>("[data-stream-toggle]")!;
+
+  // The rows only move while the section is on screen.
+  new IntersectionObserver(([entry]) => stream.classList.toggle("offscreen", !entry.isIntersecting)).observe(stream);
+
+  toggle.addEventListener("click", () => {
+    const paused = stream.classList.toggle("paused");
+    toggle.ariaLabel = `${paused ? "Play" : "Pause"} the example markets`;
+  });
+</script>
