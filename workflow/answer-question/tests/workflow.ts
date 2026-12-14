@@ -26,18 +26,18 @@ import { type Chain, getEventData, getForwarderReportInstruction, getStoredFile,
 type GatewayReply = 'stored' | { file: Uint8Array } | { status: number } | 'unreachable'
 
 /**
- * What a Panel member provider answers: a body with a status, or the error
+ * What a Panel member answers: a body with a status, or the error
  * CRE's Confidential HTTP raises instead. CRE reads an error message of the
  * form `Visibility:Origin:Code:detail` as a capability error with that code,
  * and any other message as a plain error.
  */
-export type ProviderReply = { body: unknown; status?: number } | { error: string }
+export type MemberReply = { body: unknown; status?: number } | { error: string }
 
 export type Replies = {
 	// The config's gateways, in order.
 	gateways?: Array<GatewayReply>
-	parallel?: ProviderReply
-	exa?: ProviderReply
+	parallel?: MemberReply
+	exa?: MemberReply
 	// The workflow owner and name the DON signs the report as.
 	workflow?: typeof WORKFLOW
 }
@@ -80,7 +80,7 @@ const base64 = (bytes: Uint8Array | string) => Buffer.from(bytes).toString('base
 
 type ConfidentialRequestInput = Parameters<NonNullable<ConfidentialHttpMock['sendRequest']>>[0]
 
-const respondWithProvider = (reply: ProviderReply) => {
+const respondWithMember = (reply: MemberReply) => {
 	if ('error' in reply) {
 		throw new Error(reply.error)
 	}
@@ -89,7 +89,7 @@ const respondWithProvider = (reply: ProviderReply) => {
 
 /**
  * Runs the workflow on the AttemptRequested event of `request`, a request
- * transaction, at the chain's time, with the gateways and Panel providers
+ * transaction, at the chain's time, with the gateways and Panel members
  * replying as given. Rejects if the run throws, as CRE then fails the run.
  */
 export const runWorkflow = async (
@@ -141,11 +141,11 @@ export const runWorkflow = async (
 		const url = input.request?.url
 		if (url === PARALLEL_DECISIONS_URL) {
 			parallelRequests.push(input)
-			return respondWithProvider(parallel)
+			return respondWithMember(parallel)
 		}
 		if (url === EXA_SEARCH_URL) {
 			exaRequests.push(input)
-			return respondWithProvider(exa)
+			return respondWithMember(exa)
 		}
 		throw new Error(`Unexpected Confidential HTTP URL: ${url}`)
 	}

@@ -79,8 +79,8 @@ A **Step** in which **Panel members** answer a **Question**, each on its own, an
 _Avoid_: Engine, model, oracle, AI
 
 **Panel member**:
-A model or service Opal offers for the **Panel** **Step**. The **Integrator** picks 1 to 5 open Panel members for a **Question**, or takes Opal's default set; closing a Panel member stops new Questions from picking it without affecting existing ones.
-_Avoid_: Provider, adapter, slot, voter
+A model or service Opal offers for the **Panel** **Step**. Each member occupies a numbered slot in the `Config` and is queried in the workflow through its adapter. The **Integrator** picks 1 to 5 open Panel members for a **Question**, or takes Opal's default set; closing a Panel member stops new Questions from picking it without affecting existing ones.
+_Avoid_: Provider, voter, engine, model
 
 **Independent panel**:
 The **Route** of the **Panel** alone. Its **Answer** is final as soon as it is posted, and nobody the **Integrator** names can change it.

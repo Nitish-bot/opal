@@ -36,14 +36,14 @@ import {
 	EXA_SEARCH_URL,
 	getChoiceResponse,
 	getExaChoiceResponse,
+	type MemberReply,
 	PARALLEL_DECISIONS_URL,
-	type ProviderReply,
 	type Replies,
 	type Run,
 	runWorkflow,
 } from './workflow'
 
-// The Vault DON secrets main.ts names for each provider's API key.
+// The Vault DON secrets main.ts names for each Panel member's API key.
 const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 const EXA_API_KEY_SECRET = 'exaApiKey'
 
@@ -149,8 +149,102 @@ const expectConfidentialHttpAuth = (
 	expect(Number(request?.timeout?.seconds)).toBe(PANEL_TIMEOUT_SECONDS)
 }
 
-describe("Parallel's replies", () => {
-	test('reports no Answer when Parallel says it is too early, and a second delivery of the event stops', async () => {
+type MemberSpec = {
+	name: string
+	membersMask: number
+	replyKey: 'parallel' | 'exa'
+	makeChoice: (choice: string, probability: number) => unknown
+	refusal: unknown
+	errorReply: MemberReply
+	malformedBody: unknown
+	missingProbabilityBody: unknown
+}
+
+const SINGLE_MEMBERS: Array<MemberSpec> = [
+	{
+		name: 'Parallel',
+		membersMask: 0b1,
+		replyKey: 'parallel',
+		makeChoice: getChoiceResponse,
+		refusal: REFUSAL_RESPONSE,
+		errorReply: { body: ERROR_RESPONSE, status: 500 },
+		malformedBody: { ...getChoiceResponse('1', 0.9), answers: {} },
+		missingProbabilityBody: {
+			...getChoiceResponse('1', 0.9),
+			answers: { outcome: { type: 'choice', choice: '1', probabilities: {} } },
+		},
+	},
+	{
+		name: 'Exa',
+		membersMask: 0b10,
+		replyKey: 'exa',
+		makeChoice: getExaChoiceResponse,
+		refusal: EXA_REFUSAL_RESPONSE,
+		errorReply: { body: { error: 'rate limited' }, status: 429 },
+		malformedBody: { results: [] },
+		missingProbabilityBody: {
+			...getExaChoiceResponse('1', 0.9),
+			decisions: { answers: { outcome: { type: 'choice', choice: '1', probabilities: {}, confidence: 0.9 } } },
+		},
+	},
+]
+
+for (const member of SINGLE_MEMBERS) {
+	const panel = {
+		attemptInterval: DEFAULT_ATTEMPT_INTERVAL,
+		minimumConfidence: MINIMUM_CONFIDENCE,
+		members: member.membersMask,
+		threshold: 1,
+	}
+	const withReply = (reply: MemberReply): Replies => ({ [member.replyKey]: reply })
+
+	describe(`${member.name}'s replies`, () => {
+		const NO_ANSWER_REPLIES: Array<[string, (spec: MemberSpec) => MemberReply, number?]> = [
+			['refuses', (spec) => ({ body: spec.refusal })],
+			['says unknown', (spec) => ({ body: spec.makeChoice('unknown', 0.95) })],
+			['picks below the minimum confidence', (spec) => ({ body: spec.makeChoice('1', 0.56) })],
+			// 0.66996 * 10_000 = 6699.6 floors to 6,699 bps, staying below a 6,700 bps minimum confidence.
+			['picks just below minimum confidence after flooring', (spec) => ({ body: spec.makeChoice('1', 0.66996) }), 6_700],
+		]
+		for (const [label, getReply, minimumConfidence = MINIMUM_CONFIDENCE] of NO_ANSWER_REPLIES) {
+			test(`reports no Answer when ${member.name} ${label}`, async () => {
+				const { chain, question } = await askAndRun(
+					{ panel: { ...panel, minimumConfidence } },
+					withReply(getReply(member)),
+				)
+				expectNoAnswer(chain, question)
+			})
+		}
+
+		// Minimum confidence of 5,700 bps and a pick at 0.57 becomes 5,700 bps and posts the Answer.
+		test(`answers when ${member.name} picks at the exact minimum confidence`, async () => {
+			const { chain, question } = await askAndRun({ panel }, withReply({ body: member.makeChoice('1', 0.57) }))
+			expect(chain.readQuestion(question).answer).toEqual(some(answer('Outcome', [1])))
+		})
+
+		const UNCOUNTED_REPLIES: Array<[string, (spec: MemberSpec) => MemberReply]> = [
+			['replies with an error status', (spec) => spec.errorReply],
+			['replies with a malformed body', (spec) => ({ body: spec.malformedBody })],
+			['replies with out-of-range probability', (spec) => ({ body: spec.makeChoice('1', 1.2) })],
+			// Number() would read "1.0" as Outcome 1, and "7" exceeds Outcome count; both are malformed choices.
+			["picks a key that isn't a valid criterion ('1.0')", (spec) => ({ body: spec.makeChoice('1.0', 0.9) })],
+			["picks a key that isn't a valid Outcome index ('7')", (spec) => ({ body: spec.makeChoice('7', 0.9) })],
+			['omits probability for the chosen Outcome', (spec) => ({ body: spec.missingProbabilityBody })],
+			['times out on a DON', () => ({ error: 'Public:System:DeadlineExceeded:the request timed out' })],
+			["can't be reached from a DON", () => ({ error: 'Public:System:Unavailable:no route to host' })],
+		]
+		for (const [label, getReply] of UNCOUNTED_REPLIES) {
+			test(`leaves the request uncounted when ${member.name} ${label}, so a new request can follow at once`, async () => {
+				const { chain, question } = await askAndRun({ panel }, withReply(getReply(member)))
+				expectUncountedRun(chain, question)
+				chain.requestAttempt(question)
+			})
+		}
+	})
+}
+
+describe("Parallel's edge cases", () => {
+	test('a second delivery of an answered request stops without calling the Panel', async () => {
 		const chain = await createChain()
 		const { question, request } = await askAndRequest(chain)
 		await runWorkflow(chain, request, { parallel: { body: getChoiceResponse('unknown', 0.9) } })
@@ -158,42 +252,10 @@ describe("Parallel's replies", () => {
 		expectStopped(await runWorkflow(chain, request))
 	})
 
-	const NO_ANSWER_REPLIES: Array<[string, ProviderReply]> = [
-		['refuses', { body: REFUSAL_RESPONSE }],
-		// Number() would read "1.0" as Outcome 1, but only "0" to "3" are criteria.
-		["picks a key that isn't a criterion", { body: getChoiceResponse('1.0', 0.9) }],
-		['picks with less than the minimum confidence', { body: getChoiceResponse('1', 0.56) }],
-	]
-	for (const [name, parallel] of NO_ANSWER_REPLIES) {
-		test(`reports no Answer when Parallel ${name}`, async () => {
-			const { chain, question } = await askAndRun({}, { parallel })
-			expectNoAnswer(chain, question)
-		})
-	}
-
-	// Minimum confidence of 5,700 bps and a pick at 0.57 becomes 5,700 bps and posts the Answer.
-	test('answers with a pick at the minimum confidence', async () => {
-		const { chain, question } = await askAndRun({}, { parallel: { body: getChoiceResponse('1', 0.57) } })
-		expect(chain.readQuestion(question).answer).toEqual(some(answer('Outcome', [1])))
-	})
-
-	// 0.66996 * 10_000 = 6699.6 floors to 6,699 bps, staying below a 6,700 bps minimum confidence.
-	test('floors probability to basis points instead of rounding up a pick just below minimum confidence', async () => {
-		const { chain, question } = await askAndRun(
-			{ panel: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: 6_700, members: 0b1, threshold: 1 } },
-			{ parallel: { body: getChoiceResponse('1', 0.66996) } },
-		)
-		expectNoAnswer(chain, question)
-	})
-
-	// A DON is expected to raise DeadlineExceeded or Unavailable when a provider
+	// A DON is expected to raise DeadlineExceeded or Unavailable when a Panel member
 	// times out or can't be reached. The simulator raises InvalidArgument with
 	// Go's error text for both.
-	const UNCOUNTED_REPLIES: Array<[string, ProviderReply]> = [
-		['replies with an error status', { body: ERROR_RESPONSE, status: 500 }],
-		["replies with a body that isn't a Decisions answer", { body: { ...getChoiceResponse('1', 0.9), answers: {} } }],
-		['times out on a DON', { error: 'Public:System:DeadlineExceeded:the request timed out' }],
-		["can't be reached from a DON", { error: 'Public:System:Unavailable:no route to host' }],
+	const SIMULATOR_FAILURES: Array<[string, MemberReply]> = [
 		[
 			'times out in the simulator',
 			{ error: 'Public:System:InvalidArgument:Post "https://parallel.test": context deadline exceeded' },
@@ -203,11 +265,10 @@ describe("Parallel's replies", () => {
 			{ error: 'Public:System:InvalidArgument:dial tcp 127.0.0.1:1: connect: connection refused' },
 		],
 	]
-	for (const [name, parallel] of UNCOUNTED_REPLIES) {
-		test(`leaves the request uncounted when Parallel ${name}, so a new request can follow at once`, async () => {
+	for (const [name, parallel] of SIMULATOR_FAILURES) {
+		test(`leaves the request uncounted when Parallel ${name}`, async () => {
 			const { chain, question } = await askAndRun({}, { parallel })
 			expectUncountedRun(chain, question)
-			chain.requestAttempt(question)
 		})
 	}
 
@@ -220,7 +281,7 @@ describe("Parallel's replies", () => {
 	})
 })
 
-describe("Exa's replies", () => {
+describe("Exa's payload and warnings", () => {
 	const exaOnlyPanel = {
 		attemptInterval: DEFAULT_ATTEMPT_INTERVAL,
 		minimumConfidence: MINIMUM_CONFIDENCE,
@@ -248,44 +309,13 @@ describe("Exa's replies", () => {
 		expect(run.logs).toMatch(/Cited: https:\/\/example\.com\/exa-result/)
 	})
 
-	const EXA_NO_ANSWER_REPLIES: Array<[string, ProviderReply]> = [
-		['refuses', { body: EXA_REFUSAL_RESPONSE }],
-		['says unknown', { body: getExaChoiceResponse('unknown', 0.95) }],
-		["picks a key that isn't an Outcome", { body: getExaChoiceResponse('1.0', 0.9) }],
-		['picks below the minimum confidence', { body: getExaChoiceResponse('1', 0.56) }],
-	]
-	for (const [name, exa] of EXA_NO_ANSWER_REPLIES) {
-		test(`reports no Answer when Exa ${name}`, async () => {
-			const { chain, question } = await askAndRun({ panel: exaOnlyPanel }, { exa })
-			expectNoAnswer(chain, question)
-		})
-	}
-
-	test('answers when Exa picks exactly at the minimum confidence', async () => {
+	test('leaves the request uncounted when Exa reports DECISIONS_UNAVAILABLE warning', async () => {
 		const { chain, question } = await askAndRun(
 			{ panel: exaOnlyPanel },
-			{ exa: { body: getExaChoiceResponse('1', 0.57) } },
+			{ exa: { body: { ...EXA_REFUSAL_RESPONSE, warnings: [{ code: 'DECISIONS_UNAVAILABLE', path: '/decisions' }] } } },
 		)
-		expect(chain.readQuestion(question).answer).toEqual(some(answer('Outcome', [1])))
+		expectUncountedRun(chain, question)
 	})
-
-	const EXA_UNCOUNTED_REPLIES: Array<[string, ProviderReply]> = [
-		['replies with an error status', { body: { error: 'rate limited' }, status: 429 }],
-		['replies with a malformed body', { body: { results: [] } }],
-		['replies with out-of-range probability', { body: getExaChoiceResponse('1', 1.2) }],
-		[
-			'reports DECISIONS_UNAVAILABLE warning',
-			{ body: { ...EXA_REFUSAL_RESPONSE, warnings: [{ code: 'DECISIONS_UNAVAILABLE', path: '/decisions' }] } },
-		],
-		['times out on a DON', { error: 'Public:System:DeadlineExceeded:the request timed out' }],
-		["can't be reached from a DON", { error: 'Public:System:Unavailable:no route to host' }],
-	]
-	for (const [name, exa] of EXA_UNCOUNTED_REPLIES) {
-		test(`leaves the request uncounted when Exa ${name}`, async () => {
-			const { chain, question } = await askAndRun({ panel: exaOnlyPanel }, { exa })
-			expectUncountedRun(chain, question)
-		})
-	}
 })
 
 describe('multi-member Panels', () => {

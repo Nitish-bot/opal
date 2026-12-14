@@ -64,19 +64,19 @@ type Config = z.infer<typeof configSchema>
 
 const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
 const EXA_API_KEY_SECRET = 'exaApiKey'
+const API_KEY_HEADER = 'x-api-key'
 
 type MemberEndpoint = {
 	url: string
 	secretKey: string
-	apiKeyHeader: string
 }
 
 const getMemberEndpoint = (config: Config, memberName: string): MemberEndpoint | undefined => {
 	switch (memberName) {
 		case PARALLEL_DECISIONS_MEMBER:
-			return { url: config.parallelDecisionsUrl, secretKey: PARALLEL_API_KEY_SECRET, apiKeyHeader: 'x-api-key' }
+			return { url: config.parallelDecisionsUrl, secretKey: PARALLEL_API_KEY_SECRET }
 		case EXA_DECISIONS_MEMBER:
-			return { url: config.exaSearchUrl, secretKey: EXA_API_KEY_SECRET, apiKeyHeader: 'x-api-key' }
+			return { url: config.exaSearchUrl, secretKey: EXA_API_KEY_SECRET }
 		default:
 			return undefined
 	}
@@ -159,7 +159,7 @@ const fetchBytes = (runtime: Runtime<Config>, url: string): Fetched => {
 
 /**
  * How a failed Confidential HTTP call to a Panel member translates, if it is a
- * timeout or unreachable provider. A DON is expected to raise
+ * timeout or unreachable Panel member. A DON is expected to raise
  * `DeadlineExceeded` and `Unavailable` for these. The simulator raises code 3,
  * InvalidArgument, for both, with Go's "context deadline exceeded" or
  * "connection refused" in the detail, so matching that text is a stopgap
@@ -183,7 +183,7 @@ const translatePanelError = (error: Error): PanelReply | undefined => {
  * their results, so CRE can run them concurrently. Each API key reaches its
  * request only through the header template, and the request goes in the raw
  * body, which isn't run through the template engine. Any failure other than a
- * timeout or unreachable provider, such as a missing Vault secret, throws so
+ * timeout or unreachable Panel member, such as a missing Vault secret, throws so
  * the run writes no report and the request can be renewed.
  */
 const askPanel = (runtime: Runtime<Config>, requests: Array<PanelMemberRequest>): Array<PanelReply> => {
@@ -204,7 +204,7 @@ const askPanel = (runtime: Runtime<Config>, requests: Array<PanelMemberRequest>)
 					bodyBytes: textEncoder.encode(JSON.stringify(body)),
 					headers: {
 						'content-type': 'application/json',
-						[endpoint.apiKeyHeader]: `{{.${endpoint.secretKey}}}`,
+						[API_KEY_HEADER]: `{{.${endpoint.secretKey}}}`,
 					},
 					timeout: `${PANEL_TIMEOUT_SECONDS}s`,
 				}),

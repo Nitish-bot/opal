@@ -50,6 +50,11 @@ pub struct Config {
 }
 
 impl Config {
+    /// Returns whether `slot` (`0..PANEL_MEMBER_SLOTS`) is set in `mask`.
+    pub fn is_slot_selected(mask: u32, slot: u8) -> bool {
+        (mask & (1u32 << slot)) != 0
+    }
+
     /// Validates a Panel member bitmask (1 to `MAX_PANEL_MEMBERS`, every bit
     /// pointing to a used and open slot) and returns how many members it selects.
     pub fn validate_panel_members(&self, mask: u32) -> Result<u8> {
@@ -59,7 +64,7 @@ impl Config {
             OpalError::InvalidPanelMembers
         );
         for slot in 0..PANEL_MEMBER_SLOTS {
-            if (mask & (1u32 << slot)) != 0 {
+            if Self::is_slot_selected(mask, slot) {
                 let member = &self.panel_members[slot as usize];
                 require!(
                     member.is_used() && member.open,

@@ -4,8 +4,8 @@
 
 use {
     crate::{
-        error::OpalError, time::add_seconds, Config, MemberPick, MAX_OUTCOME_COUNT,
-        SECONDS_PER_DAY, SECONDS_PER_HOUR,
+        error::OpalError, time::add_seconds, Config, MemberPick, MAX_BASIS_POINTS,
+        MAX_OUTCOME_COUNT, SECONDS_PER_DAY, SECONDS_PER_HOUR,
     },
     anchor_lang::prelude::*,
 };
@@ -33,7 +33,7 @@ pub const MIN_MINIMUM_CONFIDENCE: u16 = 5_100;
 
 /// Basis points.
 #[constant]
-pub const MAX_MINIMUM_CONFIDENCE: u16 = 10_000;
+pub const MAX_MINIMUM_CONFIDENCE: u16 = MAX_BASIS_POINTS;
 
 /// The Panel configuration on a Route with a Panel Step. A Question created
 /// without one gets Opal's defaults filled in at creation, so its Panel
@@ -86,15 +86,12 @@ impl PanelConfig {
     /// and a majority Threshold, checked against `config`.
     pub fn from_defaults(config: &Config) -> Result<Self> {
         let member_count = config.validate_panel_members(config.default_panel_members)?;
-        Self::new_checked(
-            PanelConfig {
-                attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
-                minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
-                members: config.default_panel_members,
-                threshold: Self::majority_threshold(member_count)?,
-            },
-            config,
-        )
+        Ok(PanelConfig {
+            attempt_interval: DEFAULT_ATTEMPT_INTERVAL,
+            minimum_confidence: DEFAULT_MINIMUM_CONFIDENCE,
+            members: config.default_panel_members,
+            threshold: Self::majority_threshold(member_count)?,
+        })
     }
 
     /// When an Attempt can next be requested, after one counted at
@@ -117,10 +114,7 @@ impl PanelConfig {
             match pick {
                 MemberPick::Outcome { index, confidence } => {
                     require!(*index < outcome_count, OpalError::InvalidReport);
-                    require!(
-                        *confidence <= MAX_MINIMUM_CONFIDENCE,
-                        OpalError::InvalidReport
-                    );
+                    require!(*confidence <= MAX_BASIS_POINTS, OpalError::InvalidReport);
                     if *confidence >= self.minimum_confidence {
                         let count = votes
                             .get_mut(*index as usize)

@@ -58,6 +58,23 @@ export const decodePanelMemberName = (bytes: ArrayLike<number>): string => {
 	return textDecoder.decode(end === -1 ? raw : raw.subarray(0, end))
 }
 
+/** Returns whether `slot` (`0..PANEL_MEMBER_SLOTS`) is set in `mask`. */
+export const isSlotSelected = (mask: number, slot: number) => ((mask >>> slot) & 1) !== 0
+
+/** Counts how many Panel member slots are set in `mask`. */
+export const countSelectedSlots = (mask: number) => {
+	let count = 0
+	for (let slot = 0; slot < PANEL_MEMBER_SLOTS; slot++) {
+		if (isSlotSelected(mask, slot)) {
+			count++
+		}
+	}
+	return count
+}
+
+/** Minimum majority Threshold for `memberCount` selected Panel members. */
+export const getMajorityThreshold = (memberCount: number) => Math.floor(memberCount / 2) + 1
+
 /** Resolves the selected slots of `mask` against the Config's member list in slot order. */
 export const getSelectedPanelMembers = (
 	mask: number,
@@ -65,7 +82,7 @@ export const getSelectedPanelMembers = (
 ): Array<SelectedPanelMember> => {
 	const selected: Array<SelectedPanelMember> = []
 	for (let slot = 0; slot < PANEL_MEMBER_SLOTS; slot++) {
-		if (((mask >>> slot) & 1) !== 0) {
+		if (isSlotSelected(mask, slot)) {
 			selected.push({ slot, name: decodePanelMemberName(panelMembers[slot]?.name ?? []) })
 		}
 	}

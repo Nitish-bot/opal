@@ -1,28 +1,26 @@
 // Exa Decisions API adapter (`exa-decisions`): sends a `/search` request with
 // `decisions` and maps Exa's reply into a `MemberPick`.
 import { z } from 'zod'
+import {
+	buildDecisionsCriteria,
+	DECISIONS_QUESTION_NAME,
+	DECISIONS_UNKNOWN_KEY,
+	decisionsAnswerSchema,
+	pickFromDecisionsAnswer,
+} from './decisions-choice'
 import type { QuestionView } from './opal'
 import type { MemberPick } from './opal-client/types/memberPick'
-import {
-	describeOutcome,
-	formatQuestionText,
-	getAskTimeIso,
-	getIsoDate,
-	getOutcomeIndex,
-	GUARD_INSTRUCTIONS,
-	type PanelMemberAdapter,
-	toBasisPoints,
-} from './panel'
+import { formatQuestionText, getAskTimeIso, getIsoDate, GUARD_INSTRUCTIONS, type PanelMemberAdapter } from './panel'
 import type { Specification } from './specification'
 
 export const EXA_DECISIONS_MEMBER = 'exa-decisions'
 
-const QUESTION_NAME = 'outcome'
-const UNKNOWN = 'unknown'
+// Top 10 web search results Exa's decision layer evaluates per question.
+const EXA_SEARCH_RESULTS = 10
 const UNKNOWN_CRITERION =
 	"The event has not concluded by today's date, or the evidence does not establish which Outcome happened."
 const EXA_DECISION_RULES =
-	`${GUARD_INSTRUCTIONS} Select ${UNKNOWN} if the event has not concluded by today's date, or if the ` +
+	`${GUARD_INSTRUCTIONS} Select ${DECISIONS_UNKNOWN_KEY} if the event has not concluded by today's date, or if the ` +
 	'evidence is insufficient to settle which Outcome happened.'
 
 const exaResponseSchema = z.object({
@@ -30,14 +28,7 @@ const exaResponseSchema = z.object({
 	warnings: z.array(z.object({ code: z.string(), path: z.string().optional() })).optional().default([]),
 	decisions: z.object({
 		answers: z.object({
-			[QUESTION_NAME]: z.discriminatedUnion('type', [
-				z.object({
-					type: z.literal('choice'),
-					choice: z.string(),
-					probabilities: z.record(z.string(), z.number().min(0).max(1)),
-				}),
-				z.object({ type: z.literal('refusal') }),
-			]),
+			[DECISIONS_QUESTION_NAME]: decisionsAnswerSchema,
 		}),
 	}),
 })
@@ -49,35 +40,28 @@ const exaResponseSchema = z.object({
  * `contents` is omitted so responses stay small while Exa still judges the top
  * results' highlights server-side.
  */
-export const buildExaRequest = (specification: Specification, question: QuestionView, now: Date) => {
-	const outcomeCriteria = Object.fromEntries(
-		specification.outcomes.map((outcome, index) => [String(index), describeOutcome(outcome)]),
-	)
-	return {
-		query: specification.title,
-		type: 'auto',
-		numResults: 10,
-		decisions: {
-			decisionPrompt: `Today is ${getIsoDate(now)}. Ask time: ${getAskTimeIso(question)}. ${EXA_DECISION_RULES}`,
-			questions: {
-				[QUESTION_NAME]: {
-					type: 'choice',
-					instructions: formatQuestionText(specification),
-					criteria: { ...outcomeCriteria, [UNKNOWN]: UNKNOWN_CRITERION },
-				},
+export const buildExaRequest = (specification: Specification, question: QuestionView, now: Date) => ({
+	query: specification.title,
+	type: 'auto',
+	numResults: EXA_SEARCH_RESULTS,
+	decisions: {
+		decisionPrompt: `Today is ${getIsoDate(now)}. Ask time: ${getAskTimeIso(question)}. ${EXA_DECISION_RULES}`,
+		questions: {
+			[DECISIONS_QUESTION_NAME]: {
+				type: 'choice',
+				instructions: formatQuestionText(specification),
+				criteria: buildDecisionsCriteria(specification, UNKNOWN_CRITERION),
 			},
 		},
-	}
-}
-
-export type ExaRequest = ReturnType<typeof buildExaRequest>
+	},
+})
 
 const parseExa = (body: string) => {
 	try {
 		const parsed = exaResponseSchema.safeParse(JSON.parse(body))
 		return parsed.success
 			? {
-					answer: parsed.data.decisions.answers[QUESTION_NAME],
+					answer: parsed.data.decisions.answers[DECISIONS_QUESTION_NAME],
 					results: parsed.data.results,
 					decisionsUnavailable: parsed.data.warnings.some(
 						(warning) => warning.code === 'DECISIONS_UNAVAILABLE' && warning.path === '/decisions',
@@ -105,16 +89,6 @@ export const exaDecisionsAdapter: PanelMemberAdapter = {
 		for (const result of exa.results) {
 			log(`Cited: ${result.url}`)
 		}
-		log(`${EXA_DECISIONS_MEMBER} answered ${JSON.stringify(exa.answer)}`)
-		const { answer } = exa
-		if (answer.type !== 'choice' || answer.choice === UNKNOWN) {
-			return { __kind: 'Unknown' }
-		}
-		const index = getOutcomeIndex(answer.choice, outcomeCount)
-		if (index === undefined) {
-			return { __kind: 'Unknown' }
-		}
-		const probability = answer.probabilities[answer.choice] ?? 0
-		return { __kind: 'Outcome', index, confidence: toBasisPoints(probability) }
+		return pickFromDecisionsAnswer(EXA_DECISIONS_MEMBER, exa.answer, outcomeCount, log)
 	},
 }

@@ -14,12 +14,16 @@ import {
 	MIN_ATTEMPT_INTERVAL,
 	MIN_MINIMUM_CONFIDENCE,
 	MIN_REVIEW_WINDOW,
-	PANEL_MEMBER_SLOTS,
 	Route,
 	type RouteConfig,
 	type RouteConfigArgs,
 } from '../opal-client'
-import { decodePanelMemberName, getSelectedPanelMembers } from '../opal'
+import {
+	countSelectedSlots,
+	decodePanelMemberName,
+	getMajorityThreshold,
+	getSelectedPanelMembers,
+} from '../opal'
 import { findRouteSettingsPda } from './addresses'
 
 export type RouteKind = RouteConfig['__kind']
@@ -85,16 +89,6 @@ const parseAddress = (values: FlagValues, flag: string) => {
 		throw new Error(`--${flag} must be an address`)
 	}
 	return address(value)
-}
-
-const countSetBits = (mask: number) => {
-	let count = 0
-	for (let slot = 0; slot < PANEL_MEMBER_SLOTS; slot++) {
-		if (((mask >>> slot) & 1) !== 0) {
-			count++
-		}
-	}
-	return count
 }
 
 /** Resolves a comma-separated list of Panel member names into a `u32` slot bitmask. */
@@ -163,11 +157,11 @@ export const STEPS = {
 							config,
 						)
 					: config.defaultPanelMembers
-			const memberCount = countSetBits(members)
+			const memberCount = countSelectedSlots(members)
 			if (memberCount < 1 || memberCount > MAX_PANEL_MEMBERS) {
 				throw new Error(`Panel members must select 1 to ${MAX_PANEL_MEMBERS} slots`)
 			}
-			const minThreshold = Math.floor(memberCount / 2) + 1
+			const minThreshold = getMajorityThreshold(memberCount)
 			const threshold = parseOptionalInteger(values, 'threshold', BigInt(minThreshold), BigInt(memberCount))
 			return {
 				attemptInterval: attemptInterval ?? DEFAULT_ATTEMPT_INTERVAL,

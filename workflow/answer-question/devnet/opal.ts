@@ -131,6 +131,9 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
  * the default Panel member, and initializes every Route's account with a Fee of
  * zero in one transaction.
  */
+// Default Panel member bitmask: slot 0 (`parallel-decisions`).
+const DEFAULT_PANEL_MEMBERS_MASK = 1 << 0
+
 export const initializeConfig = async (
 	solana: Solana,
 	upgradeAuthority: KeyPairSigner,
@@ -174,7 +177,7 @@ export const initializeConfig = async (
 		}),
 		await getSetDefaultPanelMembersInstructionAsync({
 			admin: upgradeAuthority,
-			defaultPanelMembers: 0b1,
+			defaultPanelMembers: DEFAULT_PANEL_MEMBERS_MASK,
 		}),
 		...initializeRouteSettingsInstructions,
 	])

@@ -52,6 +52,8 @@ pub const PANEL_MEMBER_NAME_LENGTH: u8 = 32;
 #[constant]
 pub const MAX_PANEL_MEMBERS: u8 = 5;
 
+pub(crate) const MAX_BASIS_POINTS: u16 = 10_000;
+
 pub(crate) const CONFIG_RESERVED_BYTES: usize = 64;
 
 pub(crate) const ROUTE_SETTINGS_RESERVED_BYTES: usize = 64;

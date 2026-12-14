@@ -31,7 +31,7 @@ pub fn handle_set_panel_member_open(
     );
     if !open {
         require!(
-            (config.default_panel_members & (1u32 << slot)) == 0,
+            !Config::is_slot_selected(config.default_panel_members, slot),
             OpalError::PanelMemberInDefaults
         );
     }

@@ -16,7 +16,7 @@ import {
 	getSetPanelMemberOpenInstructionAsync,
 	PANEL_MEMBER_SLOTS,
 } from '../opal-client'
-import { decodePanelMemberName, encodePanelMemberName } from '../opal'
+import { decodePanelMemberName, encodePanelMemberName, isSlotSelected } from '../opal'
 import { exitWithError, getRpcSubscriptionsUrl, readKeypair, SIGNER_OPTIONS } from './cli'
 import { connectToSolana } from './opal'
 import { resolvePanelMemberMask } from './routes'
@@ -81,7 +81,7 @@ if (command === 'list') {
 			continue
 		}
 		const status = member.open ? 'open' : 'closed'
-		const isDefault = ((config.defaultPanelMembers >>> slot) & 1) !== 0 ? ' (default)' : ''
+		const isDefault = isSlotSelected(config.defaultPanelMembers, slot) ? ' (default)' : ''
 		rows.push(`slot ${slot}: ${name} [${status}]${isDefault}`)
 	}
 	console.log(rows.length === 0 ? 'No Panel members registered' : rows.join('\n'))
