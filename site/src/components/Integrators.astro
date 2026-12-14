@@ -137,8 +137,7 @@ const examples = [
   }
 
   label:has(:focus-visible) {
-    --focus-ring: var(--paper);
-    outline: var(--focus-outline);
+    outline: var(--focus-width) solid var(--paper);
     outline-offset: 3px;
     border-radius: var(--radius-xs);
   }

@@ -32,7 +32,7 @@ Start from the ticket you were given: read it, and if it is a sub-issue, read it
 - **Type.** `--text-2xs` to `--text-4xl`, with `--text-lg` as the reading size, and three fluid roles: `--text-lead`, `--text-section` for section headings and `--text-page` for a page's heading.
 - **Space.** `--space-1` to `--space-12` in quarter rems, and the fluid gaps `--space-stack`, `--space-section-half`, `--space-section` and `--space-page-top`.
 - **Dimensions and radii.** `--wrap`, `--measure` for prose, `--logo-compact` for the docs logo, `--tap` for the smallest tap target, `--control` for buttons and disclosures, `--hairline-width`, and `--radius-xs` to `--radius-card`, `--radius-pill` and `--radius-round`.
-- **Motion and feedback.** `--ease`, the browser's ease written out, `--ease-out` for feedback and reveals, `--press-dim`, and `--focus-outline` with `--glow-light` for anything that draws its own focus ring.
+- **Motion and feedback.** `--ease`, the browser's ease written out, `--ease-out` for feedback and reveals, `--press-dim`, and `--focus-width`, `--focus-ring` and `--glow-light` for anything that draws its own focus ring. Write the ring's colour as `var(--focus-ring, var(--ink))` where the outline is drawn: a custom property that holds another resolves it where it is declared, so a section's `--focus-ring` wouldn't reach it.
 
 Add a token when a value is shared or names a decision. A fluid value tuned to one component's layout, the geometry of a piece of artwork, the colours inside an illustration such as the Glass panes, and a component's own glass recipe stay in that component, named at the top of its style when it has several parts, as in `Button.astro`. Prose spacing in `em` stays relative to its text.
 

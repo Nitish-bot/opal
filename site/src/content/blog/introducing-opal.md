@@ -1,6 +1,6 @@
 ---
 title: Introducing Opal
-description: A placeholder introduction to Opal, the programmable resolution engine for markets on Solana.
+description: Opal is a programmable resolution engine for markets on Solana. Create a question with your market, choose who answers it, and settle on the answer.
 date: 2026-12-14
 ---
 

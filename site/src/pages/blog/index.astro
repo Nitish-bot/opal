@@ -91,7 +91,7 @@ const posts = await getPosts();
   }
 
   h2 a:focus-visible::after {
-    outline: var(--focus-outline);
+    outline: var(--focus-width) solid var(--focus-ring, var(--ink));
     box-shadow: var(--glow-light);
   }
 

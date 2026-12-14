@@ -156,13 +156,15 @@
 }
 
 /* Focus is a glow of Light around a ring of the text colour, Ink by default.
-   Anything that draws its own ring uses --focus-outline and --glow-light. */
+   Anything that draws its own ring uses --focus-width, --focus-ring and
+   --glow-light. The ring's colour is read where it is drawn, so a section
+   can set --focus-ring for everything inside it. */
 :root {
-  --focus-outline: 2px solid var(--focus-ring, var(--ink));
+  --focus-width: 2px;
 }
 
 :focus-visible {
-  outline: var(--focus-outline);
+  outline: var(--focus-width) solid var(--focus-ring, var(--ink));
   outline-offset: 3px;
   box-shadow: var(--glow-light);
 }
