@@ -656,7 +656,8 @@ describe('Panel member management in the Config', () => {
 		const emptyName = new Uint8Array(PANEL_MEMBER_NAME_LENGTH)
 		const uppercaseName = encodePanelMemberName('Parallel')
 		const interiorZero = encodePanelMemberName('ab')
-		interiorZero[5] = 97 // 'a' after zero padding
+		// Place an ASCII letter after zero padding so the name has interior zero bytes.
+		interiorZero[5] = 'a'.charCodeAt(0)
 		for (const badName of [emptyName, uppercaseName, interiorZero]) {
 			expect(chain.getRefusal([await getAddPanelMemberInstructionAsync({ admin: chain.admin, name: badName })])).toBe(
 				OPAL_ERROR__INVALID_PANEL_MEMBER_NAME,

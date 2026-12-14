@@ -1,7 +1,7 @@
 use {
     crate::{
         error::OpalError, program::Opal, Config, ConfigParams, PanelMember, CONFIG_RESERVED_BYTES,
-        CONFIG_SEED,
+        CONFIG_SEED, PANEL_MEMBER_SLOTS,
     },
     anchor_lang::prelude::*,
     anchor_spl::token::TokenAccount,
@@ -43,7 +43,7 @@ pub fn handle_initialize_config(
 ) -> Result<()> {
     let config = &mut context.accounts.config;
     config.params = params;
-    config.panel_members = [PanelMember::default(); 32];
+    config.panel_members = [PanelMember::default(); PANEL_MEMBER_SLOTS as usize];
     config.default_panel_members = 0;
     config.bump = context.bumps.config;
     config.reserved = [0; CONFIG_RESERVED_BYTES];

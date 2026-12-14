@@ -35,8 +35,8 @@ pub const MAX_OUTCOME_COUNT: u8 = 32;
 pub const MIN_SPECIFICATION_LENGTH: u32 = 1;
 
 /// Byte length of the longest Specification file. Keeps the rendered question
-/// well under Parallel Decisions' 5,000-character limit after adding the guard
-/// prompt and formatting.
+/// well under Parallel Decisions' and Exa Decisions' 5,000-character limits
+/// after adding the guard prompt and formatting.
 #[constant]
 pub const MAX_SPECIFICATION_LENGTH: u32 = 3_200;
 

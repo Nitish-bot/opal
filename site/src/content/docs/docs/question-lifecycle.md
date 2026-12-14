@@ -48,13 +48,13 @@ A report for the open request closes the request, and `on_report` emits `ReportA
 
 Opal evaluates `AttemptResult.picks` onchain against the Question's `minimum_confidence` and `threshold`: it discards `Outcome` picks below `minimum_confidence`, counts remaining votes per Outcome, and checks whether any Outcome reaches `threshold`.
 
-- **An Outcome reaches `threshold` (or `UncountedRun` does not apply).** That Outcome is posted as the Answer, decided by `Panel`, at the current time, and the Attempt counts. On the Independent panel the Question becomes Resolved at once, with `final_at` set to that time. On the Reviewed panel it becomes Answered, with `final_at` set to that time plus the Review window. `on_report` emits `AnswerPosted`.
+- **An Outcome reaches `threshold`.** That Outcome is posted as the Answer, decided by `Panel`, at the current time, and the Attempt counts. On the Independent panel the Question becomes Resolved at once, with `final_at` set to that time. On the Reviewed panel it becomes Answered, with `final_at` set to that time plus the Review window. `on_report` emits `AnswerPosted`.
 - **No Outcome reaches `threshold`, and `max_votes + failed_count >= threshold` (or the report is `UncountedRun`).** Enough members failed that their picks could have reached the Threshold. Opal closes the request without counting an Attempt or moving the Attempt interval, so anyone can request a new Attempt at once. The Question stays Pending.
 - **No Outcome reaches `threshold` and `max_votes + failed_count < threshold` (or the report is `SpecificationRejected`).** Even if every failed member had picked the leading Outcome, the Threshold could not have been reached. The Attempt is counted and the Question stays Pending. The third counted Attempt without an Answer, `MAX_COUNTED_ATTEMPTS` in the IDL, posts Void, decided by `AttemptsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`.
 
 An Attempt counts only when Opal accepts a `SpecificationRejected` report or an `AttemptResult` whose picks either decide an Outcome or could not reach the Threshold even with the failed members. Counted Attempts are spaced by the Question's Attempt interval, which runs from the last counted Attempt only: neither a renewal nor an uncounted close moves it.
 
-A report of either kind for a Question that isn't Pending, for any request but the open one, or for a Pending Question at or after its Deadline succeeds, logs why and changes nothing, so the forwarder doesn't retry it. A Question on the Trusted attester never has an open request, so every report for one changes nothing.
+A report of any kind for a Question that isn't Pending, for any request but the open one, or for a Pending Question at or after its Deadline succeeds, logs why and changes nothing, so the forwarder doesn't retry it. A Question on the Trusted attester never has an open request, so every report for one changes nothing.
 
 ## 5. The Deadline
 

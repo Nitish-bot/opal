@@ -59,7 +59,6 @@ import {
 	type MemberPickArgs,
 	OPAL_PROGRAM_ADDRESS,
 	OpalEvent,
-	PANEL_MEMBER_NAME_LENGTH,
 	type PanelConfig,
 	type PanelConfigArgs,
 	parseCreateQuestionInstruction,
@@ -71,6 +70,7 @@ import {
 	ROUTE_SEED,
 	type SpecificationArgs,
 } from '../opal-client'
+import { encodePanelMemberName } from '../opal'
 import testCaller from '../../../anchor/target/idl/opal_test_caller.json'
 import forwarderStateFixture from './fixtures/devnet-mock-forwarder-state.json'
 import usdcMintFixture from './fixtures/devnet-usdc-mint.json'
@@ -150,16 +150,7 @@ export const DEFAULT_PANEL_CONFIG: PanelConfig = {
 	threshold: 1,
 }
 
-/** Encodes a Panel member name as a zero-padded 32-byte array. */
-export const encodePanelMemberName = (name: string): Uint8Array => {
-	const encoded = new TextEncoder().encode(name)
-	if (encoded.length > PANEL_MEMBER_NAME_LENGTH) {
-		throw new Error(`Panel member name "${name}" exceeds ${PANEL_MEMBER_NAME_LENGTH} bytes`)
-	}
-	const bytes = new Uint8Array(PANEL_MEMBER_NAME_LENGTH)
-	bytes.set(encoded)
-	return bytes
-}
+export { encodePanelMemberName }
 
 export const outcomePick = (index: number, confidence = 9_000): MemberPickArgs => ({
 	__kind: 'Outcome',

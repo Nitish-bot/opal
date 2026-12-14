@@ -57,7 +57,7 @@ pub mod opal {
 
     pub fn add_panel_member(
         context: Context<AddPanelMemberAccountConstraints>,
-        name: [u8; 32],
+        name: [u8; PANEL_MEMBER_NAME_LENGTH as usize],
     ) -> Result<()> {
         instructions::admin::add_panel_member::handle_add_panel_member(context, name)
     }

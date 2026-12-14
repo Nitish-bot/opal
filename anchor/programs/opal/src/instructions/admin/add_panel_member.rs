@@ -1,5 +1,5 @@
 use {
-    crate::{error::OpalError, Config, PanelMember, CONFIG_SEED},
+    crate::{error::OpalError, Config, PanelMember, CONFIG_SEED, PANEL_MEMBER_NAME_LENGTH},
     anchor_lang::prelude::*,
 };
 
@@ -19,7 +19,7 @@ pub struct AddPanelMemberAccountConstraints<'info> {
 /// Adds an open Panel member to the lowest unused slot in the Config.
 pub fn handle_add_panel_member(
     context: Context<AddPanelMemberAccountConstraints>,
-    name: [u8; 32],
+    name: [u8; PANEL_MEMBER_NAME_LENGTH as usize],
 ) -> Result<()> {
     PanelMember::validate_name(&name)?;
     let panel_members = &mut context.accounts.config.panel_members;

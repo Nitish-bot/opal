@@ -1,7 +1,7 @@
 use {
     crate::{
-        error::OpalError, CONFIG_RESERVED_BYTES, MAX_PANEL_MEMBERS, PANEL_MEMBER_SLOTS,
-        WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
+        error::OpalError, CONFIG_RESERVED_BYTES, MAX_PANEL_MEMBERS, PANEL_MEMBER_NAME_LENGTH,
+        PANEL_MEMBER_SLOTS, WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
     },
     anchor_lang::prelude::*,
 };
@@ -12,16 +12,16 @@ use {
 pub struct PanelMember {
     /// Non-empty ASCII slug (`a-z`, `0-9`, `-`), right-padded with zero bytes.
     /// An all-zero name marks an unused slot.
-    pub name: [u8; 32],
+    pub name: [u8; PANEL_MEMBER_NAME_LENGTH as usize],
     pub open: bool,
 }
 
 impl PanelMember {
     pub fn is_used(&self) -> bool {
-        self.name != [0; 32]
+        self.name != [0; PANEL_MEMBER_NAME_LENGTH as usize]
     }
 
-    pub fn validate_name(name: &[u8; 32]) -> Result<()> {
+    pub fn validate_name(name: &[u8; PANEL_MEMBER_NAME_LENGTH as usize]) -> Result<()> {
         require!(name[0] != 0, OpalError::InvalidPanelMemberName);
         let mut saw_zero = false;
         for &byte in name {
@@ -43,7 +43,7 @@ impl PanelMember {
 #[derive(InitSpace)]
 pub struct Config {
     pub params: ConfigParams,
-    pub panel_members: [PanelMember; 32],
+    pub panel_members: [PanelMember; PANEL_MEMBER_SLOTS as usize],
     pub default_panel_members: u32,
     pub bump: u8,
     pub reserved: [u8; CONFIG_RESERVED_BYTES],

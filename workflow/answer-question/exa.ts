@@ -5,20 +5,25 @@ import type { QuestionView } from './opal'
 import type { MemberPick } from './opal-client/types/memberPick'
 import {
 	describeOutcome,
+	formatQuestionText,
 	getAskTimeIso,
 	getIsoDate,
 	getOutcomeIndex,
 	GUARD_INSTRUCTIONS,
 	type PanelMemberAdapter,
 	toBasisPoints,
-	UNKNOWN,
-	UNKNOWN_CRITERION,
 } from './panel'
 import type { Specification } from './specification'
 
 export const EXA_DECISIONS_MEMBER = 'exa-decisions'
 
 const QUESTION_NAME = 'outcome'
+const UNKNOWN = 'unknown'
+const UNKNOWN_CRITERION =
+	"The event has not concluded by today's date, or the evidence does not establish which Outcome happened."
+const EXA_DECISION_RULES =
+	`${GUARD_INSTRUCTIONS} Select ${UNKNOWN} if the event has not concluded by today's date, or if the ` +
+	'evidence is insufficient to settle which Outcome happened.'
 
 const exaResponseSchema = z.object({
 	results: z.array(z.object({ url: z.string() })).optional().default([]),
@@ -52,11 +57,11 @@ export const buildExaRequest = (specification: Specification, question: Question
 		type: 'auto',
 		numResults: 10,
 		decisions: {
-			decisionPrompt: `Today is ${getIsoDate(now)}. Ask time: ${getAskTimeIso(question)}. ${GUARD_INSTRUCTIONS}`,
+			decisionPrompt: `Today is ${getIsoDate(now)}. Ask time: ${getAskTimeIso(question)}. ${EXA_DECISION_RULES}`,
 			questions: {
 				[QUESTION_NAME]: {
 					type: 'choice',
-					instructions: `${specification.title}\n\n${specification.rules}`,
+					instructions: formatQuestionText(specification),
 					criteria: { ...outcomeCriteria, [UNKNOWN]: UNKNOWN_CRITERION },
 				},
 			},

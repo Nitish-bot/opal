@@ -4,21 +4,26 @@ import { z } from 'zod'
 import type { QuestionView } from './opal'
 import type { MemberPick } from './opal-client/types/memberPick'
 import {
-	buildSharedInstructions,
 	describeOutcome,
+	formatQuestionText,
 	getAskTimeIso,
 	getIsoDate,
 	getOutcomeIndex,
+	GUARD_INSTRUCTIONS,
 	type PanelMemberAdapter,
 	toBasisPoints,
-	UNKNOWN,
-	UNKNOWN_CRITERION,
 } from './panel'
 import type { Specification } from './specification'
 
 export const PARALLEL_DECISIONS_MEMBER = 'parallel-decisions'
 
 const QUESTION_NAME = 'outcome'
+const UNKNOWN = 'unknown'
+const UNKNOWN_CRITERION =
+	'The event has not concluded by `today` in the state, or the evidence does not establish which Outcome happened.'
+const PARALLEL_INSTRUCTIONS_SUFFIX =
+	`${GUARD_INSTRUCTIONS} Select ${UNKNOWN} if the event has not concluded by \`today\` in the state, or if the ` +
+	'evidence is insufficient to settle which Outcome happened.'
 
 const decisionsResponseSchema = z.object({
 	answers: z.object({
@@ -54,7 +59,7 @@ export const buildDecisionsRequest = (specification: Specification, question: Qu
 		questions: {
 			[QUESTION_NAME]: {
 				type: 'choice',
-				instructions: buildSharedInstructions(specification),
+				instructions: `${formatQuestionText(specification)}\n\n${PARALLEL_INSTRUCTIONS_SUFFIX}`,
 				criteria: { ...outcomeCriteria, [UNKNOWN]: UNKNOWN_CRITERION },
 			},
 		},

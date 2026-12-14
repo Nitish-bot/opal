@@ -145,7 +145,7 @@ The tools in `workflow/answer-question/devnet/` run from `workflow/answer-questi
 
 ### Deploying Opal and Its Config
 
-After #125's redeploy, Opal upgrades in place at the same program ID, adding a migration instruction whenever an account layout changes. Both `Config` and `RouteSettings` end with 64-byte `reserved` arrays so new fields can shrink `reserved` without reallocating accounts.
+Opal upgrades in place at the same program ID, adding a migration instruction whenever an account layout changes. Both `Config` and `RouteSettings` end with 64-byte `reserved` arrays so new fields can shrink `reserved` without reallocating accounts.
 
 From `anchor/`, with the program's private key in `anchor/target/deploy/opal-keypair.json`:
 
