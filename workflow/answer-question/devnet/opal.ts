@@ -28,10 +28,12 @@ import {
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
 	findQuestionPda,
+	getAddPanelMemberInstructionAsync,
 	getCreateQuestionInstructionAsync,
 	getInitializeConfigInstructionAsync,
 	getInitializeRouteSettingsInstructionAsync,
 	getRequestAttemptInstruction,
+	getSetDefaultPanelMembersInstructionAsync,
 	isOpalError,
 	type Question,
 	QuestionState,
@@ -42,8 +44,10 @@ import {
 	type RouteConfigArgs,
 	type SpecificationArgs,
 } from '../opal-client'
+import { PARALLEL_DECISIONS_MEMBER } from '../decisions'
 import { ensureError } from '../errors'
-import { getMinimumConfidence, type QuestionView } from '../opal'
+import { EXA_ANSWER_MEMBER } from '../exa'
+import { encodePanelMemberName, type QuestionView } from '../opal'
 import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
 import { findRouteAccount, ROUTE_KINDS } from './routes'
 
@@ -93,18 +97,15 @@ export const connectToSolana = (rpcUrl: string, rpcSubscriptionsUrl: string) => 
 	return { rpc, sendTransaction, fund, createFundedSigner }
 }
 
-/** Fills the Attempt run's view of a Question, which the runner also reads, from the Kit client's. */
-export const getQuestionView = (question: Question): QuestionView => {
+/** Fills the ignore-check view of a Question, which the runner reads, from the Kit client's. */
+export const getQuestionView = (
+	question: Question,
+): Pick<QuestionView, 'pending' | 'openRequestNumber' | 'deadline'> => {
 	const attempts = unwrapOption(question.attempts)
-	const { route } = question
 	return {
 		pending: question.state === QuestionState.Pending,
 		openRequestNumber: attempts !== null && isSome(attempts.requestedAt) ? attempts.requestNumber : null,
-		askTime: question.askTime,
 		deadline: question.deadline,
-		outcomeCount: question.outcomeCount,
-		specification: question.specification,
-		minimumConfidence: getMinimumConfidence('panel' in route ? unwrapOption(route.panel) : null),
 	}
 }
 
@@ -125,11 +126,10 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
 }
 
 /**
- * Initializes Opal's Config and every Route's account, with a Fee of zero on
- * each Route, naming the upgrade authority as the Admin and its USDC account
- * as the treasury. The Config trusts reports that the mock forwarder delivers
- * through the forwarder state `forwarderState`, when the simulator's workflow
- * owner and the named workflow sent them.
+ * Initializes Opal's Config, registers `parallel-decisions` (slot 0) and
+ * `exa-answer` (slot 1) as open Panel members, sets `parallel-decisions` as the
+ * default Panel member, and initializes every Route's account with a Fee of
+ * zero in one transaction.
  */
 export const initializeConfig = async (
 	solana: Solana,
@@ -163,6 +163,18 @@ export const initializeConfig = async (
 				workflowOwner: SIMULATOR_WORKFLOW_OWNER,
 				workflowName: encodeWorkflowName(workflowName),
 			},
+		}),
+		await getAddPanelMemberInstructionAsync({
+			admin: upgradeAuthority,
+			name: encodePanelMemberName(PARALLEL_DECISIONS_MEMBER),
+		}),
+		await getAddPanelMemberInstructionAsync({
+			admin: upgradeAuthority,
+			name: encodePanelMemberName(EXA_ANSWER_MEMBER),
+		}),
+		await getSetDefaultPanelMembersInstructionAsync({
+			admin: upgradeAuthority,
+			defaultPanelMembers: 0b1,
 		}),
 		...initializeRouteSettingsInstructions,
 	])

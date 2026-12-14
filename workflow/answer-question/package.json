@@ -16,7 +16,8 @@
     "veto": "bun --env-file=../.env devnet/veto.ts",
     "attest": "bun --env-file=../.env devnet/attest.ts",
     "void-after-deadline": "bun --env-file=../.env devnet/void-after-deadline.ts",
-    "show-question": "bun --env-file=../.env devnet/show-question.ts"
+    "show-question": "bun --env-file=../.env devnet/show-question.ts",
+    "panel-members": "bun --env-file=../.env devnet/panel-members.ts"
   },
   "dependencies": {
     "@chainlink/cre-sdk": "1.23.0",

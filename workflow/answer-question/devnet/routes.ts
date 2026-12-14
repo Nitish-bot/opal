@@ -2,20 +2,24 @@
 import { type Address, address, type Instruction, isAddress, type TransactionSigner, unwrapOption } from '@solana/kit'
 import {
 	type AnswerArgs,
+	type Config,
 	DEFAULT_ATTEMPT_INTERVAL,
 	DEFAULT_MINIMUM_CONFIDENCE,
 	getAttestInstruction,
 	getVetoInstruction,
 	MAX_ATTEMPT_INTERVAL,
 	MAX_MINIMUM_CONFIDENCE,
+	MAX_PANEL_MEMBERS,
 	MAX_REVIEW_WINDOW,
 	MIN_ATTEMPT_INTERVAL,
 	MIN_MINIMUM_CONFIDENCE,
 	MIN_REVIEW_WINDOW,
+	PANEL_MEMBER_SLOTS,
 	Route,
 	type RouteConfig,
 	type RouteConfigArgs,
 } from '../opal-client'
+import { decodePanelMemberName, getSelectedPanelMembers } from '../opal'
 import { findRouteSettingsPda } from './addresses'
 
 export type RouteKind = RouteConfig['__kind']
@@ -48,8 +52,8 @@ type Step<Name extends StepName> = {
 	 * left out, or throws unless Opal would accept it. Its required flags are
 	 * given.
 	 */
-	parse: (values: FlagValues) => FieldOf<RouteConfigArgs, Name>
-	format: (config: FieldOf<RouteConfig, Name>) => string
+	parse: (values: FlagValues, config: Config) => FieldOf<RouteConfigArgs, Name>
+	format: (stepConfig: FieldOf<RouteConfig, Name>, config: Config) => string
 	// Builders, by name, of the instructions the Step adds, each signed by an address its Step configuration names.
 	actions: Record<string, (...args: never) => Instruction>
 }
@@ -83,13 +87,53 @@ const parseAddress = (values: FlagValues, flag: string) => {
 	return address(value)
 }
 
+const countSetBits = (mask: number) => {
+	let count = 0
+	for (let slot = 0; slot < PANEL_MEMBER_SLOTS; slot++) {
+		if (((mask >>> slot) & 1) !== 0) {
+			count++
+		}
+	}
+	return count
+}
+
+/** Resolves a comma-separated list of Panel member names into a `u32` slot bitmask. */
+export const resolvePanelMemberMask = (names: ReadonlyArray<string>, config: Config): number => {
+	if (names.length < 1 || names.length > MAX_PANEL_MEMBERS) {
+		throw new Error(`Panel members must list 1 to ${MAX_PANEL_MEMBERS} names`)
+	}
+	let mask = 0
+	for (const name of names) {
+		if (!name) {
+			throw new Error('Panel member names cannot be empty')
+		}
+		const slot = config.panelMembers.findIndex((member) => decodePanelMemberName(member.name) === name)
+		if (slot === -1) {
+			throw new Error(`Unknown Panel member "${name}"`)
+		}
+		if (!config.panelMembers[slot].open) {
+			throw new Error(`Panel member "${name}" at slot ${slot} is closed`)
+		}
+		const bit = (1 << slot) >>> 0
+		if ((mask & bit) !== 0) {
+			throw new Error(`Duplicate Panel member "${name}"`)
+		}
+		mask = (mask | bit) >>> 0
+	}
+	return mask
+}
+
 export const STEPS = {
 	panel: {
 		label: 'Panel',
-		flags: { 'attempt-interval': { type: 'string' }, 'minimum-confidence': { type: 'string' } },
-		// With neither flag, the Question stores no Panel configuration, so it
-		// follows Opal's defaults whenever they're read.
-		parse: (values) => {
+		flags: {
+			'attempt-interval': { type: 'string' },
+			'minimum-confidence': { type: 'string' },
+			members: { type: 'string' },
+			threshold: { type: 'string' },
+		},
+		// With no Panel flag, the Question omits PanelConfig so Opal fills its defaults at creation.
+		parse: (values, config) => {
 			const attemptInterval = parseOptionalInteger(
 				values,
 				'attempt-interval',
@@ -102,19 +146,45 @@ export const STEPS = {
 				BigInt(MIN_MINIMUM_CONFIDENCE),
 				BigInt(MAX_MINIMUM_CONFIDENCE),
 			)
-			if (attemptInterval === undefined && minimumConfidence === undefined) {
+			const membersFlag = readString(values, 'members')
+			const thresholdFlag = readString(values, 'threshold')
+			if (
+				attemptInterval === undefined &&
+				minimumConfidence === undefined &&
+				membersFlag === undefined &&
+				thresholdFlag === undefined
+			) {
 				return null
 			}
+			const members =
+				membersFlag !== undefined
+					? resolvePanelMemberMask(
+							membersFlag.split(',').map((name) => name.trim()),
+							config,
+						)
+					: config.defaultPanelMembers
+			const memberCount = countSetBits(members)
+			if (memberCount < 1 || memberCount > MAX_PANEL_MEMBERS) {
+				throw new Error(`Panel members must select 1 to ${MAX_PANEL_MEMBERS} slots`)
+			}
+			const minThreshold = Math.floor(memberCount / 2) + 1
+			const threshold = parseOptionalInteger(values, 'threshold', BigInt(minThreshold), BigInt(memberCount))
 			return {
 				attemptInterval: attemptInterval ?? DEFAULT_ATTEMPT_INTERVAL,
 				minimumConfidence: Number(minimumConfidence ?? DEFAULT_MINIMUM_CONFIDENCE),
+				members,
+				threshold: threshold === undefined ? minThreshold : Number(threshold),
 			}
 		},
-		format: (storedConfig) => {
-			const config = unwrapOption(storedConfig)
-			return config === null
-				? `Opal's defaults (attempt interval ${DEFAULT_ATTEMPT_INTERVAL} s, minimum confidence ${DEFAULT_MINIMUM_CONFIDENCE}%)`
-				: `attempt interval ${config.attemptInterval} s, minimum confidence ${config.minimumConfidence}%`
+		format: (storedConfig, config) => {
+			const panel = unwrapOption(storedConfig)
+			if (panel === null) {
+				return 'none'
+			}
+			const memberNames = getSelectedPanelMembers(panel.members, config.panelMembers)
+				.map(({ name, slot }) => name || `slot ${slot}`)
+				.join(', ')
+			return `attempt interval ${panel.attemptInterval} s, minimum confidence ${panel.minimumConfidence} bps, members [${memberNames}], threshold ${panel.threshold}`
 		},
 		actions: {},
 	},
@@ -206,7 +276,7 @@ const formatNames = (names: Array<string>) => `${names.slice(0, -1).join(', ')} 
  * flags, or throws unless the flags name a Route, fit its Steps, and parse
  * into Step configurations Opal accepts.
  */
-export const parseRouteConfig = (routeName: string | undefined, values: FlagValues): RouteConfigArgs => {
+export const parseRouteConfig = (routeName: string | undefined, values: FlagValues, config: Config): RouteConfigArgs => {
 	const kind = ROUTE_KINDS.find((routeKind) => ROUTES[routeKind].name === routeName)
 	if (kind === undefined) {
 		throw new Error(`--route must be ${formatNames(ROUTE_KINDS.map((routeKind) => ROUTES[routeKind].name))}`)
@@ -226,15 +296,15 @@ export const parseRouteConfig = (routeName: string | undefined, values: FlagValu
 			throw new Error(`--route ${routeName} needs --${missingFlag}, for its ${label} Step`)
 		}
 	}
-	const stepConfigs = Object.fromEntries(steps.map((name) => [name, getStep(name).parse(values)]))
+	const stepConfigs = Object.fromEntries(steps.map((name) => [name, getStep(name).parse(values, config)]))
 	// `ROUTES` lists every Step the variant carries, so these are its fields.
 	return { __kind: kind, ...stepConfigs } as RouteConfigArgs
 }
 
-const formatStepConfig = <Name extends StepName>(name: Name, route: RouteConfig) =>
+const formatStepConfig = <Name extends StepName>(name: Name, route: RouteConfig, config: Config) =>
 	// `ROUTES` lists only Steps the variant carries, so it has this field.
-	getStep(name).format((route as unknown as Record<Name, FieldOf<RouteConfig, Name>>)[name])
+	getStep(name).format((route as unknown as Record<Name, FieldOf<RouteConfig, Name>>)[name], config)
 
 /** A line for each of the Route's Steps, naming it and its Step configuration. */
-export const formatStepConfigs = (route: RouteConfig) =>
-	getSteps(route.__kind).map((name) => `${getStep(name).label} configuration: ${formatStepConfig(name, route)}`)
+export const formatStepConfigs = (route: RouteConfig, config: Config) =>
+	getSteps(route.__kind).map((name) => `${getStep(name).label} configuration: ${formatStepConfig(name, route, config)}`)
