@@ -265,16 +265,22 @@ export const addStepFlagOptions = <Options extends Record<string, unknown>>(askO
 
 const formatNames = (names: Array<string>) => `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
 
+/** Returns the Route a tool names by its `ask --route` value, or throws naming the Routes there are. */
+export const findRouteKind = (routeName: string | undefined, subject: string): RouteKind => {
+	const kind = ROUTE_KINDS.find((routeKind) => ROUTES[routeKind].name === routeName)
+	if (kind === undefined) {
+		throw new Error(`${subject} must be ${formatNames(ROUTE_KINDS.map((routeKind) => ROUTES[routeKind].name))}`)
+	}
+	return kind
+}
+
 /**
  * Returns the `RouteConfig` for `ask --route <routeName>` and the Steps'
  * flags, or throws unless the flags name a Route, fit its Steps, and parse
  * into Step configurations Opal accepts.
  */
 export const parseRouteConfig = (routeName: string | undefined, values: FlagValues, config: Config): RouteConfigArgs => {
-	const kind = ROUTE_KINDS.find((routeKind) => ROUTES[routeKind].name === routeName)
-	if (kind === undefined) {
-		throw new Error(`--route must be ${formatNames(ROUTE_KINDS.map((routeKind) => ROUTES[routeKind].name))}`)
-	}
+	const kind = findRouteKind(routeName, '--route')
 	const steps = getSteps(kind)
 	for (const name of STEP_NAMES.filter((stepName) => !steps.includes(stepName))) {
 		const { label, flags } = getStep(name)

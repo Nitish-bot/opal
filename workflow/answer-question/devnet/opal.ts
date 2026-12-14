@@ -1,7 +1,12 @@
 // Acts as Opal's Admin, as an Integrator and as an Attester on devnet, through
 // the Solana Kit client generated from Opal's IDL.
 import { CryptoHasher } from 'bun'
-import { getCreateAssociatedTokenIdempotentInstructionAsync, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token'
+import {
+	fetchMaybeToken,
+	findAssociatedTokenPda,
+	getCreateAssociatedTokenIdempotentInstructionAsync,
+	TOKEN_PROGRAM_ADDRESS,
+} from '@solana-program/token'
 import {
 	type Address,
 	address,
@@ -27,6 +32,7 @@ import {
 } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
+	fetchRouteSettings,
 	findQuestionPda,
 	getAddPanelMemberInstructionAsync,
 	getCreateQuestionInstructionAsync,
@@ -49,9 +55,34 @@ import { ensureError } from '../errors'
 import { EXA_DECISIONS_MEMBER } from '../exa'
 import { encodePanelMemberName, type QuestionView } from '../opal'
 import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
-import { findRouteAccount, ROUTE_KINDS } from './routes'
+import { findRouteAccount, ROUTE_KINDS, type RouteKind } from './routes'
 
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
+
+const USDC_DECIMALS = 6
+
+const BASE_UNITS_PER_USDC = 10n ** BigInt(USDC_DECIMALS)
+
+const USDC_AMOUNT = new RegExp(`^(\\d+)(?:\\.(\\d{1,${USDC_DECIMALS}}))?$`)
+
+/** Returns an amount of USDC in its base units, or throws unless it is a number of USDC with at most 6 decimals. */
+export const parseUsdc = (amount: string) => {
+	const match = USDC_AMOUNT.exec(amount)
+	if (match === null) {
+		throw new Error(`${amount} isn't an amount of USDC, such as 0.25`)
+	}
+	return BigInt(match[1] + (match[2] ?? '').padEnd(USDC_DECIMALS, '0'))
+}
+
+/** Writes an amount of USDC in base units as USDC, such as 0.25 or, for a balance that fell, -0.25. */
+export const formatUsdc = (baseUnits: bigint): string => {
+	if (baseUnits < 0n) {
+		return `-${formatUsdc(-baseUnits)}`
+	}
+	const fraction = (baseUnits % BASE_UNITS_PER_USDC).toString().padStart(USDC_DECIMALS, '0')
+	// Trims trailing zeros down to cents, so 0.1 USDC reads 0.10 and 1 USDC 1.00.
+	return `${baseUnits / BASE_UNITS_PER_USDC}.${fraction.replace(new RegExp(`0{1,${USDC_DECIMALS - 2}}$`), '')}`
+}
 
 // CRE's simulator always reports this workflow owner.
 const SIMULATOR_WORKFLOW_OWNER = new Uint8Array(20).fill(0xaa)
@@ -113,16 +144,30 @@ export const getQuestionView = (
 const encodeWorkflowName = (workflowName: string) =>
 	new TextEncoder().encode(new CryptoHasher('sha256').update(workflowName).digest('hex').slice(0, 10))
 
-const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Address) => {
-	await solana.sendTransaction(payer, [
-		await getCreateAssociatedTokenIdempotentInstructionAsync({ payer, owner, mint: DEVNET_USDC }),
-	])
+export const findUsdcAccount = async (owner: Address) => {
 	const [tokenAccount] = await findAssociatedTokenPda({
 		owner,
 		mint: DEVNET_USDC,
 		tokenProgram: TOKEN_PROGRAM_ADDRESS,
 	})
 	return tokenAccount
+}
+
+const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Address) => {
+	await solana.sendTransaction(payer, [
+		await getCreateAssociatedTokenIdempotentInstructionAsync({ payer, owner, mint: DEVNET_USDC }),
+	])
+	return findUsdcAccount(owner)
+}
+
+/** The Fee a Route's account holds, in the Fee mint's base units. */
+export const getRouteFee = async (solana: Solana, kind: RouteKind) =>
+	(await fetchRouteSettings(solana.rpc, await findRouteAccount(kind), { commitment: 'confirmed' })).data.params.fee
+
+/** The USDC a token account holds, in base units, or zero if it doesn't exist yet. */
+export const getUsdcBalance = async (solana: Solana, tokenAccount: Address) => {
+	const account = await fetchMaybeToken(solana.rpc, tokenAccount, { commitment: 'confirmed' })
+	return account.exists ? account.data.amount : 0n
 }
 
 /**

@@ -22,14 +22,23 @@
 import { parseArgs } from 'node:util'
 import { TurboFactory } from '@ardrive/turbo-sdk'
 import { CryptoHasher } from 'bun'
-import { createKeyPairSignerFromBytes } from '@solana/kit'
+import { TOKEN_ERROR__INSUFFICIENT_FUNDS } from '@solana-program/token'
+import { createKeyPairSignerFromBytes, isSolanaError, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM } from '@solana/kit'
 import { getBase58Decoder } from '@solana/codecs'
 import { type Config, fetchConfig, findConfigPda, MAX_SPECIFICATION_LENGTH } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
-import { connectToSolana, createQuestion, getDeadlineRefusal } from './opal'
-import { addStepFlagOptions, parseRouteConfig } from './routes'
+import {
+	connectToSolana,
+	createQuestion,
+	findUsdcAccount,
+	formatUsdc,
+	getDeadlineRefusal,
+	getRouteFee,
+	getUsdcBalance,
+} from './opal'
+import { addStepFlagOptions, parseRouteConfig, ROUTES } from './routes'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
@@ -109,6 +118,18 @@ const getRouteConfig = (config: Config) => {
 	}
 }
 
+/**
+ * Whether a creation failed with the Token Program's `InsufficientFunds`,
+ * which Opal's Fee transfer raises as the creation instruction's custom
+ * error. A preflight refusal wraps it, and a refusal on execution is it.
+ */
+const isInsufficientFunds = (thrownObject: unknown) =>
+	[thrownObject, thrownObject instanceof Error ? thrownObject.cause : undefined].some(
+		(error) =>
+			isSolanaError(error, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) &&
+			error.context.code === TOKEN_ERROR__INSUFFICIENT_FUNDS,
+	)
+
 /** Uploads the file through Turbo, signed with the private key in `keypair`, and returns its Arweave transaction ID. */
 const uploadToArweave = async (keypair: Uint8Array, file: Uint8Array) => {
 	const turbo = TurboFactory.authenticated({ privateKey: getBase58Decoder().decode(keypair), token: 'solana' })
@@ -170,17 +191,53 @@ const ask = async (path: string) => {
 	}
 	// Refresh Config after gateway polling in case the Admin updated the treasury meanwhile.
 	const { data: currentConfig } = await fetchConfig(solana.rpc, configAddress)
-	const question = await createQuestion(solana, integrator, currentConfig.params.treasury, {
-		specification: {
-			arweaveTransactionId,
-			length: file.length,
-			sha256: new CryptoHasher('sha256').update(file).digest(),
-		},
-		outcomeCount: specification.outcomes.length,
-		...times,
-		route,
-	})
+	const { treasury } = currentConfig.params
+	const payerTokenAccount = await findUsdcAccount(integrator.address)
+	const getBalances = () =>
+		Promise.all([getUsdcBalance(solana, payerTokenAccount), getUsdcBalance(solana, treasury)])
+	const [payerBefore, treasuryBefore] = await getBalances()
+	const getFee = () => getRouteFee(solana, route.__kind)
+	const routeLabel = ROUTES[route.__kind].label
+	let question: Awaited<ReturnType<typeof createQuestion>>
+	try {
+		question = await createQuestion(solana, integrator, treasury, {
+			specification: {
+				arweaveTransactionId,
+				length: file.length,
+				sha256: new CryptoHasher('sha256').update(file).digest(),
+			},
+			outcomeCount: specification.outcomes.length,
+			...times,
+			route,
+		})
+	} catch (thrownObject) {
+		// Opal refuses a payer short of the Fee through the Token Program's
+		// error, which names neither. The System Program's error 1 shares its
+		// code, so the balance must be short too. If these reads fail, the
+		// creation's own error wins.
+		if (!isInsufficientFunds(thrownObject)) {
+			throw thrownObject
+		}
+		const reads = await Promise.all([getFee(), getBalances()]).catch(() => undefined)
+		if (reads === undefined) {
+			throw thrownObject
+		}
+		const [fee, [payerBalance]] = reads
+		if (payerBalance < fee) {
+			return exitWithError(
+				`Opal refused the creation: the payer's USDC account ${payerTokenAccount} holds ${formatUsdc(payerBalance)} USDC, less than the ${routeLabel}'s Fee of ${formatUsdc(fee)} USDC`,
+			)
+		}
+		throw thrownObject
+	}
 	console.log(`Created Question ${question}`)
+	// Reports what moved rather than the Fee alone, so a run shows the Fee
+	// reached the treasury. Another payer's Question created meanwhile also
+	// moves the treasury's balance.
+	const [[payerAfter, treasuryAfter], fee] = await Promise.all([getBalances(), getFee()])
+	console.log(
+		`The ${routeLabel}'s Fee is ${formatUsdc(fee)} USDC: ${formatUsdc(payerBefore - payerAfter)} USDC left the payer's account ${payerTokenAccount}, and the treasury ${treasury} gained ${formatUsdc(treasuryAfter - treasuryBefore)} USDC`,
+	)
 }
 
 if (positionals.length !== 1) {

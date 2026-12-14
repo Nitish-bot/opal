@@ -1,5 +1,5 @@
 {
-  "address": "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji",
+  "address": "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j",
   "metadata": {
     "name": "opal",
     "version": "0.1.0",
@@ -274,7 +274,7 @@
         },
         {
           "name": "program",
-          "address": "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji"
+          "address": "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j"
         },
         {
           "name": "program_data"

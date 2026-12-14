@@ -62,7 +62,7 @@ export type InitializeConfigInstruction<
   TAccountUpgradeAuthority extends string | AccountMeta<string> = string,
   TAccountConfig extends string | AccountMeta<string> = string,
   TAccountProgram extends string | AccountMeta<string> =
-    "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji",
+    "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j",
   TAccountProgramData extends string | AccountMeta<string> = string,
   TAccountTreasury extends string | AccountMeta<string> = string,
   TAccountSystemProgram extends string | AccountMeta<string> =
@@ -250,7 +250,7 @@ export async function getInitializeConfigInstructionAsync<
   }
   if (!accounts.program.value) {
     accounts.program.value =
-      "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji" as Address<"9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji">;
+      "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j" as Address<"BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j">;
   }
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
@@ -415,7 +415,7 @@ export function getInitializeConfigInstruction<
   // Resolve default values.
   if (!accounts.program.value) {
     accounts.program.value =
-      "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji" as Address<"9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji">;
+      "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j" as Address<"BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j">;
   }
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
