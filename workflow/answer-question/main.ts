@@ -26,12 +26,15 @@ import {
 import type { Address } from '@solana/addresses'
 import { getBase58Decoder } from '@solana/codecs'
 import { z } from 'zod'
-import { type AttemptRunMeans, type PanelReply, runAttempt } from './attempt-run'
+import { type AttemptRunMeans, runAttempt } from './attempt-run'
 import { type Fetched, NO_FILE_STATUSES } from './arweave'
-import { DECISIONS_TIMEOUT_SECONDS, type DecisionsRequest } from './decisions'
+import { PARALLEL_DECISIONS_MEMBER } from './decisions'
 import { ensureError } from './errors'
+import { EXA_DECISIONS_MEMBER } from './exa'
 import {
 	type AttemptRequested,
+	type Config as OpalConfigAccount,
+	decodeConfigAccount,
 	decodeQuestionAccount,
 	Opal,
 	type Question,
@@ -39,7 +42,8 @@ import {
 	type Report,
 	reportCodec,
 } from './generated/Opal'
-import { getMinimumConfidence, getReceiverAccounts, type QuestionView } from './opal'
+import { getReceiverAccounts, getSelectedPanelMembers, type QuestionView } from './opal'
+import { PANEL_TIMEOUT_SECONDS, type PanelMemberRequest, type PanelReply } from './panel'
 
 const configSchema = z.object({
 	chainSelectorName: z.literal('solana-devnet'),
@@ -53,12 +57,30 @@ const configSchema = z.object({
 	// Tried in order until one serves the Specification.
 	arweaveGateways: z.array(z.string()).nonempty(),
 	parallelDecisionsUrl: z.string(),
+	exaSearchUrl: z.string(),
 })
 
 type Config = z.infer<typeof configSchema>
 
-/** The Vault DON secret holding the Parallel API key. */
 const PARALLEL_API_KEY_SECRET = 'parallelApiKey'
+const EXA_API_KEY_SECRET = 'exaApiKey'
+const API_KEY_HEADER = 'x-api-key'
+
+type MemberEndpoint = {
+	url: string
+	secretKey: string
+}
+
+const getMemberEndpoint = (config: Config, memberName: string): MemberEndpoint | undefined => {
+	switch (memberName) {
+		case PARALLEL_DECISIONS_MEMBER:
+			return { url: config.parallelDecisionsUrl, secretKey: PARALLEL_API_KEY_SECRET }
+		case EXA_DECISIONS_MEMBER:
+			return { url: config.exaSearchUrl, secretKey: EXA_API_KEY_SECRET }
+		default:
+			return undefined
+	}
+}
 
 // CRE refuses a Solana write without a compute limit. This is the most the
 // simulator allows, leaving room for the real forwarder, which recovers a
@@ -73,9 +95,10 @@ const getSolanaClient = (config: Config) =>
 
 const getOpal = (config: Config) => new Opal(getSolanaClient(config))
 
-/** Fills the Attempt run's view of a Question from the bindings'. */
-const getQuestionView = (question: Question): QuestionView => {
+/** Fills the Attempt run's view of a Question from the bindings' Question and Config. */
+const getQuestionView = (question: Question, opalConfig: OpalConfigAccount): QuestionView => {
 	const { attempts, route } = question
+	const panel = 'panel' in route ? route.panel : null
 	return {
 		pending: question.state === QuestionState.Pending,
 		openRequestNumber: attempts !== null && attempts.requestedAt !== null ? attempts.requestNumber : null,
@@ -83,12 +106,11 @@ const getQuestionView = (question: Question): QuestionView => {
 		deadline: question.deadline,
 		outcomeCount: question.outcomeCount,
 		specification: question.specification,
-		minimumConfidence: getMinimumConfidence('panel' in route ? route.panel : null),
+		members: panel === null ? [] : getSelectedPanelMembers(panel.members, opalConfig.panelMembers),
 	}
 }
 
-/** Reads a Question with CRE's Solana read. */
-const readQuestion = (runtime: Runtime<Config>, address: Address) => {
+const getRawAccountBytes = (runtime: Runtime<Config>, address: Address, label: string) => {
 	const reply = getSolanaClient(runtime.config)
 		.getAccountInfoWithOpts(runtime, {
 			account: bytesToBase64(solanaAddressToBytes(address)),
@@ -96,9 +118,16 @@ const readQuestion = (runtime: Runtime<Config>, address: Address) => {
 		})
 		.result()
 	if (reply.value?.data?.body.case !== 'raw') {
-		throw new Error(`Question ${address} has no account data`)
+		throw new Error(`${label} ${address} has no account data`)
 	}
-	return getQuestionView(decodeQuestionAccount(reply.value.data.body.value))
+	return reply.value.data.body.value
+}
+
+/** Reads a Question and Opal's Config with CRE's Solana read. */
+const readQuestion = (runtime: Runtime<Config>, address: Address) => {
+	const questionBytes = getRawAccountBytes(runtime, address, 'Question')
+	const configBytes = getRawAccountBytes(runtime, runtime.config.opalConfig as Address, 'Config')
+	return getQuestionView(decodeQuestionAccount(questionBytes), decodeConfigAccount(configBytes))
 }
 
 // Nodes that hear 404 from a gateway and nodes that hear 410 agree that it
@@ -129,8 +158,8 @@ const fetchBytes = (runtime: Runtime<Config>, url: string): Fetched => {
 }
 
 /**
- * How a failed Confidential HTTP call to Parallel translates, if it is a
- * timeout or an unreachable Parallel. A DON is expected to raise
+ * How a failed Confidential HTTP call to a Panel member translates, if it is a
+ * timeout or unreachable Panel member. A DON is expected to raise
  * `DeadlineExceeded` and `Unavailable` for these. The simulator raises code 3,
  * InvalidArgument, for both, with Go's "context deadline exceeded" or
  * "connection refused" in the detail, so matching that text is a stopgap
@@ -150,40 +179,54 @@ const translatePanelError = (error: Error): PanelReply | undefined => {
 }
 
 /**
- * Makes one Parallel Decisions call through Confidential HTTP. The API key
- * reaches the request only through the header template, and the request goes
- * in the raw body, which isn't run through the template engine. Any failure
- * other than a timeout or an unreachable Parallel, such as a missing Vault
- * secret, throws, so the run writes no report and the request can be renewed.
+ * Starts all Panel members' Confidential HTTP calls before awaiting any of
+ * their results, so CRE can run them concurrently. Each API key reaches its
+ * request only through the header template, and the request goes in the raw
+ * body, which isn't run through the template engine. Any failure other than a
+ * timeout or unreachable Panel member, such as a missing Vault secret, throws so
+ * the run writes no report and the request can be renewed.
  */
-const askParallel = (runtime: Runtime<Config>, request: DecisionsRequest): PanelReply => {
-	let response
-	try {
-		response = new ConfidentialHTTPClient()
-			.sendRequest(runtime, {
-				vaultDonSecrets: [{ key: PARALLEL_API_KEY_SECRET }],
+const askPanel = (runtime: Runtime<Config>, requests: Array<PanelMemberRequest>): Array<PanelReply> => {
+	const client = new ConfidentialHTTPClient()
+	const textEncoder = new TextEncoder()
+	const pending = requests.map(({ memberName, body }) => {
+		const endpoint = getMemberEndpoint(runtime.config, memberName)
+		if (endpoint === undefined) {
+			throw new Error(`No Confidential HTTP endpoint configured for Panel member ${memberName}`)
+		}
+		return {
+			memberName,
+			handle: client.sendRequest(runtime, {
+				vaultDonSecrets: [{ key: endpoint.secretKey }],
 				request: httpRequest({
-					url: runtime.config.parallelDecisionsUrl,
+					url: endpoint.url,
 					method: 'POST',
-					bodyBytes: new TextEncoder().encode(JSON.stringify(request)),
+					bodyBytes: textEncoder.encode(JSON.stringify(body)),
 					headers: {
 						'content-type': 'application/json',
-						'x-api-key': `{{.${PARALLEL_API_KEY_SECRET}}}`,
+						[API_KEY_HEADER]: `{{.${endpoint.secretKey}}}`,
 					},
-					timeout: `${DECISIONS_TIMEOUT_SECONDS}s`,
+					timeout: `${PANEL_TIMEOUT_SECONDS}s`,
 				}),
-			})
-			.result()
-	} catch (thrownObject) {
-		const error = ensureError(thrownObject)
-		const reply = translatePanelError(error)
-		if (reply === undefined) {
-			throw error
+			}),
 		}
-		runtime.log(`The Confidential HTTP call failed: ${error.message}`)
-		return reply
-	}
-	return ok(response) ? { kind: 'reply', body: text(response) } : { kind: 'status', status: response.statusCode }
+	})
+
+	return pending.map(({ memberName, handle }) => {
+		let response
+		try {
+			response = handle.result()
+		} catch (thrownObject) {
+			const error = ensureError(thrownObject)
+			const reply = translatePanelError(error)
+			if (reply === undefined) {
+				throw error
+			}
+			runtime.log(`${memberName} Confidential HTTP call failed: ${error.message}`)
+			return reply
+		}
+		return ok(response) ? { kind: 'reply', body: text(response) } : { kind: 'status', status: response.statusCode }
+	})
 }
 
 /**
@@ -219,7 +262,7 @@ const onAttemptRequested = async (runtime: Runtime<Config>, { data: event }: Sol
 		// DON time, which every node agrees on.
 		now: () => runtime.now(),
 		fetchBytes: async (url) => fetchBytes(runtime, url),
-		askPanel: async (request) => askParallel(runtime, request),
+		askPanel: async (requests) => askPanel(runtime, requests),
 		log: (message) => runtime.log(message),
 	}
 	const report = await runAttempt(means, runtime.config.arweaveGateways, event)

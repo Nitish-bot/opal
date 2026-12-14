@@ -23,14 +23,14 @@ The Question's creator, state and Route come first in the account, so an indexer
 | Field | What it holds |
 | --- | --- |
 | `state` | `Pending`, `Answered` or `Resolved` |
-| `route` | The `RouteConfig` the Question was created with: `IndependentPanel`, `ReviewedPanel` or `TrustedAttester`, with the configuration of each of its Steps. A `panel` of `None` means Opal's current defaults |
+| `route` | The `RouteConfig` the Question was created with: `IndependentPanel`, `ReviewedPanel` or `TrustedAttester`, with the configuration of each of its Steps. On a Route with the Panel, `panel` holds the fixed `PanelConfig` (with Opal's defaults filled in at creation if `None` was passed) |
 | `answer` | Empty while Pending. After that, `Outcome` with the index of the Outcome that is the Answer, counted from 0 in the Specification's order, or `Void` |
 | `decided_by` | Who or what decided the Answer, a `Decider` listed [below](#who-decided-the-answer) |
 | `posted_at` | When the Answer was posted, in Unix seconds |
 | `final_at` | Empty while Pending. After that, when the Answer becomes final, in Unix seconds |
 | `attempts` | On a Route with the Panel, counted Attempts, the latest request number, when the open request was made and when the last Attempt was counted. Empty on the Trusted attester |
 
-The `AnswerPosted` event carries the same `answer`, with the Question's address and `decided_by`. On a Route with the Panel, `ReportAccepted` is emitted for every report Opal accepts for a Question's open Attempt request, with the Question's address and the `Report`: an `AttemptResult`, with the request number and the Answer byte, which counted an Attempt, or an `UncountedRun`, with the request number alone, after which anyone can request a new Attempt at once.
+The `AnswerPosted` event carries the same `answer`, with the Question's address and `decided_by`. On a Route with the Panel, `ReportAccepted` is emitted for every report Opal accepts for a Question's open Attempt request, with the Question's address and the `Report`: an `AttemptResult` carrying the request number and every selected Panel member's `MemberPick`, a `SpecificationRejected` carrying the request number alone, or an `UncountedRun` carrying the request number alone.
 
 ## When to settle
 

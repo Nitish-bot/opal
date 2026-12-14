@@ -28,7 +28,7 @@ pub struct CreateQuestionAccountConstraints<'info> {
     pub question: Account<'info, Question>,
 
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
-    pub config: Account<'info, Config>,
+    pub config: Box<Account<'info, Config>>,
 
     /// The account of the Question's Route, which holds its Fee. Opal creates
     /// each at the PDA for its Route, so the handler only checks which Route
@@ -64,7 +64,7 @@ pub fn handle_create_question(
     question_config: QuestionConfig,
     route: RouteConfig,
 ) -> Result<()> {
-    let route = RouteConfig::new_checked(route)?;
+    let route = RouteConfig::new_checked(route, &context.accounts.config)?;
     require!(
         (MIN_OUTCOME_COUNT..=MAX_OUTCOME_COUNT).contains(&question_config.outcome_count),
         OpalError::InvalidOutcomeCount

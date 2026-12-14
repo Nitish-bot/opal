@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from "./addPanelMember";
 export * from "./attest";
 export * from "./createQuestion";
 export * from "./finalize";
@@ -14,6 +15,8 @@ export * from "./initializeRouteSettings";
 export * from "./onReport";
 export * from "./overrule";
 export * from "./requestAttempt";
+export * from "./setDefaultPanelMembers";
+export * from "./setPanelMemberOpen";
 export * from "./updateConfig";
 export * from "./updateRouteSettings";
 export * from "./veto";

@@ -10,6 +10,10 @@ import {
   combineCodec,
   getStructDecoder,
   getStructEncoder,
+  getU16Decoder,
+  getU16Encoder,
+  getU32Decoder,
+  getU32Encoder,
   getU64Decoder,
   getU64Encoder,
   getU8Decoder,
@@ -21,9 +25,8 @@ import {
 
 /**
  * The Panel configuration on a Route with a Panel Step. A Question created
- * without one stores none, and gets `DEFAULT_ATTEMPT_INTERVAL` and
- * `DEFAULT_MINIMUM_CONFIDENCE` whenever they're read, so a program upgrade
- * that changes a default changes it for existing Questions too.
+ * without one gets Opal's defaults filled in at creation, so its Panel
+ * configuration stays fixed for its lifetime.
  */
 export type PanelConfig = {
   /**
@@ -31,8 +34,15 @@ export type PanelConfig = {
    * `MAX_ATTEMPT_INTERVAL`.
    */
   attemptInterval: bigint;
-  /** Whole percent, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`. */
+  /** Basis points, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`. */
   minimumConfidence: number;
+  /** Bitmask of selected slots in the Config's Panel member list. */
+  members: number;
+  /**
+   * Picks at or above `minimum_confidence` needed for an Outcome to win,
+   * from a majority of selected members up to all of them.
+   */
+  threshold: number;
 };
 
 export type PanelConfigArgs = {
@@ -41,21 +51,32 @@ export type PanelConfigArgs = {
    * `MAX_ATTEMPT_INTERVAL`.
    */
   attemptInterval: number | bigint;
-  /** Whole percent, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`. */
+  /** Basis points, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`. */
   minimumConfidence: number;
+  /** Bitmask of selected slots in the Config's Panel member list. */
+  members: number;
+  /**
+   * Picks at or above `minimum_confidence` needed for an Outcome to win,
+   * from a majority of selected members up to all of them.
+   */
+  threshold: number;
 };
 
 export function getPanelConfigEncoder(): FixedSizeEncoder<PanelConfigArgs> {
   return getStructEncoder([
     ["attemptInterval", getU64Encoder()],
-    ["minimumConfidence", getU8Encoder()],
+    ["minimumConfidence", getU16Encoder()],
+    ["members", getU32Encoder()],
+    ["threshold", getU8Encoder()],
   ]);
 }
 
 export function getPanelConfigDecoder(): FixedSizeDecoder<PanelConfig> {
   return getStructDecoder([
     ["attemptInterval", getU64Decoder()],
-    ["minimumConfidence", getU8Decoder()],
+    ["minimumConfidence", getU16Decoder()],
+    ["members", getU32Decoder()],
+    ["threshold", getU8Decoder()],
   ]);
 }
 

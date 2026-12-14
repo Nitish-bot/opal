@@ -8,36 +8,40 @@ import {
 	Decider,
 	DEFAULT_ATTEMPT_INTERVAL,
 	DEFAULT_MINIMUM_CONFIDENCE,
+	getRequestAttemptInstruction,
+	getSetDefaultPanelMembersInstructionAsync,
+	getSetPanelMemberOpenInstructionAsync,
 	getVetoInstruction,
 	getVoidAfterDeadlineInstruction,
 	MAX_ATTEMPT_REQUESTS,
-	MAX_OUTCOME_COUNT,
-	NO_ANSWER,
+	MAX_COUNTED_ATTEMPTS,
+	type MemberPickArgs,
 	OPAL_ERROR__REQUEST_STILL_OPEN,
 	QuestionState,
 	type ReportArgs,
 	RENEWAL_DELAY,
-	getRequestAttemptInstruction,
 } from '../opal-client'
 import {
 	ASK_TIME,
 	type Chain,
 	createChain,
 	DEFAULT_DEADLINE,
+	FAILED_PICK,
 	getEvents,
 	getRoutes,
+	outcomePick,
 	REVIEWED_PANEL_ROUTES,
-	OUTCOME_COUNT,
 	type RouteKind,
+	UNKNOWN_PICK,
 } from './chain'
 
 const BOB = 1
 const PANEL_ROUTES = getRoutes('Panel')
 
-const getAttemptResult = (requestNumber: number, answer = BOB): ReportArgs => ({
+const getAttemptResult = (requestNumber: number, picks: Array<MemberPickArgs> = [outcomePick(BOB)]): ReportArgs => ({
 	__kind: 'AttemptResult',
 	requestNumber,
-	answer,
+	picks,
 })
 
 for (const route of PANEL_ROUTES) {
@@ -68,20 +72,18 @@ for (const route of PANEL_ROUTES) {
 		})
 	})
 
-	test(`${route}: a run with no Answer, or with an index the Question has no Outcome at, counts the Attempt and leaves the Question Pending`, async () => {
+	test(`${route}: SpecificationRejected counts an Attempt with no Answer and leaves the Question Pending`, async () => {
 		const chain = await createChain()
-		for (const index of [NO_ANSWER, OUTCOME_COUNT, MAX_OUTCOME_COUNT, NO_ANSWER - 1]) {
-			const question = await chain.ask({ route })
-			await chain.countAttempt(question, index)
-			expect(chain.readQuestion(question)).toMatchObject({ state: QuestionState.Pending, answer: none() })
-			expect(chain.getAttempts(question)).toMatchObject({ counted: 1, requestedAt: none() })
-		}
+		const question = await chain.ask({ route })
+		await chain.countNoAnswer(question)
+		expect(chain.readQuestion(question)).toMatchObject({ state: QuestionState.Pending, answer: none() })
+		expect(chain.getAttempts(question)).toMatchObject({ counted: 1, requestedAt: none() })
 	})
 
 	test(`${route}: Uncounted runs and renewals count no Attempt, so the Attempt interval runs from the last counted one`, async () => {
 		const chain = await createChain()
 		const question = await chain.ask({ route })
-		await chain.countAttempt(question, NO_ANSWER)
+		await chain.countNoAnswer(question)
 		chain.setTime(ASK_TIME + DEFAULT_ATTEMPT_INTERVAL)
 		chain.requestAttempt(question)
 		const report: ReportArgs = { __kind: 'UncountedRun', requestNumber: 2 }
@@ -101,9 +103,9 @@ for (const route of PANEL_ROUTES) {
 
 	test(`${route}: with a zero Attempt interval, a request can follow a counted Attempt at once`, async () => {
 		const chain = await createChain()
-		const panel = { attemptInterval: 0n, minimumConfidence: DEFAULT_MINIMUM_CONFIDENCE }
+		const panel = { attemptInterval: 0n, minimumConfidence: DEFAULT_MINIMUM_CONFIDENCE, members: 0b1, threshold: 1 }
 		const question = await chain.ask({ route, panel })
-		await chain.countAttempt(question, NO_ANSWER)
+		await chain.countNoAnswer(question)
 		chain.requestAttempt(question)
 	})
 
@@ -113,13 +115,105 @@ for (const route of PANEL_ROUTES) {
 		chain.makeAttemptRequests(question, MAX_ATTEMPT_REQUESTS)
 		chain.setTime(chain.now() + RENEWAL_DELAY - 1n)
 		expect(chain.getRefusal([getRequestAttemptInstruction({ question })])).toBe(OPAL_ERROR__REQUEST_STILL_OPEN)
-		await chain.sendReport(question, getAttemptResult(MAX_ATTEMPT_REQUESTS, NO_ANSWER))
+		await chain.sendReport(question, { __kind: 'SpecificationRejected', requestNumber: MAX_ATTEMPT_REQUESTS })
 		// The Attempt interval since that counted Attempt hasn't passed.
 		const posted = chain.requestAttempt(question)
 		expect(getEvents(posted)).toEqual([
 			{ name: 'AnswerPosted', question, answer: answer('Void'), decidedBy: Decider.RequestsExceeded },
 		])
 		expect(chain.getAttempts(question)).toMatchObject({ counted: 1, requestNumber: MAX_ATTEMPT_REQUESTS })
+	})
+
+	const DECISION_CASES: Array<{
+		name: string
+		threshold: number
+		picks: Array<MemberPickArgs>
+		expected: 'Answer' | 'NoAnswer' | 'Uncounted'
+	}> = [
+		{
+			name: '2 of 3 pick an Outcome, 1 fails, Threshold 2 -> Answer',
+			threshold: 2,
+			picks: [outcomePick(BOB, 8_000), outcomePick(BOB, 8_000), FAILED_PICK],
+			expected: 'Answer',
+		},
+		{
+			name: '1 picks an Outcome, 1 unknown, 1 fails, Threshold 2 -> Uncounted',
+			threshold: 2,
+			picks: [outcomePick(BOB, 8_000), UNKNOWN_PICK, FAILED_PICK],
+			expected: 'Uncounted',
+		},
+		{
+			name: '1 picks an Outcome, 1 unknown, 1 fails, Threshold 3 -> NoAnswer (failed cannot reach Threshold)',
+			threshold: 3,
+			picks: [outcomePick(BOB, 8_000), UNKNOWN_PICK, FAILED_PICK],
+			expected: 'NoAnswer',
+		},
+		{
+			name: '2 unknown, 1 fails, Threshold 2 -> NoAnswer (failed cannot reach Threshold)',
+			threshold: 2,
+			picks: [UNKNOWN_PICK, UNKNOWN_PICK, FAILED_PICK],
+			expected: 'NoAnswer',
+		},
+		{
+			name: '2 of 3 pick an Outcome, one 1 bp below minimum confidence, Threshold 2 -> NoAnswer',
+			threshold: 2,
+			picks: [outcomePick(BOB, 8_000), outcomePick(BOB, 6_999), UNKNOWN_PICK],
+			expected: 'NoAnswer',
+		},
+		{
+			name: '2 of 3 pick an Outcome, one at exact minimum confidence, Threshold 2 -> Answer',
+			threshold: 2,
+			picks: [outcomePick(BOB, 8_000), outcomePick(BOB, 7_000), UNKNOWN_PICK],
+			expected: 'Answer',
+		},
+		{
+			name: 'all unknown, Threshold 2 -> NoAnswer',
+			threshold: 2,
+			picks: [UNKNOWN_PICK, UNKNOWN_PICK, UNKNOWN_PICK],
+			expected: 'NoAnswer',
+		},
+	]
+	for (const { name, threshold, picks, expected } of DECISION_CASES) {
+		test(`${route}: onchain rule: ${name}`, async () => {
+			const chain = await createChain()
+			const panel = { attemptInterval: 0n, minimumConfidence: 7_000, members: 0b111, threshold }
+			const question = await chain.ask({ route, panel })
+			await chain.countAttempt(question, picks)
+			if (expected === 'Answer') {
+				expect(chain.readQuestion(question).answer).toEqual(some(answer('Outcome', [BOB])))
+				expect(chain.getAttempts(question)).toMatchObject({ counted: 1, requestedAt: none() })
+			} else if (expected === 'NoAnswer') {
+				expect(chain.readQuestion(question)).toMatchObject({ state: QuestionState.Pending, answer: none() })
+				expect(chain.getAttempts(question)).toMatchObject({ counted: 1, requestedAt: none() })
+			} else {
+				expect(chain.readQuestion(question)).toMatchObject({ state: QuestionState.Pending, answer: none() })
+				expect(chain.getAttempts(question)).toMatchObject({ counted: 0, requestedAt: none() })
+			}
+		})
+	}
+
+	test(`${route}: three SpecificationRejected reports post a Void Answer decided by AttemptsExceeded`, async () => {
+		const chain = await createChain()
+		const panel = { attemptInterval: 0n, minimumConfidence: DEFAULT_MINIMUM_CONFIDENCE, members: 0b1, threshold: 1 }
+		const question = await chain.ask({ route, panel })
+		for (let attempt = 1; attempt <= MAX_COUNTED_ATTEMPTS; attempt++) {
+			await chain.countNoAnswer(question)
+		}
+		expect(chain.readQuestion(question)).toMatchObject({
+			answer: some(answer('Void')),
+			decidedBy: some(Decider.AttemptsExceeded),
+		})
+	})
+
+	test(`${route}: closing a Panel member after creation does not block an existing Pending Question`, async () => {
+		const chain = await createChain()
+		const question = await chain.ask({ route })
+		chain.send([
+			await getSetDefaultPanelMembersInstructionAsync({ admin: chain.admin, defaultPanelMembers: 0b10 }),
+			await getSetPanelMemberOpenInstructionAsync({ admin: chain.admin, slot: 0, open: false }),
+		])
+		await chain.countAttempt(question, [outcomePick(BOB)])
+		expect(chain.readQuestion(question).answer).toEqual(some(answer('Outcome', [BOB])))
 	})
 
 	test(`${route}: a Void at the Deadline closes the open request`, async () => {
@@ -169,15 +263,15 @@ const IGNORED_REPORTS: Array<{
 		name: 'repeated',
 		routes: PANEL_ROUTES,
 		setUp: async (chain, question) => {
-			await chain.countAttempt(question, NO_ANSWER)
-			return getAttemptResult(1, NO_ANSWER)
+			await chain.countNoAnswer(question)
+			return getAttemptResult(1, [UNKNOWN_PICK])
 		},
 	},
 	{
 		name: "once the Question isn't Pending",
 		routes: PANEL_ROUTES,
 		setUp: async (chain, question) => {
-			await chain.countAttempt(question, BOB)
+			await chain.countAttempt(question, [outcomePick(BOB)])
 			return getAttemptResult(1)
 		},
 	},
@@ -216,7 +310,9 @@ for (const { name, routes, setUp } of IGNORED_REPORTS) {
 			const report = await setUp(chain, question)
 			const before = chain.svm.getAccount(question)
 			const uncounted: ReportArgs = { __kind: 'UncountedRun', requestNumber: report.requestNumber }
-			for (const ignored of [report, uncounted]) {
+			const rejected: ReportArgs = { __kind: 'SpecificationRejected', requestNumber: report.requestNumber }
+			const invalidPicks: ReportArgs = { __kind: 'AttemptResult', requestNumber: report.requestNumber, picks: [] }
+			for (const ignored of [report, uncounted, rejected, invalidPicks]) {
 				const transaction = await chain.sendReport(question, ignored)
 				expect(getEvents(transaction)).toEqual([])
 				expect(chain.svm.getAccount(question)).toEqual(before)

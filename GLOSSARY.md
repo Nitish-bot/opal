@@ -17,15 +17,15 @@ Any program that creates **Questions** and acts on their **Answers**. Usually it
 _Avoid_: Operator, customer
 
 **Admin**:
-Opal's own address. It sets each **Route**'s **Fee**, in that Route's account, and which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
+Opal's own address. It sets each **Route**'s **Fee**, in that Route's account, manages the **Panel members** Opal offers and the default set, and sets which CRE workflow Opal accepts reports from, so it decides who can post **Answers**.
 _Avoid_: Owner, authority, operator
 
 **Threshold**:
-How many **Panel** members must pick the same **Outcome** for it to become the **Answer**. The **Integrator** sets it per **Question** once Panels support several models.
+How many **Panel members** must pick the same **Outcome**, at or above the **Minimum confidence**, for it to become the **Answer**. The **Integrator** sets it per **Question**, from more than half of the Question's Panel members up to all of them, with a majority by default.
 _Avoid_: Quorum, consensus
 
 **Minimum confidence**:
-How sure the **Panel** must be of its pick, as a whole percent from 51 to 100, for that **Outcome** to become the **Answer**. Below it, the **Attempt** ends with no Answer. The **Integrator** sets it per **Question** on a **Route** with a **Panel**, or leaves it to Opal's default, now 67.
+How sure a **Panel member** must be of its pick, in basis points from 5,100 to 10,000, for its pick to count toward the **Threshold**. The **Integrator** sets it per **Question** on a **Route** with a **Panel**, with a default of 6,700.
 _Avoid_: Threshold, certainty, probability cutoff
 
 **Answer**:
@@ -59,7 +59,7 @@ _Avoid_: Bond, reward
 ### Routes
 
 **Route**:
-How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel**, the **Reviewed panel** or the **Trusted attester** when creating a Question. The Route and its **Step configuration** are fixed for that Question, except that a Panel configuration left out follows Opal's current defaults. In the program, a `RouteConfig` is a Route with its Step configuration, which the Integrator passes to `create_question` and the Question stores.
+How a **Question** gets its **Answer**, made of one or more **Steps**. The **Integrator** picks the **Independent panel**, the **Reviewed panel** or the **Trusted attester** when creating a Question. The Route and its **Step configuration** are fixed for that Question when it is created, with Opal's defaults filled in for any Panel configuration left out. In the program, a `RouteConfig` is a Route with its Step configuration, which the Integrator passes to `create_question` and the Question stores.
 _Avoid_: Path, strategy, pipeline, flow, mode
 
 **Route account**:
@@ -71,12 +71,16 @@ One part of a **Route**. The first Step posts an **Answer**, and a later Step ca
 _Avoid_: Stage, block, module, node, hop
 
 **Step configuration**:
-The choices an **Integrator** makes for a **Step** when creating a **Question**. For the **Panel**, these are the Attempt interval and **Minimum confidence**, or none, for Opal's defaults whenever they're read; for **Review**, they are the **Reviewer**, whether they can **Overrule**, and the **Review window**; and for **Attest**, it is the **Attester**.
+The choices an **Integrator** makes for a **Step** when creating a **Question**. For the **Panel**, these are the Attempt interval, **Minimum confidence**, **Panel members** and **Threshold**, each filled from Opal's defaults at creation if left out; for **Review**, they are the **Reviewer**, whether they can **Overrule**, and the **Review window**; and for **Attest**, it is the **Attester**.
 _Avoid_: Step settings
 
 **Panel**:
-A **Step** in which LLMs answer a **Question**, each on its own; the models are its members. Until several models are supported, it is a single Parallel Decisions call.
+A **Step** in which **Panel members** answer a **Question**, each on its own, and Opal decides the **Answer** from their picks.
 _Avoid_: Engine, model, oracle, AI
+
+**Panel member**:
+A model or service Opal offers for the **Panel** **Step**. Each member occupies a numbered slot in the `Config` and is queried in the workflow through its adapter. The **Integrator** picks 1 to 5 open Panel members for a **Question**, or takes Opal's default set; closing a Panel member stops new Questions from picking it without affecting existing ones.
+_Avoid_: Provider, voter, engine, model
 
 **Independent panel**:
 The **Route** of the **Panel** alone. Its **Answer** is final as soon as it is posted, and nobody the **Integrator** names can change it.
@@ -109,7 +113,7 @@ A **Question**'s short text, kept in its **Specification**, not onchain.
 _Avoid_: Name, label
 
 **Specification**:
-A **Question**'s fixed JSON file on Arweave, up to 5,000 bytes: its **Title**, its **Outcomes** in order, and the rules for deciding which one happened, which sources to trust and how to handle edge cases. The Question records the file's address, byte length and SHA-256 hash, and how many Outcomes it lists.
+A **Question**'s fixed JSON file on Arweave, up to 3,200 bytes: its **Title**, its **Outcomes** in order, and the rules for deciding which one happened, which sources to trust and how to handle edge cases. The Question records the file's address, byte length and SHA-256 hash, and how many Outcomes it lists.
 _Avoid_: Description, metadata
 
 **Ask time**:
@@ -117,23 +121,27 @@ When the first **Attempt** for a **Question** may run. The **Integrator** sets i
 _Avoid_: End time, expiry
 
 **Attempt**:
-A run to answer a **Question**, counted only when the run goes in full and as intended and Opal accepts its report. A run that ends with no **Answer** still counts: when the **Specification** fails its checks, when every gateway that answered served other bytes or had no file, or when the **Panel** says it is too early to answer, refuses, or picks below the **Minimum confidence**. A run that fails through Opal's or a provider's fault is an **Uncounted run** instead. Anyone can request one from the **Ask time** onward, and a Question gets at most three counted Attempts.
+A run to answer a **Question**, counted when the **Specification** is rejected or when the **Panel**'s picks produce an **Answer** or cannot reach the **Threshold** even if every failed member supported the leading **Outcome**. A run that fails through Opal's or a provider's fault is an **Uncounted run** instead. Anyone can request one from the **Ask time** onward, and a Question gets at most three counted Attempts.
 _Avoid_: Retry, round
 
 **Attempt request**:
-A call asking for an **Attempt**. It has a number. An **Uncounted run** closes it, so the next request can be made at once. A run that dies inside CRE before reporting leaves it without a report, and after 60 seconds without one the next request renews it. It becomes a counted Attempt only when Opal accepts an **Attempt result** for it. A **Question** gets at most 10 Attempt requests, renewals included. The request after the tenth gives it a **Void** **Answer** decided by `RequestsExceeded`, which is Opal's fault, not the **Integrator**'s or the **Panel**'s.
+A call asking for an **Attempt**. It has a number. An **Uncounted run** closes it, so the next request can be made at once. A run that dies inside CRE before reporting leaves it without a report, and after 60 seconds without one the next request renews it. It becomes a counted Attempt only when Opal accepts a report that counts one. A **Question** gets at most 10 Attempt requests, renewals included. The request after the tenth gives it a **Void** **Answer** decided by `RequestsExceeded`, which is Opal's fault, not the **Integrator**'s or the **Panel**'s.
 _Avoid_: Job, trigger
 
 **Attempt run**:
-What the workflow decides for one **Attempt request**: to stop without a report when Opal would ignore one, or to report an **Uncounted run**, no **Answer** or an **Outcome**. It is the workflow's code free of CRE, which its host hands the means of reading the **Question**, the time, fetching the **Specification** and asking the **Panel**. CRE hosts it on devnet, in production and in the tests, which run the workflow in CRE's test runtime.
+What the workflow decides for one **Attempt request**: to stop without a report when Opal would ignore one, or to report an **Uncounted run**, **Specification rejected**, or an **Attempt result** carrying every **Panel member**'s pick. It is the workflow's code free of CRE, which its host hands the means of reading the **Question**, the time, fetching the **Specification** and asking the **Panel**. CRE hosts it on devnet, in production and in the tests, which run the workflow in CRE's test runtime.
 _Avoid_: Job, execution
 
 **Attempt result**:
-The report for a run that went in full and as intended: its **Attempt request**'s number and an Answer byte, an **Outcome** index or `NO_ANSWER` for no **Answer**. Opal counts the **Attempt** and posts any Answer it names.
+The report carrying each **Panel member**'s pick for an **Attempt request**. Opal checks every pick against the **Minimum confidence** and **Threshold** to post an **Answer**, count no Answer, or close the request as an **Uncounted run**.
 _Avoid_: Verdict, result report
 
+**Specification rejected**:
+The report for an **Attempt request** whose **Specification** fails its checks, or for which every Arweave gateway that answered had no file or served other bytes. Opal counts the **Attempt** without calling the **Panel**.
+_Avoid_: Invalid specification, bad spec
+
 **Uncounted run**:
-A run for an **Attempt request** that fails through Opal's or a provider's fault, not the **Integrator**'s: no Arweave gateway answers, because each can't be reached, answers with a 5xx status or is rate limiting, or Parallel times out, replies with an error status, replies with something that isn't an answer, or can't be reached. The workflow reports it, and Opal closes the request without counting an **Attempt** or moving the Attempt interval, so a new request can be made at once. Only these failures make one: a run that fails inside CRE in any other way sends no report, and its request stays open until it can be renewed.
+A run for an **Attempt request** that fails through Opal's or a provider's fault, not the **Integrator**'s: no Arweave gateway answers, or enough **Panel members** fail (timing out, unreachable, replying with an error status, or sending a malformed reply) that their picks could have reached the **Threshold**. Opal closes the request without counting an **Attempt** or moving the Attempt interval, so a new request can be made at once. Only these failures make one: a run that fails inside CRE in any other way sends no report, and its request stays open until it can be renewed.
 _Avoid_: Failed Attempt, retry
 
 **Deadline**:

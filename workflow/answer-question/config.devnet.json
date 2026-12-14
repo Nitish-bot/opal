@@ -4,5 +4,6 @@
   "forwarderState": "5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7",
   "forwarderAuthority": "DwNpARDCTDz7wzEJqwqFNxFeqP1t2c6uKpgmRhJQSGn2",
   "arweaveGateways": ["https://arweave.net", "https://ar-io.dev"],
-  "parallelDecisionsUrl": "https://api.parallel.ai/v1/decisions"
+  "parallelDecisionsUrl": "https://api.parallel.ai/v1/decisions",
+  "exaSearchUrl": "https://api.exa.ai/search"
 }

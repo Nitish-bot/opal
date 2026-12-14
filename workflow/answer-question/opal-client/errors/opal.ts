@@ -43,7 +43,7 @@ export const OPAL_ERROR__INVALID_REPORT_METADATA = 0x177b; // 6011
 export const OPAL_ERROR__WRONG_WORKFLOW_OWNER = 0x177c; // 6012
 /** WrongWorkflowName: The report came from a workflow name the Config doesn't trust */
 export const OPAL_ERROR__WRONG_WORKFLOW_NAME = 0x177d; // 6013
-/** InvalidReport: The report isn't a Report: an Attempt result or an Uncounted run */
+/** InvalidReport: The report isn't a valid Report for this Question */
 export const OPAL_ERROR__INVALID_REPORT = 0x177e; // 6014
 /** InvalidOutcomeCount: The Question's Outcome count is out of range */
 export const OPAL_ERROR__INVALID_OUTCOME_COUNT = 0x177f; // 6015
@@ -55,32 +55,46 @@ export const OPAL_ERROR__INVALID_DEADLINE = 0x1781; // 6017
 export const OPAL_ERROR__INVALID_ATTEMPT_INTERVAL = 0x1782; // 6018
 /** InvalidMinimumConfidence: The minimum confidence is out of range */
 export const OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE = 0x1783; // 6019
+/** InvalidPanelMemberName: The Panel member name must be a non-empty zero-padded lowercase slug */
+export const OPAL_ERROR__INVALID_PANEL_MEMBER_NAME = 0x1784; // 6020
+/** PanelMemberSlotsFull: All Panel member slots in the Config are full */
+export const OPAL_ERROR__PANEL_MEMBER_SLOTS_FULL = 0x1785; // 6021
+/** DuplicatePanelMemberName: That Panel member name is already in the Config */
+export const OPAL_ERROR__DUPLICATE_PANEL_MEMBER_NAME = 0x1786; // 6022
+/** UnusedPanelMemberSlot: That Panel member slot is unused */
+export const OPAL_ERROR__UNUSED_PANEL_MEMBER_SLOT = 0x1787; // 6023
+/** PanelMemberInDefaults: Cannot close a Panel member while it is in the Config's defaults */
+export const OPAL_ERROR__PANEL_MEMBER_IN_DEFAULTS = 0x1788; // 6024
+/** InvalidPanelMembers: The Panel members must select 1 to 5 used and open slots */
+export const OPAL_ERROR__INVALID_PANEL_MEMBERS = 0x1789; // 6025
+/** InvalidThreshold: The Panel Threshold must be from a majority up to the number of members */
+export const OPAL_ERROR__INVALID_THRESHOLD = 0x178a; // 6026
 /** InvalidReviewWindow: The Review window is out of range */
-export const OPAL_ERROR__INVALID_REVIEW_WINDOW = 0x1784; // 6020
+export const OPAL_ERROR__INVALID_REVIEW_WINDOW = 0x178b; // 6027
 /** NoReviewStep: The Question's Route has no Review Step */
-export const OPAL_ERROR__NO_REVIEW_STEP = 0x1785; // 6021
+export const OPAL_ERROR__NO_REVIEW_STEP = 0x178c; // 6028
 /** NoPanelStep: The Question's Route has no Panel Step */
-export const OPAL_ERROR__NO_PANEL_STEP = 0x1786; // 6022
+export const OPAL_ERROR__NO_PANEL_STEP = 0x178d; // 6029
 /** NotReviewer: Only the Question's Reviewer can Veto or Overrule it */
-export const OPAL_ERROR__NOT_REVIEWER = 0x1787; // 6023
+export const OPAL_ERROR__NOT_REVIEWER = 0x178e; // 6030
 /** AnswerFinal: The Question's Answer is final */
-export const OPAL_ERROR__ANSWER_FINAL = 0x1788; // 6024
+export const OPAL_ERROR__ANSWER_FINAL = 0x178f; // 6031
 /** QuestionNotAnswered: The Question isn't Answered */
-export const OPAL_ERROR__QUESTION_NOT_ANSWERED = 0x1789; // 6025
+export const OPAL_ERROR__QUESTION_NOT_ANSWERED = 0x1790; // 6032
 /** OverruleNotAllowed: The Question's Reviewer isn't allowed to Overrule */
-export const OPAL_ERROR__OVERRULE_NOT_ALLOWED = 0x178a; // 6026
+export const OPAL_ERROR__OVERRULE_NOT_ALLOWED = 0x1791; // 6033
 /** InvalidOutcome: The Question has no Outcome at that index */
-export const OPAL_ERROR__INVALID_OUTCOME = 0x178b; // 6027
+export const OPAL_ERROR__INVALID_OUTCOME = 0x1792; // 6034
 /** ReviewWindowOpen: The Question's Review window hasn't ended */
-export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x178c; // 6028
+export const OPAL_ERROR__REVIEW_WINDOW_OPEN = 0x1793; // 6035
 /** NoAttestStep: The Question's Route has no Attest Step */
-export const OPAL_ERROR__NO_ATTEST_STEP = 0x178d; // 6029
+export const OPAL_ERROR__NO_ATTEST_STEP = 0x1794; // 6036
 /** NotAttester: Only the Question's Attester can post its Answer */
-export const OPAL_ERROR__NOT_ATTESTER = 0x178e; // 6030
+export const OPAL_ERROR__NOT_ATTESTER = 0x1795; // 6037
 /** AskTimeInPast: The Ask time is in the past */
-export const OPAL_ERROR__ASK_TIME_IN_PAST = 0x178f; // 6031
+export const OPAL_ERROR__ASK_TIME_IN_PAST = 0x1796; // 6038
 /** WrongRouteSettings: The Route account is another Route's */
-export const OPAL_ERROR__WRONG_ROUTE_SETTINGS = 0x1790; // 6032
+export const OPAL_ERROR__WRONG_ROUTE_SETTINGS = 0x1797; // 6039
 
 export type OpalError =
   | typeof OPAL_ERROR__ANSWER_FINAL
@@ -89,15 +103,19 @@ export type OpalError =
   | typeof OPAL_ERROR__ATTEMPT_INTERVAL_NOT_PASSED
   | typeof OPAL_ERROR__BEFORE_ASK_TIME
   | typeof OPAL_ERROR__BEFORE_DEADLINE
+  | typeof OPAL_ERROR__DUPLICATE_PANEL_MEMBER_NAME
   | typeof OPAL_ERROR__INVALID_ATTEMPT_INTERVAL
   | typeof OPAL_ERROR__INVALID_DEADLINE
   | typeof OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE
   | typeof OPAL_ERROR__INVALID_OUTCOME
   | typeof OPAL_ERROR__INVALID_OUTCOME_COUNT
+  | typeof OPAL_ERROR__INVALID_PANEL_MEMBER_NAME
+  | typeof OPAL_ERROR__INVALID_PANEL_MEMBERS
   | typeof OPAL_ERROR__INVALID_REPORT
   | typeof OPAL_ERROR__INVALID_REPORT_METADATA
   | typeof OPAL_ERROR__INVALID_REVIEW_WINDOW
   | typeof OPAL_ERROR__INVALID_SPECIFICATION_LENGTH
+  | typeof OPAL_ERROR__INVALID_THRESHOLD
   | typeof OPAL_ERROR__NO_ATTEST_STEP
   | typeof OPAL_ERROR__NO_PANEL_STEP
   | typeof OPAL_ERROR__NO_REVIEW_STEP
@@ -107,10 +125,13 @@ export type OpalError =
   | typeof OPAL_ERROR__NOT_UPGRADE_AUTHORITY
   | typeof OPAL_ERROR__OVERFLOW
   | typeof OPAL_ERROR__OVERRULE_NOT_ALLOWED
+  | typeof OPAL_ERROR__PANEL_MEMBER_IN_DEFAULTS
+  | typeof OPAL_ERROR__PANEL_MEMBER_SLOTS_FULL
   | typeof OPAL_ERROR__QUESTION_NOT_ANSWERED
   | typeof OPAL_ERROR__QUESTION_NOT_PENDING
   | typeof OPAL_ERROR__REQUEST_STILL_OPEN
   | typeof OPAL_ERROR__REVIEW_WINDOW_OPEN
+  | typeof OPAL_ERROR__UNUSED_PANEL_MEMBER_SLOT
   | typeof OPAL_ERROR__WRONG_FORWARDER_AUTHORITY
   | typeof OPAL_ERROR__WRONG_FORWARDER_STATE
   | typeof OPAL_ERROR__WRONG_ROUTE_SETTINGS
@@ -126,15 +147,19 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__ATTEMPT_INTERVAL_NOT_PASSED]: `The Question's Attempt interval hasn't passed since its last counted Attempt`,
     [OPAL_ERROR__BEFORE_ASK_TIME]: `The Question's Ask time hasn't come`,
     [OPAL_ERROR__BEFORE_DEADLINE]: `A Question can't be voided before its Deadline`,
+    [OPAL_ERROR__DUPLICATE_PANEL_MEMBER_NAME]: `That Panel member name is already in the Config`,
     [OPAL_ERROR__INVALID_ATTEMPT_INTERVAL]: `The Attempt interval is out of range`,
     [OPAL_ERROR__INVALID_DEADLINE]: `The Deadline is out of range`,
     [OPAL_ERROR__INVALID_MINIMUM_CONFIDENCE]: `The minimum confidence is out of range`,
     [OPAL_ERROR__INVALID_OUTCOME]: `The Question has no Outcome at that index`,
     [OPAL_ERROR__INVALID_OUTCOME_COUNT]: `The Question's Outcome count is out of range`,
-    [OPAL_ERROR__INVALID_REPORT]: `The report isn't a Report: an Attempt result or an Uncounted run`,
+    [OPAL_ERROR__INVALID_PANEL_MEMBER_NAME]: `The Panel member name must be a non-empty zero-padded lowercase slug`,
+    [OPAL_ERROR__INVALID_PANEL_MEMBERS]: `The Panel members must select 1 to 5 used and open slots`,
+    [OPAL_ERROR__INVALID_REPORT]: `The report isn't a valid Report for this Question`,
     [OPAL_ERROR__INVALID_REPORT_METADATA]: `The report's metadata isn't the 64 bytes CRE sends`,
     [OPAL_ERROR__INVALID_REVIEW_WINDOW]: `The Review window is out of range`,
     [OPAL_ERROR__INVALID_SPECIFICATION_LENGTH]: `The Specification's byte length is out of range`,
+    [OPAL_ERROR__INVALID_THRESHOLD]: `The Panel Threshold must be from a majority up to the number of members`,
     [OPAL_ERROR__NO_ATTEST_STEP]: `The Question's Route has no Attest Step`,
     [OPAL_ERROR__NO_PANEL_STEP]: `The Question's Route has no Panel Step`,
     [OPAL_ERROR__NO_REVIEW_STEP]: `The Question's Route has no Review Step`,
@@ -144,10 +169,13 @@ if (process.env["NODE_ENV"] !== "production") {
     [OPAL_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority can initialize the Config`,
     [OPAL_ERROR__OVERFLOW]: `A time, duration or count is too large`,
     [OPAL_ERROR__OVERRULE_NOT_ALLOWED]: `The Question's Reviewer isn't allowed to Overrule`,
+    [OPAL_ERROR__PANEL_MEMBER_IN_DEFAULTS]: `Cannot close a Panel member while it is in the Config's defaults`,
+    [OPAL_ERROR__PANEL_MEMBER_SLOTS_FULL]: `All Panel member slots in the Config are full`,
     [OPAL_ERROR__QUESTION_NOT_ANSWERED]: `The Question isn't Answered`,
     [OPAL_ERROR__QUESTION_NOT_PENDING]: `The Question isn't Pending`,
     [OPAL_ERROR__REQUEST_STILL_OPEN]: `Another Attempt request is still open`,
     [OPAL_ERROR__REVIEW_WINDOW_OPEN]: `The Question's Review window hasn't ended`,
+    [OPAL_ERROR__UNUSED_PANEL_MEMBER_SLOT]: `That Panel member slot is unused`,
     [OPAL_ERROR__WRONG_FORWARDER_AUTHORITY]: `The report wasn't signed by the forwarder's authority for Opal`,
     [OPAL_ERROR__WRONG_FORWARDER_STATE]: `The report didn't come from the forwarder state in the Config`,
     [OPAL_ERROR__WRONG_ROUTE_SETTINGS]: `The Route account is another Route's`,

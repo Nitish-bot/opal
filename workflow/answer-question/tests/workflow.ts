@@ -26,22 +26,23 @@ import { type Chain, getEventData, getForwarderReportInstruction, getStoredFile,
 type GatewayReply = 'stored' | { file: Uint8Array } | { status: number } | 'unreachable'
 
 /**
- * What Parallel's Decisions API answers: a body with a status, or the error
+ * What a Panel member answers: a body with a status, or the error
  * CRE's Confidential HTTP raises instead. CRE reads an error message of the
  * form `Visibility:Origin:Code:detail` as a capability error with that code,
  * and any other message as a plain error.
  */
-export type ParallelReply = { body: unknown; status?: number } | { error: string }
+export type MemberReply = { body: unknown; status?: number } | { error: string }
 
 export type Replies = {
 	// The config's gateways, in order.
 	gateways?: Array<GatewayReply>
-	parallel?: ParallelReply
+	parallel?: MemberReply
+	exa?: MemberReply
 	// The workflow owner and name the DON signs the report as.
 	workflow?: typeof WORKFLOW
 }
 
-/** A Decisions answer picking `choice` with the given probability. */
+/** A Parallel Decisions answer picking `choice` with the given probability. */
 export const getChoiceResponse = (choice: string, probability: number) => ({
 	mode: 'fast',
 	answers: {
@@ -52,24 +53,54 @@ export const getChoiceResponse = (choice: string, probability: number) => ({
 	decision_id: 'decisions_00000000000000000000000000000000',
 })
 
+/** An Exa Decisions response picking `choice` with the given probability. */
+export const getExaChoiceResponse = (choice: string, probability: number) => ({
+	results: [{ url: 'https://example.com/exa-result' }],
+	decisions: {
+		answers: {
+			outcome: {
+				type: 'choice',
+				choice,
+				probabilities: { [choice]: probability },
+				confidence: probability,
+			},
+		},
+	},
+})
+
 type WorkflowConfig = Parameters<typeof initWorkflow>[0]
 
 export const PARALLEL_DECISIONS_URL = 'https://parallel.test/v1/decisions'
+export const EXA_SEARCH_URL = 'https://exa.test/search'
 const GATEWAY_URL = /^https:\/\/gateway-(\d+)\.test\/raw\/(.+)$/
 const MILLISECONDS_PER_SECOND = 1000
 
 const addressDecoder = getAddressDecoder()
 const base64 = (bytes: Uint8Array | string) => Buffer.from(bytes).toString('base64')
 
+type ConfidentialRequestInput = Parameters<NonNullable<ConfidentialHttpMock['sendRequest']>>[0]
+
+const respondWithMember = (reply: MemberReply) => {
+	if ('error' in reply) {
+		throw new Error(reply.error)
+	}
+	return { statusCode: reply.status ?? 200, body: base64(JSON.stringify(reply.body)) }
+}
+
 /**
  * Runs the workflow on the AttemptRequested event of `request`, a request
- * transaction, at the chain's time, with the gateways and Parallel replying
- * as given. Rejects if the run throws, as CRE then fails the run.
+ * transaction, at the chain's time, with the gateways and Panel members
+ * replying as given. Rejects if the run throws, as CRE then fails the run.
  */
 export const runWorkflow = async (
 	chain: Chain,
 	request: TransactionMetadata,
-	{ gateways = ['stored'], parallel = { body: getChoiceResponse('1', 0.9) }, workflow = WORKFLOW }: Replies = {},
+	{
+		gateways = ['stored'],
+		parallel = { body: getChoiceResponse('1', 0.9) },
+		exa = { body: getExaChoiceResponse('1', 0.9) },
+		workflow = WORKFLOW,
+	}: Replies = {},
 ) => {
 	const event = getEventData(request).find((data) => identifyOpalEvent(data) === OpalEvent.AttemptRequested)
 	if (!event) {
@@ -80,6 +111,7 @@ export const runWorkflow = async (
 		chainSelectorName: 'solana-devnet',
 		arweaveGateways: gateways.map((_, index) => `https://gateway-${index}.test`) as WorkflowConfig['arweaveGateways'],
 		parallelDecisionsUrl: PARALLEL_DECISIONS_URL,
+		exaSearchUrl: EXA_SEARCH_URL,
 	}
 
 	const solanaMock = SolanaMock.testInstance(SolanaClient.SUPPORTED_CHAIN_SELECTORS[config.chainSelectorName])
@@ -101,13 +133,21 @@ export const runWorkflow = async (
 		return file ? { statusCode: 200, body: base64(file) } : { statusCode: 404 }
 	}
 
-	const parallelRequests: Array<Parameters<NonNullable<ConfidentialHttpMock['sendRequest']>>[0]> = []
+	const panelRequests: Array<ConfidentialRequestInput> = []
+	const parallelRequests: Array<ConfidentialRequestInput> = []
+	const exaRequests: Array<ConfidentialRequestInput> = []
 	ConfidentialHttpMock.testInstance().sendRequest = (input) => {
-		parallelRequests.push(input)
-		if ('error' in parallel) {
-			throw new Error(parallel.error)
+		panelRequests.push(input)
+		const url = input.request?.url
+		if (url === PARALLEL_DECISIONS_URL) {
+			parallelRequests.push(input)
+			return respondWithMember(parallel)
 		}
-		return { statusCode: parallel.status ?? 200, body: base64(JSON.stringify(parallel.body)) }
+		if (url === EXA_SEARCH_URL) {
+			exaRequests.push(input)
+			return respondWithMember(exa)
+		}
+		throw new Error(`Unexpected Confidential HTTP URL: ${url}`)
 	}
 
 	// Every report the run writes, as the forwarder's transaction.
@@ -135,7 +175,7 @@ export const runWorkflow = async (
 	const runtime = newTestRuntime(null, { timeProvider }, config)
 	const [entry] = initWorkflow(runtime.config)
 	const signature = await entry.fn(runtime, entry.trigger.adapt({ data: event } as unknown as SolanaLog))
-	return { signature, logs: runtime.getLogs().join('\n'), parallelRequests, reports }
+	return { signature, logs: runtime.getLogs().join('\n'), panelRequests, parallelRequests, exaRequests, reports }
 }
 
 export type Run = Awaited<ReturnType<typeof runWorkflow>>

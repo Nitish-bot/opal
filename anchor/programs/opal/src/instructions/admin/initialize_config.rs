@@ -1,5 +1,8 @@
 use {
-    crate::{error::OpalError, program::Opal, Config, ConfigParams, CONFIG_SEED},
+    crate::{
+        error::OpalError, program::Opal, Config, ConfigParams, PanelMember, CONFIG_RESERVED_BYTES,
+        CONFIG_SEED, PANEL_MEMBER_SLOTS,
+    },
     anchor_lang::prelude::*,
     anchor_spl::token::TokenAccount,
 };
@@ -17,7 +20,7 @@ pub struct InitializeConfigAccountConstraints<'info> {
         seeds = [CONFIG_SEED],
         bump
     )]
-    pub config: Account<'info, Config>,
+    pub config: Box<Account<'info, Config>>,
 
     #[account(constraint = program.programdata_address()? == Some(program_data.key()))]
     pub program: Program<'info, Opal>,
@@ -38,9 +41,11 @@ pub fn handle_initialize_config(
     context: Context<InitializeConfigAccountConstraints>,
     params: ConfigParams,
 ) -> Result<()> {
-    context.accounts.config.set_inner(Config {
-        params,
-        bump: context.bumps.config,
-    });
+    let config = &mut context.accounts.config;
+    config.params = params;
+    config.panel_members = [PanelMember::default(); PANEL_MEMBER_SLOTS as usize];
+    config.default_panel_members = 0;
+    config.bump = context.bumps.config;
+    config.reserved = [0; CONFIG_RESERVED_BYTES];
     Ok(())
 }

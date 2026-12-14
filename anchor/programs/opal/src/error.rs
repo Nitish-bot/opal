@@ -30,7 +30,7 @@ pub enum OpalError {
     WrongWorkflowOwner,
     #[msg("The report came from a workflow name the Config doesn't trust")]
     WrongWorkflowName,
-    #[msg("The report isn't a Report: an Attempt result or an Uncounted run")]
+    #[msg("The report isn't a valid Report for this Question")]
     InvalidReport,
     #[msg("The Question's Outcome count is out of range")]
     InvalidOutcomeCount,
@@ -42,6 +42,20 @@ pub enum OpalError {
     InvalidAttemptInterval,
     #[msg("The minimum confidence is out of range")]
     InvalidMinimumConfidence,
+    #[msg("The Panel member name must be a non-empty zero-padded lowercase slug")]
+    InvalidPanelMemberName,
+    #[msg("All Panel member slots in the Config are full")]
+    PanelMemberSlotsFull,
+    #[msg("That Panel member name is already in the Config")]
+    DuplicatePanelMemberName,
+    #[msg("That Panel member slot is unused")]
+    UnusedPanelMemberSlot,
+    #[msg("Cannot close a Panel member while it is in the Config's defaults")]
+    PanelMemberInDefaults,
+    #[msg("The Panel members must select 1 to 5 used and open slots")]
+    InvalidPanelMembers,
+    #[msg("The Panel Threshold must be from a majority up to the number of members")]
+    InvalidThreshold,
     #[msg("The Review window is out of range")]
     InvalidReviewWindow,
     #[msg("The Question's Route has no Review Step")]

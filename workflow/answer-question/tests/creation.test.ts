@@ -15,6 +15,7 @@ import {
 	type Chain,
 	createChain,
 	DEFAULT_DEADLINE,
+	DEFAULT_PANEL_CONFIG,
 	forwardThroughTestCaller,
 	hasStep,
 	LARGEST,
@@ -31,16 +32,20 @@ const ROUTE_OFFSET = 8 + 32 + 1
 
 type CreationInstruction = Awaited<ReturnType<Chain['getCreateQuestionInstruction']>>
 
-/** Checks that the Question holds what its creation instruction passed, Pending with no Attempt requests. */
+/** Checks that the Question holds what its creation instruction passed, with Panel defaults filled in when omitted. */
 const expectCreated = (chain: Chain, route: RouteKind, instruction: CreationInstruction) => {
 	const { accounts, data } = parseCreateQuestionInstruction(instruction)
 	const address = accounts.question.address
 	const question = chain.readQuestion(address)
+	const expectedRoute =
+		'panel' in data.route && unwrapOption(data.route.panel) === null
+			? { ...data.route, panel: some(DEFAULT_PANEL_CONFIG) }
+			: data.route
 	expect(question).toEqual({
 		discriminator: QUESTION_DISCRIMINATOR,
 		creator: accounts.creator.address,
 		state: QuestionState.Pending,
-		route: data.route,
+		route: expectedRoute,
 		id: data.id,
 		specification: data.specification,
 		outcomeCount: data.outcomeCount,

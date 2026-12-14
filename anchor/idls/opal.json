@@ -8,6 +8,55 @@
   },
   "instructions": [
     {
+      "name": "add_panel_member",
+      "discriminator": [
+        88,
+        27,
+        53,
+        176,
+        132,
+        252,
+        89,
+        5
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "attest",
       "discriminator": [
         83,
@@ -425,6 +474,98 @@
       "args": []
     },
     {
+      "name": "set_default_panel_members",
+      "discriminator": [
+        115,
+        208,
+        0,
+        49,
+        180,
+        14,
+        105,
+        88
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "default_panel_members",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "set_panel_member_open",
+      "discriminator": [
+        55,
+        211,
+        82,
+        160,
+        116,
+        122,
+        67,
+        52
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        },
+        {
+          "name": "open",
+          "type": "bool"
+        }
+      ]
+    },
+    {
       "name": "update_config",
       "discriminator": [
         29,
@@ -766,7 +907,7 @@
     {
       "code": 6014,
       "name": "InvalidReport",
-      "msg": "The report isn't a Report: an Attempt result or an Uncounted run"
+      "msg": "The report isn't a valid Report for this Question"
     },
     {
       "code": 6015,
@@ -795,66 +936,101 @@
     },
     {
       "code": 6020,
+      "name": "InvalidPanelMemberName",
+      "msg": "The Panel member name must be a non-empty zero-padded lowercase slug"
+    },
+    {
+      "code": 6021,
+      "name": "PanelMemberSlotsFull",
+      "msg": "All Panel member slots in the Config are full"
+    },
+    {
+      "code": 6022,
+      "name": "DuplicatePanelMemberName",
+      "msg": "That Panel member name is already in the Config"
+    },
+    {
+      "code": 6023,
+      "name": "UnusedPanelMemberSlot",
+      "msg": "That Panel member slot is unused"
+    },
+    {
+      "code": 6024,
+      "name": "PanelMemberInDefaults",
+      "msg": "Cannot close a Panel member while it is in the Config's defaults"
+    },
+    {
+      "code": 6025,
+      "name": "InvalidPanelMembers",
+      "msg": "The Panel members must select 1 to 5 used and open slots"
+    },
+    {
+      "code": 6026,
+      "name": "InvalidThreshold",
+      "msg": "The Panel Threshold must be from a majority up to the number of members"
+    },
+    {
+      "code": 6027,
       "name": "InvalidReviewWindow",
       "msg": "The Review window is out of range"
     },
     {
-      "code": 6021,
+      "code": 6028,
       "name": "NoReviewStep",
       "msg": "The Question's Route has no Review Step"
     },
     {
-      "code": 6022,
+      "code": 6029,
       "name": "NoPanelStep",
       "msg": "The Question's Route has no Panel Step"
     },
     {
-      "code": 6023,
+      "code": 6030,
       "name": "NotReviewer",
       "msg": "Only the Question's Reviewer can Veto or Overrule it"
     },
     {
-      "code": 6024,
+      "code": 6031,
       "name": "AnswerFinal",
       "msg": "The Question's Answer is final"
     },
     {
-      "code": 6025,
+      "code": 6032,
       "name": "QuestionNotAnswered",
       "msg": "The Question isn't Answered"
     },
     {
-      "code": 6026,
+      "code": 6033,
       "name": "OverruleNotAllowed",
       "msg": "The Question's Reviewer isn't allowed to Overrule"
     },
     {
-      "code": 6027,
+      "code": 6034,
       "name": "InvalidOutcome",
       "msg": "The Question has no Outcome at that index"
     },
     {
-      "code": 6028,
+      "code": 6035,
       "name": "ReviewWindowOpen",
       "msg": "The Question's Review window hasn't ended"
     },
     {
-      "code": 6029,
+      "code": 6036,
       "name": "NoAttestStep",
       "msg": "The Question's Route has no Attest Step"
     },
     {
-      "code": 6030,
+      "code": 6037,
       "name": "NotAttester",
       "msg": "Only the Question's Attester can post its Answer"
     },
     {
-      "code": 6031,
+      "code": 6038,
       "name": "AskTimeInPast",
       "msg": "The Ask time is in the past"
     },
     {
-      "code": 6032,
+      "code": 6039,
       "name": "WrongRouteSettings",
       "msg": "The Route account is another Route's"
     }
@@ -999,8 +1175,34 @@
             }
           },
           {
+            "name": "panel_members",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "PanelMember"
+                  }
+                },
+                32
+              ]
+            }
+          },
+          {
+            "name": "default_panel_members",
+            "type": "u32"
+          },
+          {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
           }
         ]
       }
@@ -1100,6 +1302,36 @@
       }
     },
     {
+      "name": "MemberPick",
+      "docs": [
+        "A single Panel member's pick in an `AttemptResult` report."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Outcome",
+            "fields": [
+              {
+                "name": "index",
+                "type": "u8"
+              },
+              {
+                "name": "confidence",
+                "type": "u16"
+              }
+            ]
+          },
+          {
+            "name": "Unknown"
+          },
+          {
+            "name": "Failed"
+          }
+        ]
+      }
+    },
+    {
       "name": "Overruled",
       "docs": [
         "Emitted when the Reviewer Overrules a Question, whose Answer is then the",
@@ -1123,9 +1355,8 @@
       "name": "PanelConfig",
       "docs": [
         "The Panel configuration on a Route with a Panel Step. A Question created",
-        "without one stores none, and gets `DEFAULT_ATTEMPT_INTERVAL` and",
-        "`DEFAULT_MINIMUM_CONFIDENCE` whenever they're read, so a program upgrade",
-        "that changes a default changes it for existing Questions too."
+        "without one gets Opal's defaults filled in at creation, so its Panel",
+        "configuration stays fixed for its lifetime."
       ],
       "type": {
         "kind": "struct",
@@ -1141,9 +1372,49 @@
           {
             "name": "minimum_confidence",
             "docs": [
-              "Whole percent, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`."
+              "Basis points, from `MIN_MINIMUM_CONFIDENCE` to `MAX_MINIMUM_CONFIDENCE`."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "members",
+            "docs": [
+              "Bitmask of selected slots in the Config's Panel member list."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "threshold",
+            "docs": [
+              "Picks at or above `minimum_confidence` needed for an Outcome to win,",
+              "from a majority of selected members up to all of them."
             ],
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PanelMember",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "name",
+            "docs": [
+              "Non-empty ASCII slug (`a-z`, `0-9`, `-`), right-padded with zero bytes.",
+              "An all-zero name marks an unused slot."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "open",
+            "type": "bool"
           }
         ]
       }
@@ -1332,8 +1603,23 @@
                 "type": "u32"
               },
               {
-                "name": "answer",
-                "type": "u8"
+                "name": "picks",
+                "type": {
+                  "vec": {
+                    "defined": {
+                      "name": "MemberPick"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "name": "SpecificationRejected",
+            "fields": [
+              {
+                "name": "request_number",
+                "type": "u32"
               }
             ]
           },
@@ -1353,8 +1639,7 @@
       "name": "ReportAccepted",
       "docs": [
         "Emitted when Opal accepts a report for a Question's open Attempt request:",
-        "an Attempt result, which counted an Attempt, or an Uncounted run, after",
-        "which a new request can be made at once."
+        "an Attempt result, a Specification rejected, or an Uncounted run."
       ],
       "type": {
         "kind": "struct",
@@ -1540,6 +1825,15 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
           }
         ]
       }
@@ -1616,10 +1910,11 @@
     {
       "name": "DEFAULT_MINIMUM_CONFIDENCE",
       "docs": [
-        "The minimum confidence of a Question created without Panel configuration."
+        "The minimum confidence of a Question created without Panel configuration,",
+        "in basis points."
       ],
-      "type": "u8",
-      "value": "67"
+      "type": "u16",
+      "value": "6700"
     },
     {
       "name": "FORWARDER_AUTHORITY_SEED",
@@ -1663,15 +1958,23 @@
     {
       "name": "MAX_MINIMUM_CONFIDENCE",
       "docs": [
-        "Whole percent."
+        "Basis points."
       ],
-      "type": "u8",
-      "value": "100"
+      "type": "u16",
+      "value": "10000"
     },
     {
       "name": "MAX_OUTCOME_COUNT",
       "type": "u8",
       "value": "32"
+    },
+    {
+      "name": "MAX_PANEL_MEMBERS",
+      "docs": [
+        "Maximum number of Panel members a Question can select."
+      ],
+      "type": "u8",
+      "value": "5"
     },
     {
       "name": "MAX_REVIEW_WINDOW",
@@ -1681,12 +1984,12 @@
     {
       "name": "MAX_SPECIFICATION_LENGTH",
       "docs": [
-        "Byte length of the longest Specification file. The workflow puts the file's",
-        "text in one Parallel Decisions question, which Parallel's docs cap at 5,000",
-        "characters (https://docs.parallel.ai/decisions/question-types)."
+        "Byte length of the longest Specification file. Keeps the rendered question",
+        "well under Parallel Decisions' and Exa Decisions' 5,000-character limits",
+        "after adding the guard prompt and formatting."
       ],
       "type": "u32",
-      "value": "5000"
+      "value": "3200"
     },
     {
       "name": "MIN_ATTEMPT_INTERVAL",
@@ -1708,10 +2011,10 @@
     {
       "name": "MIN_MINIMUM_CONFIDENCE",
       "docs": [
-        "Whole percent."
+        "Basis points."
       ],
-      "type": "u8",
-      "value": "51"
+      "type": "u16",
+      "value": "5100"
     },
     {
       "name": "MIN_OUTCOME_COUNT",
@@ -1736,13 +2039,20 @@
       "value": "1"
     },
     {
-      "name": "NO_ANSWER",
+      "name": "PANEL_MEMBER_NAME_LENGTH",
       "docs": [
-        "The Answer byte the workflow reports when a counted Attempt gives no Answer.",
-        "Opal reads any byte at or above the Question's Outcome count the same way."
+        "Byte length of a Panel member's slug name in the Config."
       ],
       "type": "u8",
-      "value": "255"
+      "value": "32"
+    },
+    {
+      "name": "PANEL_MEMBER_SLOTS",
+      "docs": [
+        "Number of Panel member slots stored in the Config."
+      ],
+      "type": "u8",
+      "value": "32"
     },
     {
       "name": "QUESTION_SEED",

@@ -24,7 +24,7 @@ import { TurboFactory } from '@ardrive/turbo-sdk'
 import { CryptoHasher } from 'bun'
 import { createKeyPairSignerFromBytes } from '@solana/kit'
 import { getBase58Decoder } from '@solana/codecs'
-import { fetchConfig, findConfigPda, MAX_SPECIFICATION_LENGTH } from '../opal-client'
+import { type Config, fetchConfig, findConfigPda, MAX_SPECIFICATION_LENGTH } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
@@ -49,7 +49,7 @@ const GATEWAY_POLL_MILLISECONDS = 5000
 
 const GATEWAY_TIMEOUT_MILLISECONDS = 10 * 60 * 1000
 
-// A gateway that sends a 5,000-byte file slower than this has stalled.
+// A gateway that sends a 3,200-byte file slower than this has stalled.
 const GATEWAY_REQUEST_MILLISECONDS = 30 * 1000
 
 /**
@@ -101,9 +101,9 @@ const getTimes = () => {
 }
 
 /** Returns the Route with its Step configurations, or exits unless the flags name a Route and fit it. */
-const getRouteConfig = () => {
+const getRouteConfig = (config: Config) => {
 	try {
-		return parseRouteConfig(options.route, options)
+		return parseRouteConfig(options.route, options, config)
 	} catch (thrownObject) {
 		return exitWithError(ensureError(thrownObject).message)
 	}
@@ -154,7 +154,10 @@ const ask = async (path: string) => {
 	const file = new Uint8Array(await Bun.file(path).arrayBuffer())
 	const specification = checkFile(file)
 	const times = getTimes()
-	const route = getRouteConfig()
+	const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
+	const [configAddress] = await findConfigPda()
+	const { data: config } = await fetchConfig(solana.rpc, configAddress)
+	const route = getRouteConfig(config)
 
 	const keypair = await readKeypair(options.keypair)
 	const integrator = await createKeyPairSignerFromBytes(keypair)
@@ -165,9 +168,9 @@ const ask = async (path: string) => {
 	if (arweaveTransactionId.length !== ARWEAVE_TRANSACTION_ID_LENGTH) {
 		exitWithError(`Turbo returned ${transactionId}, which isn't an Arweave transaction ID`)
 	}
-	const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
-	const { data: config } = await fetchConfig(solana.rpc, (await findConfigPda())[0])
-	const question = await createQuestion(solana, integrator, config.params.treasury, {
+	// Refresh Config after gateway polling in case the Admin updated the treasury meanwhile.
+	const { data: currentConfig } = await fetchConfig(solana.rpc, configAddress)
+	const question = await createQuestion(solana, integrator, currentConfig.params.treasury, {
 		specification: {
 			arweaveTransactionId,
 			length: file.length,

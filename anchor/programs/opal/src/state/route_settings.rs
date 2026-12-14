@@ -1,4 +1,7 @@
-use {crate::Route, anchor_lang::prelude::*};
+use {
+    crate::{Route, ROUTE_SETTINGS_RESERVED_BYTES},
+    anchor_lang::prelude::*,
+};
 
 /// A Route's account, at the PDA with seeds `route` and the Route's byte. The
 /// Admin creates one for each Route, and creation on a Route is refused until
@@ -9,6 +12,7 @@ pub struct RouteSettings {
     pub route: Route,
     pub params: RouteParams,
     pub bump: u8,
+    pub reserved: [u8; ROUTE_SETTINGS_RESERVED_BYTES],
 }
 
 /// The settings that apply to every Question on a Route.

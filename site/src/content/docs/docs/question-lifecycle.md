@@ -7,7 +7,7 @@ A Question starts Pending. Once its Answer is posted, it becomes Resolved on the
 
 ## 1. Creation
 
-The Integrator calls `create_question` with the `RouteConfig` of the Route it picks, as [Create a Question](/docs/create-a-question/) describes. The Question stores that `RouteConfig`, which holds its Steps' configurations: the Panel configuration on the Independent panel and the Reviewed panel, or `None` for Opal's defaults, the Review configuration on the Reviewed panel, and the Attest configuration on the Trusted attester. It also stores the Specification's Arweave transaction ID, byte length and SHA-256 hash, the number of Outcomes, the Ask time and the Deadline, and, on a Route with the Panel, its `attempts`. It starts Pending, with no `final_at`.
+The Integrator calls `create_question` with the `RouteConfig` of the Route it picks, as [Create a Question](/docs/create-a-question/) describes. The Question stores that `RouteConfig`, which holds its Steps' configurations: the Panel configuration on the Independent panel and the Reviewed panel (filled from Opal's defaults at creation if `None` was passed), the Review configuration on the Reviewed panel, and the Attest configuration on the Trusted attester. It also stores the Specification's Arweave transaction ID, byte length and SHA-256 hash, the number of Outcomes, the Ask time and the Deadline, and, on a Route with the Panel, its `attempts`. It starts Pending, with no `final_at`.
 
 ## 2. Attempt requests
 
@@ -20,16 +20,17 @@ Anyone calls `request_attempt` once the Ask time has passed. It numbers the requ
 - `AttemptIntervalNotPassed` until the Attempt interval has passed since the last counted Attempt;
 - `RequestStillOpen` while another request is open and less than 60 seconds old.
 
-Only the failures [The Panel answers](#3-the-panel-answers) lists, where no Arweave gateway answers or Parallel fails, send an Uncounted run, which closes the request at once, as [A report arrives](#4-a-report-arrives) describes. Any other failure inside CRE sends no report, so the request stays open until it has gone 60 seconds without one. The next call then renews it, with a new number and no Attempt counted. The IDL holds the delay as `RENEWAL_DELAY`.
+Only the failures [The Panel answers](#3-the-panel-answers) lists, where no Arweave gateway answers or enough Panel members fail to affect the Threshold, leave the run uncounted and close the request at once, as [A report arrives](#4-a-report-arrives) describes. Any other failure inside CRE sends no report, so the request stays open until it has gone 60 seconds without one. The next call then renews it, with a new number and no Attempt counted. The IDL holds the delay as `RENEWAL_DELAY`.
 
 A Question gets at most 10 Attempt requests, renewals included, which the IDL holds as `MAX_ATTEMPT_REQUESTS`. The call after the tenth request succeeds without opening one, once the tenth has been answered or has gone 60 seconds without a report, even before the Attempt interval has passed: it posts Void, decided by `RequestsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`. This Void is Opal's fault, not the Integrator's or the Panel's. On the Reviewed panel a Reviewer allowed to Overrule can still do so during the Review window.
 
 ## 3. The Panel answers
 
-Each Attempt request starts one run of Opal's Chainlink CRE workflow. For now the Panel is a single Parallel Decisions call: the run fetches the Specification from Arweave, checks its bytes against the hash the Question records and checks it against the [Specification rules](/docs/specification/). It then asks Parallel to pick an Outcome, or to say the event hasn't concluded or the evidence doesn't settle it. Opal's `Report` enum, in the IDL, has two kinds:
+Each Attempt request starts one run of Opal's Chainlink CRE workflow. The run fetches the Specification from Arweave, checks its bytes against the hash the Question records and checks it against the [Specification rules](/docs/specification/). It then asks each Panel member named by the Question's `members` mask and the Config's member list to pick an Outcome, or to say the event hasn't concluded or the evidence doesn't settle it. Opal's `Report` enum, in the IDL, has three kinds:
 
-- **An Attempt result,** for a run that went in full and as intended: the request number and an Answer byte, an Outcome index or `NO_ANSWER`, 255, for "no Answer". If Parallel picks an Outcome with a probability of at least the Minimum confidence in the Question's Panel configuration, or Opal's default if it stores none, the report names that Outcome. If Parallel says "unknown", refuses or picks below the Minimum confidence, if the file fails its checks, or if every Arweave gateway that answered served other bytes or had no file, answering 404 or 410, it says "no Answer". These are the Integrator's Specification or the Panel's judgement, so the Attempt counts.
-- **An Uncounted run,** for a run that failed through Opal's or a provider's fault: the request number alone. The run reports one if no Arweave gateway answers, because each can't be reached, answers with a 5xx status or answers 429 for rate limiting, or if Parallel times out, replies with an error status, replies with something that isn't a Decisions answer, or can't be reached.
+- **An Attempt result,** carrying the request number and `picks` (`Vec<MemberPick>`), one per selected Panel member in slot order: `Outcome { index, confidence }` (confidence in basis points, 0 to 10,000), `Unknown` (the member concluded it is too early, the evidence is insufficient, or refused), or `Failed` (the member timed out, couldn't be reached, replied with an error status, or sent a malformed reply).
+- **A Specification rejected,** carrying the request number alone, when the Specification fails its checks or when every Arweave gateway that answered served other bytes or had no file (404 or 410). These are the Integrator's Specification, so the Attempt counts without calling the Panel.
+- **An Uncounted run,** carrying the request number alone, when no Arweave gateway answers because each can't be reached, answers with a 5xx status or answers 429 for rate limiting.
 
 A gateway can take minutes to serve a new upload, so [upload the Specification well before the Ask time](/docs/specification/#allow-time-for-gateways-to-serve-fresh-uploads).
 
@@ -39,19 +40,21 @@ The workflow delivers its report through Chainlink's forwarder, which calls Opal
 - `WrongForwarderAuthority` unless the authority is the PDA with seeds `forwarder`, the forwarder state and Opal's program ID under the Config's forwarder program. That authority must also sign;
 - `InvalidReportMetadata` unless the report's metadata is the 64 bytes CRE sends;
 - `WrongWorkflowOwner` or `WrongWorkflowName` unless the metadata names the Config's workflow owner and workflow name;
-- `InvalidReport` unless its payload is exactly one Borsh-encoded `Report`.
+- `InvalidReport` unless its payload is one Borsh-encoded `Report` and, for `AttemptResult`, `picks` has one entry per selected Panel member, every `Outcome` index exists on the Question, and every `confidence` is at most 10,000.
 
 ## 4. A report arrives
 
 A report for the open request closes the request, and `on_report` emits `ReportAccepted` with the Question's address and the report. Any Answer posted by any means also closes the open request, so no later report changes a decided Question.
 
-- **It is an Uncounted run.** No Attempt is counted and the Attempt interval doesn't move, so anyone can request a new Attempt at once. The Question stays Pending.
-- **It is an Attempt result naming one of the Question's Outcomes.** That Outcome is posted as the Answer, decided by `Panel`, at the current time. On the Independent panel the Question becomes Resolved at once, with `final_at` set to that time. On the Reviewed panel it becomes Answered, with `final_at` set to that time plus the Review window. `on_report` emits `AnswerPosted`.
-- **It is an Attempt result that says "no Answer"**, or names an index the Question has no Outcome at. The Attempt is counted and the Question stays Pending. The third counted Attempt without an Answer, `MAX_COUNTED_ATTEMPTS` in the IDL, posts Void, decided by `AttemptsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`.
+Opal evaluates `AttemptResult.picks` onchain against the Question's `minimum_confidence` and `threshold`: it discards `Outcome` picks below `minimum_confidence`, counts remaining votes per Outcome, and checks whether any Outcome reaches `threshold`.
 
-An Attempt counts only when its run goes in full and as intended and Opal accepts its Attempt result, including one that says it is too early to answer. Counted Attempts are spaced by the Question's Attempt interval, which runs from the last counted Attempt only: neither a renewal nor an Uncounted run moves it.
+- **An Outcome reaches `threshold`.** That Outcome is posted as the Answer, decided by `Panel`, at the current time, and the Attempt counts. On the Independent panel the Question becomes Resolved at once, with `final_at` set to that time. On the Reviewed panel it becomes Answered, with `final_at` set to that time plus the Review window. `on_report` emits `AnswerPosted`.
+- **No Outcome reaches `threshold`, and `max_votes + failed_count >= threshold` (or the report is `UncountedRun`).** Enough members failed that their picks could have reached the Threshold. Opal closes the request without counting an Attempt or moving the Attempt interval, so anyone can request a new Attempt at once. The Question stays Pending.
+- **No Outcome reaches `threshold` and `max_votes + failed_count < threshold` (or the report is `SpecificationRejected`).** Even if every failed member had picked the leading Outcome, the Threshold could not have been reached. The Attempt is counted and the Question stays Pending. The third counted Attempt without an Answer, `MAX_COUNTED_ATTEMPTS` in the IDL, posts Void, decided by `AttemptsExceeded`, with the state and `final_at` the Route gives any posted Answer, and emits `AnswerPosted`.
 
-A report of either kind for a Question that isn't Pending, for any request but the open one, or for a Pending Question at or after its Deadline succeeds, logs why and changes nothing, so the forwarder doesn't retry it. A Question on the Trusted attester never has an open request, so every report for one changes nothing.
+An Attempt counts only when Opal accepts a `SpecificationRejected` report or an `AttemptResult` whose picks either decide an Outcome or could not reach the Threshold even with the failed members. Counted Attempts are spaced by the Question's Attempt interval, which runs from the last counted Attempt only: neither a renewal nor an uncounted close moves it.
+
+A report of any kind for a Question that isn't Pending, for any request but the open one, or for a Pending Question at or after its Deadline succeeds, logs why and changes nothing, so the forwarder doesn't retry it. A Question on the Trusted attester never has an open request, so every report for one changes nothing.
 
 ## 5. The Deadline
 

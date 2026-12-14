@@ -16,7 +16,6 @@ import {
 	getVoidAfterDeadlineInstruction,
 	MAX_ATTEMPT_REQUESTS,
 	MAX_COUNTED_ATTEMPTS,
-	NO_ANSWER,
 	OPAL_ERROR__QUESTION_NOT_ANSWERED,
 	QuestionState,
 	RENEWAL_DELAY,
@@ -29,6 +28,7 @@ import {
 	getEvents,
 	getRoutes,
 	hasStep,
+	outcomePick,
 	type QuestionOptions,
 	REVIEW_WINDOW,
 	REVIEWED_PANEL_ROUTES,
@@ -67,7 +67,7 @@ const WAYS: Array<Way> = [
 	{
 		name: "a Panel's Answer",
 		routes: getRoutes('Panel'),
-		post: (chain, question) => chain.countAttempt(question, BOB),
+		post: (chain, question) => chain.countAttempt(question, [outcomePick(BOB)]),
 		answer: answer('Outcome', [BOB]),
 		decidedBy: Decider.Panel,
 	},
@@ -75,7 +75,7 @@ const WAYS: Array<Way> = [
 		name: "a Panel's Answer with a zero Review window",
 		routes: REVIEWED_PANEL_ROUTES,
 		options: { review: { reviewWindow: 0n } },
-		post: (chain, question) => chain.countAttempt(question, BOB),
+		post: (chain, question) => chain.countAttempt(question, [outcomePick(BOB)]),
 		answer: answer('Outcome', [BOB]),
 		decidedBy: Decider.Panel,
 	},
@@ -84,10 +84,10 @@ const WAYS: Array<Way> = [
 		routes: getRoutes('Panel'),
 		post: async (chain, question) => {
 			for (let attempt = 1; attempt < MAX_COUNTED_ATTEMPTS; attempt++) {
-				await chain.countAttempt(question, NO_ANSWER)
+				await chain.countNoAnswer(question)
 				chain.setTime(chain.now() + DEFAULT_ATTEMPT_INTERVAL)
 			}
-			return chain.countAttempt(question, NO_ANSWER)
+			return chain.countNoAnswer(question)
 		},
 		answer: VOID,
 		decidedBy: Decider.AttemptsExceeded,
@@ -143,7 +143,7 @@ const WAYS: Array<Way> = [
 		name: "the Reviewer's Veto of a Panel's Answer",
 		routes: REVIEWED_PANEL_ROUTES,
 		post: async (chain, question) => {
-			await chain.countAttempt(question, BOB)
+			await chain.countAttempt(question, [outcomePick(BOB)])
 			return veto(chain, question)
 		},
 		answer: VOID,
@@ -153,7 +153,7 @@ const WAYS: Array<Way> = [
 		name: "the Reviewer's Overrule of a Panel's Answer",
 		routes: REVIEWED_PANEL_ROUTES,
 		post: async (chain, question) => {
-			await chain.countAttempt(question, BOB)
+			await chain.countAttempt(question, [outcomePick(BOB)])
 			return overrule(chain, question, CAROL)
 		},
 		answer: answer('Outcome', [CAROL]),
