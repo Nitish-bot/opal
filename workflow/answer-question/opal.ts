@@ -1,14 +1,20 @@
 // Opal's side of the report: the narrow view of a Question that a run reads,
-// the rule for when Opal would ignore a report, the Answer byte's meanings,
-// and each kind of report with the accounts the forwarder passes Opal. It
-// imports only types from the generated clients, and Opal's constants from
-// the Kit client's constants module, which imports only types, so the
+// the rule for when Opal would ignore a report, Panel member selection from
+// the Config, and each kind of report with the accounts the forwarder passes
+// Opal. It imports only types from the generated clients, and Opal's constants
+// from the Kit client's constants module, which imports only types, so the
 // workflow in CRE's QuickJS runtime and the tools in Bun can both use it.
 import type { Address } from '@solana/addresses'
+import { PANEL_MEMBER_NAME_LENGTH, PANEL_MEMBER_SLOTS } from './opal-client/constants'
+import type { MemberPick } from './opal-client/types/memberPick'
 import type { Report } from './opal-client/types/report'
-import { DEFAULT_MINIMUM_CONFIDENCE } from './opal-client/constants'
 
 export const MILLISECONDS_PER_SECOND = 1000
+
+export type SelectedPanelMember = {
+	slot: number
+	name: string
+}
 
 /**
  * What a run reads of a Question. The CRE bindings and the Kit client each
@@ -27,19 +33,54 @@ export type QuestionView = {
 		length: number
 		sha256: ArrayLike<number>
 	}
-	// From the Panel configuration, or Opal's default.
-	minimumConfidence: number
+	// Selected Panel members from the Question's mask and the Config's names, in slot order.
+	members: Array<SelectedPanelMember>
 }
 
-/** The minimum confidence in a Panel configuration, or Opal's default for a Question created without one. */
-export const getMinimumConfidence = (panel: { minimumConfidence: number } | null) =>
-	panel?.minimumConfidence ?? DEFAULT_MINIMUM_CONFIDENCE
+const textEncoder = new TextEncoder()
+const textDecoder = new TextDecoder()
+
+/** Encodes a Panel member name into a zero-padded 32-byte array. */
+export const encodePanelMemberName = (name: string): Uint8Array => {
+	const encoded = textEncoder.encode(name)
+	if (encoded.length > PANEL_MEMBER_NAME_LENGTH) {
+		throw new Error(`Panel member name "${name}" exceeds ${PANEL_MEMBER_NAME_LENGTH} bytes`)
+	}
+	const bytes = new Uint8Array(PANEL_MEMBER_NAME_LENGTH)
+	bytes.set(encoded)
+	return bytes
+}
+
+/** Decodes a Panel member's zero-padded name bytes into a string. */
+export const decodePanelMemberName = (bytes: ArrayLike<number>): string => {
+	const raw = Uint8Array.from(bytes)
+	const end = raw.indexOf(0)
+	return textDecoder.decode(end === -1 ? raw : raw.subarray(0, end))
+}
+
+/** Resolves the selected slots of `mask` against the Config's member list in slot order. */
+export const getSelectedPanelMembers = (
+	mask: number,
+	panelMembers: ReadonlyArray<{ name: ArrayLike<number> }>,
+): Array<SelectedPanelMember> => {
+	const selected: Array<SelectedPanelMember> = []
+	for (let slot = 0; slot < PANEL_MEMBER_SLOTS; slot++) {
+		if (((mask >>> slot) & 1) !== 0) {
+			selected.push({ slot, name: decodePanelMemberName(panelMembers[slot]?.name ?? []) })
+		}
+	}
+	return selected
+}
 
 /**
  * Why Opal would ignore a report for Attempt request `requestNumber`, or
  * `undefined` if it would accept one.
  */
-export const getReasonToIgnore = (question: QuestionView, requestNumber: number, now: Date): string | undefined => {
+export const getReasonToIgnore = (
+	question: Pick<QuestionView, 'pending' | 'openRequestNumber' | 'deadline'>,
+	requestNumber: number,
+	now: Date,
+): string | undefined => {
 	if (!question.pending) {
 		return "the Question isn't Pending"
 	}
@@ -56,14 +97,20 @@ export const getReasonToIgnore = (question: QuestionView, requestNumber: number,
 	return undefined
 }
 
-/** Reports an Attempt that counts, with an Outcome index or `NO_ANSWER`. */
-export const getAttemptResult = (requestNumber: number, answer: number): Report => ({
+/** Reports an Attempt result carrying each selected Panel member's pick in slot order. */
+export const getAttemptResult = (requestNumber: number, picks: Array<MemberPick>): Report => ({
 	__kind: 'AttemptResult',
 	requestNumber,
-	answer,
+	picks,
 })
 
-/** Reports a run that failed through Opal's or a provider's fault, which counts no Attempt. */
+/** Reports a Specification that failed its checks or was not served by any gateway. */
+export const getSpecificationRejected = (requestNumber: number): Report => ({
+	__kind: 'SpecificationRejected',
+	requestNumber,
+})
+
+/** Reports a run that failed before asking the Panel, which counts no Attempt. */
 export const getUncountedRun = (requestNumber: number): Report => ({ __kind: 'UncountedRun', requestNumber })
 
 /** The forwarder and Opal accounts a report needs, as base58 addresses. */
