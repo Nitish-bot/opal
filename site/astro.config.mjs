@@ -48,6 +48,7 @@ export default defineConfig({
       social: [{ icon: "github", label: "Opal on GitHub", href: "https://github.com/jewl-labs/opal" }],
       customCss: ["./src/styles/tokens.css", "./src/styles/docs.css"],
       components: {
+        SiteTitle: "./src/components/DocsSiteTitle.astro",
         SocialIcons: "./src/components/DocsNav.astro",
         ThemeSelect: "./src/components/DocsThemeSwitch.astro",
       },
@@ -69,6 +70,7 @@ export default defineConfig({
       ],
       expressiveCode: {
         themes: ["github-dark", "github-light"],
+        // --radius-md. Expressive Code breaks its stylesheet's link on a var() here.
         styleOverrides: { borderRadius: "0.75rem" },
       },
     }),

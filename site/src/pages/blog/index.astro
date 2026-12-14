@@ -42,7 +42,7 @@ const posts = await getPosts();
 <style>
   .posts {
     margin-top: clamp(3rem, 8vw, 6rem);
-    border-top: 1px solid var(--hairline);
+    border-top: var(--rule);
   }
 
   ol {
@@ -52,20 +52,20 @@ const posts = await getPosts();
   }
 
   li {
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: var(--rule);
   }
 
   article {
     position: relative;
     display: grid;
     grid-template-columns: minmax(10rem, 1fr) 3fr;
-    gap: 0.5rem 2rem;
+    gap: var(--space-2) var(--space-8);
     padding-block: clamp(1.75rem, 4vw, 2.5rem);
   }
 
   article > :global(time) {
     grid-row: span 2;
-    padding-top: 0.4rem;
+    padding-top: var(--space-1-5);
   }
 
   h2 {
@@ -80,18 +80,34 @@ const posts = await getPosts();
   h2 a::after {
     content: "";
     position: absolute;
-    inset: 0;
+    inset: 0 calc(-1 * var(--space-3));
+    border-radius: var(--radius-md);
+  }
+
+  /* Focus rings the whole row, and a press dims it, as in the nav. */
+  h2 a:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  h2 a:focus-visible::after {
+    outline: 2px solid var(--ink);
+    box-shadow: var(--glow-light);
+  }
+
+  article:has(a:active) {
+    opacity: 0.7;
   }
 
   article p {
     max-width: 60ch;
-    font-size: 1.0625rem;
+    font-size: var(--text-md);
   }
 
   .empty {
     padding-block: clamp(2rem, 5vw, 3rem);
-    border-bottom: 1px solid var(--hairline);
-    font-size: 1.125rem;
+    border-bottom: var(--rule);
+    font-size: var(--text-lg);
   }
 
   @media (max-width: 720px) {

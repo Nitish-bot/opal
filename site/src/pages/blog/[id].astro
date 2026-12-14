@@ -1,10 +1,11 @@
 ---
 import type { GetStaticPaths } from "astro";
 import { render } from "astro:content";
+import Button from "../../components/Button.astro";
 import StrokeIcon from "../../components/StrokeIcon.astro";
 import Base from "../../layouts/Base.astro";
 import PostDate from "../../components/PostDate.astro";
-import { getPosts } from "../../lib/blog";
+import { feed, getPosts } from "../../lib/blog";
 
 export const getStaticPaths = (async () => {
   const posts = await getPosts();
@@ -25,28 +26,32 @@ const { Content } = await render(post);
     <div class="prose">
       <Content />
     </div>
+    <footer class="actions">
+      <Button href="/blog" icon="left-arrow">All posts</Button>
+      <Button href={feed.path} icon="rss">Follow the RSS feed</Button>
+    </footer>
   </article>
 </Base>
 
 <style>
   .post {
     display: grid;
-    gap: clamp(2.5rem, 6vw, 4rem);
-    padding-top: clamp(4rem, 12vw, 9rem);
+    gap: var(--space-stack);
+    padding-top: var(--space-page-top);
   }
 
   header {
     display: grid;
-    gap: 1.25rem;
+    gap: var(--space-5);
   }
 
   .back {
-    gap: 0.375rem;
+    gap: var(--space-1-5);
     display: inline-flex;
     align-items: center;
     width: fit-content;
-    min-height: 44px;
-    margin-block: -12px;
+    min-height: var(--tap);
+    margin-block: calc((1lh - var(--tap)) / 2);
     font-family: var(--font-display);
     font-weight: 600;
   }
@@ -61,8 +66,8 @@ const { Content } = await render(post);
   }
 
   .prose {
-    max-width: 68ch;
-    font-size: 1.125rem;
+    max-width: var(--measure);
+    font-size: var(--text-lg);
     line-height: 1.65;
   }
 
@@ -72,12 +77,12 @@ const { Content } = await render(post);
 
   .prose :global(h2) {
     margin-top: 2.25em;
-    font-size: 1.75rem;
+    font-size: var(--text-4xl);
   }
 
   .prose :global(h3) {
     margin-top: 2em;
-    font-size: 1.3125rem;
+    font-size: var(--text-xl);
   }
 
   .prose :global(:is(ul, ol)) {
@@ -104,10 +109,10 @@ const { Content } = await render(post);
   }
 
   .prose :global(pre) {
-    padding: 1.25rem 1.5rem;
-    border-radius: 12px;
+    padding: var(--space-5) var(--space-6);
+    border-radius: var(--radius-md);
     overflow-x: auto;
-    font-size: 0.9375rem;
+    font-size: var(--text-sm);
     line-height: 1.6;
   }
 
@@ -118,6 +123,6 @@ const { Content } = await render(post);
 
   .prose :global(hr) {
     border: 0;
-    border-top: 1px solid var(--hairline);
+    border-top: var(--rule);
   }
 </style>

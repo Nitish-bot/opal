@@ -79,16 +79,16 @@ import QuestionLayer from "./QuestionLayer.astro";
   }
 
   h2 {
-    font-size: clamp(2rem, 4.2vw, 3.25rem);
+    font-size: var(--text-section);
   }
 
   .intro {
-    margin-top: 1rem;
-    font-size: clamp(1.125rem, 1.6vw, 1.3125rem);
+    margin-top: var(--space-4);
+    font-size: var(--text-lead);
   }
 
   .structure {
-    margin-block: clamp(2.5rem, 5vw, 4rem);
+    margin-block: var(--space-stack);
     isolation: isolate;
   }
 
@@ -98,7 +98,7 @@ import QuestionLayer from "./QuestionLayer.astro";
     gap: 10%;
     align-items: center;
     min-height: clamp(8rem, 12vw, 10rem);
-    padding-block: 1rem;
+    padding-block: var(--space-4);
   }
 
   .pane {
@@ -136,13 +136,13 @@ import QuestionLayer from "./QuestionLayer.astro";
   .pane::before {
     width: 28%;
     height: 1px;
-    background: linear-gradient(90deg, rgb(255 255 255 / 0.6), var(--hairline-ink));
+    background: linear-gradient(90deg, var(--on-ink-muted), var(--hairline-ink));
   }
 
   .pane::after {
     width: 0.375rem;
     height: 0.375rem;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--paper);
     box-shadow: 0 0 0.625rem var(--light-lilac);
   }
@@ -153,23 +153,23 @@ import QuestionLayer from "./QuestionLayer.astro";
 
   .field p,
   dd {
-    margin: 0.5rem 0 0;
-    font-size: 1.125rem;
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-lg);
     line-height: 1.4;
-    color: rgb(255 255 255 / 0.82);
+    color: var(--on-ink-soft);
     max-width: 48ch;
   }
 
   dl {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1.25rem;
-    margin: 1.25rem 0 0;
+    gap: var(--space-5);
+    margin: var(--space-5) 0 0;
   }
 
   dl div {
-    border-left: 1px solid var(--hairline-ink);
-    padding-left: 1rem;
+    border-left: var(--rule-ink);
+    padding-left: var(--space-4);
   }
 
   dt {
@@ -179,11 +179,11 @@ import QuestionLayer from "./QuestionLayer.astro";
   dt span,
   dd {
     font: 400 1.0625rem/1.35 var(--font-body);
-    color: rgb(255 255 255 / 0.7);
+    color: var(--on-ink-muted);
   }
 
   dd {
-    margin-top: 0.25rem;
+    margin-top: var(--space-1);
     max-width: 21ch;
     text-wrap: pretty;
   }
@@ -227,7 +227,7 @@ import QuestionLayer from "./QuestionLayer.astro";
 
     dl {
       grid-template-columns: 1fr;
-      gap: 0.875rem;
+      gap: var(--space-3-5);
     }
 
     dd {
@@ -238,7 +238,7 @@ import QuestionLayer from "./QuestionLayer.astro";
   @media (max-width: 699px) {
     .structure {
       display: grid;
-      gap: 2.5rem;
+      gap: var(--space-10);
     }
 
     .field {
@@ -273,7 +273,7 @@ import QuestionLayer from "./QuestionLayer.astro";
     }
 
     .field p {
-      margin-top: 1rem;
+      margin-top: var(--space-4);
     }
   }
 </style>

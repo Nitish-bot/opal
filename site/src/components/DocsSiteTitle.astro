@@ -1,0 +1,36 @@
+---
+// Replaces Starlight's SiteTitle with the Opal logo, linked home as in the nav.
+// The logo is a mask filled with the text colour, so it turns with the theme.
+---
+
+<a class="site-title" href="/" aria-label="Opal, home">
+  <span class="logo" aria-hidden="true"></span>
+</a>
+
+<style>
+  .site-title {
+    display: flex;
+    align-items: center;
+    min-height: var(--tap);
+    border-radius: var(--radius-xs);
+    color: var(--sl-color-white);
+  }
+
+  .site-title:active {
+    opacity: 0.7;
+  }
+
+  .logo {
+    width: 7rem;
+    aspect-ratio: 201 / 50;
+    background: currentColor;
+    mask: url("/opal.svg") left center / contain no-repeat;
+  }
+
+  @media (forced-colors: active) {
+    .logo {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
+</style>

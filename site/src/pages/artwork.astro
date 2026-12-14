@@ -40,7 +40,7 @@ import RoutesMark from "../components/RoutesMark.astro";
     display: grid;
     align-content: center;
     align-items: center;
-    gap: 2rem;
+    gap: var(--space-8);
     padding-bottom: 10svh;
   }
   @media (min-width: 48rem) {
@@ -51,11 +51,11 @@ import RoutesMark from "../components/RoutesMark.astro";
   h1,
   h2 {
     font-size: clamp(2rem, 5vw, 4rem);
-    margin-bottom: 1rem;
+    margin-bottom: var(--space-4);
   }
   section {
     padding-block: 8svh;
-    border-top: 1px solid var(--hairline);
+    border-top: var(--rule);
   }
   .mark {
     width: min(100%, 54rem);

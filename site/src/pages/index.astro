@@ -72,9 +72,9 @@ const explorer =
   .status a {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--tap);
     font-family: var(--font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--text-2xs);
     text-underline-offset: 0.25em;
   }
 
@@ -87,7 +87,7 @@ const explorer =
   }
 
   .summary {
-    margin-top: 1.25rem;
+    margin-top: var(--space-5);
     font-size: clamp(1.25rem, 2vw, 1.625rem);
     line-height: 1.25;
   }
