@@ -22,7 +22,8 @@
 import { parseArgs } from 'node:util'
 import { TurboFactory } from '@ardrive/turbo-sdk'
 import { CryptoHasher } from 'bun'
-import { createKeyPairSignerFromBytes } from '@solana/kit'
+import { TOKEN_ERROR__INSUFFICIENT_FUNDS } from '@solana-program/token'
+import { createKeyPairSignerFromBytes, isSolanaError, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM } from '@solana/kit'
 import { getBase58Decoder } from '@solana/codecs'
 import { type Config, fetchConfig, findConfigPda, MAX_SPECIFICATION_LENGTH } from '../opal-client'
 import { ensureError } from '../errors'
@@ -117,6 +118,18 @@ const getRouteConfig = (config: Config) => {
 	}
 }
 
+/**
+ * Whether a creation failed with the Token Program's `InsufficientFunds`,
+ * which Opal's Fee transfer raises as the creation instruction's custom
+ * error. A preflight refusal wraps it, and a refusal on execution is it.
+ */
+const isInsufficientFunds = (thrownObject: unknown) =>
+	[thrownObject, thrownObject instanceof Error ? thrownObject.cause : undefined].some(
+		(error) =>
+			isSolanaError(error, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) &&
+			error.context.code === TOKEN_ERROR__INSUFFICIENT_FUNDS,
+	)
+
 /** Uploads the file through Turbo, signed with the private key in `keypair`, and returns its Arweave transaction ID. */
 const uploadToArweave = async (keypair: Uint8Array, file: Uint8Array) => {
 	const turbo = TurboFactory.authenticated({ privateKey: getBase58Decoder().decode(keypair), token: 'solana' })
@@ -199,15 +212,18 @@ const ask = async (path: string) => {
 		})
 	} catch (thrownObject) {
 		// Opal refuses a payer short of the Fee through the Token Program's
-		// error, which names neither. A payer whose balance moved paid the Fee,
-		// so its Question exists and the error is another one. If these reads
-		// fail too, the creation's own error, which may name the Question, wins.
+		// error, which names neither. The System Program's error 1 shares its
+		// code, so the balance must be short too. If these reads fail, the
+		// creation's own error wins.
+		if (!isInsufficientFunds(thrownObject)) {
+			throw thrownObject
+		}
 		const reads = await Promise.all([getFee(), getBalances()]).catch(() => undefined)
 		if (reads === undefined) {
 			throw thrownObject
 		}
 		const [fee, [payerBalance]] = reads
-		if (payerBalance === payerBefore && payerBalance < fee) {
+		if (payerBalance < fee) {
 			return exitWithError(
 				`Opal refused the creation: the payer's USDC account ${payerTokenAccount} holds ${formatUsdc(payerBalance)} USDC, less than the ${routeLabel}'s Fee of ${formatUsdc(fee)} USDC`,
 			)
