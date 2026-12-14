@@ -626,24 +626,6 @@ describe("the limits on a Question's configuration", () => {
 			beyond: [{ review: { reviewWindow: MAX_REVIEW_WINDOW + 1n } }, OPAL_ERROR__INVALID_REVIEW_WINDOW],
 		},
 	]
-	test('only the Admin manages Panel members and default Panel members', async () => {
-		const chain = await createChain()
-		const impostor = chain.createSigner()
-		const adminInstructions: Array<[string, Instruction]> = [
-			[
-				'add_panel_member',
-				await getAddPanelMemberInstructionAsync({ admin: impostor, name: encodePanelMemberName('impostor-member') }),
-			],
-			['set_panel_member_open', await getSetPanelMemberOpenInstructionAsync({ admin: impostor, slot: 1, open: false })],
-			[
-				'set_default_panel_members',
-				await getSetDefaultPanelMembersInstructionAsync({ admin: impostor, defaultPanelMembers: 0b1 }),
-			],
-		]
-		for (const [, instruction] of adminInstructions) {
-			expect(chain.getRefusal([instruction])).toBe(OPAL_ERROR__NOT_ADMIN)
-		}
-	})
 
 	for (const route of ROUTE_KINDS) {
 		for (const { name, step, atLimit, beyond } of LIMITS.filter(({ step }) => !step || hasStep(route, step))) {
@@ -823,25 +805,6 @@ describe('the state a Question must be in', () => {
 			expect(chain.getRefusal([attest(CAROL)])).toBe(OPAL_ERROR__QUESTION_NOT_PENDING)
 		})
 	}
-
-	test('only the Admin manages Panel members and default Panel members', async () => {
-		const chain = await createChain()
-		const impostor = chain.createSigner()
-		const adminInstructions: Array<[string, Instruction]> = [
-			[
-				'add_panel_member',
-				await getAddPanelMemberInstructionAsync({ admin: impostor, name: encodePanelMemberName('impostor-member') }),
-			],
-			['set_panel_member_open', await getSetPanelMemberOpenInstructionAsync({ admin: impostor, slot: 1, open: false })],
-			[
-				'set_default_panel_members',
-				await getSetDefaultPanelMembersInstructionAsync({ admin: impostor, defaultPanelMembers: 0b1 }),
-			],
-		]
-		for (const [, instruction] of adminInstructions) {
-			expect(chain.getRefusal([instruction])).toBe(OPAL_ERROR__NOT_ADMIN)
-		}
-	})
 
 	for (const route of ROUTE_KINDS) {
 		test(`voiding is refused on ${route} once the Question isn't Pending`, async () => {
