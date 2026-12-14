@@ -17,8 +17,7 @@ const faqs = [
     a: "Void means no outcome wins. Your market decides whether to refund traders or settle another way. Make that clear before trading starts.",
     more: {
       text: "An attester can post void, a reviewer can veto, or a question can go unanswered until it",
-      link: "runs out of attempts, requests or time",
-      href: "/docs/question-lifecycle/#2-attempt-requests",
+      links: [{ label: "runs out of attempts, requests or time", href: "/docs/question-lifecycle/#2-attempt-requests" }],
     },
   },
   {
@@ -28,6 +27,17 @@ const faqs = [
   {
     q: "Does Opal hold my market’s funds?",
     a: "No. Your market holds its own funds and settles them from the final answer. Opal records the answer and takes only the fee, when the question is created.",
+  },
+  {
+    q: "Can I check how a question is answered?",
+    a: "Yes. Every question and answer is recorded on Solana, where anyone can read it. On the panel routes, the panel works offchain in a Chainlink workflow, which first checks the specification against the hash the question recorded. The program and the workflow are open source.",
+    more: {
+      text: "Read",
+      links: [
+        { label: "the program", href: "https://github.com/jewl-labs/opal/tree/main/anchor/programs/opal" },
+        { label: "the workflow", href: "https://github.com/jewl-labs/opal/tree/main/workflow/answer-question" },
+      ],
+    },
   },
   {
     q: "Can I use Opal today?",
@@ -60,7 +70,14 @@ const faqs = [
                 <p>{item.a}</p>
                 {item.more && (
                   <p>
-                    {item.more.text} <a href={item.more.href}>{item.more.link}</a>.
+                    {item.more.text}{" "}
+                    {item.more.links.map((link, index) => (
+                      <>
+                        {index > 0 && " and "}
+                        <a href={link.href}>{link.label}</a>
+                      </>
+                    ))}
+                    .
                   </p>
                 )}
               </div>
@@ -97,7 +114,7 @@ const faqs = [
 </script>
 
 <style>
-  /* FAQs close the Dark band, on the same Ink as Integrators and Trust. */
+  /* FAQs close the Dark band. */
   .faqs {
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     padding-block: clamp(4rem, 10vw, 8rem) clamp(2rem, 4vw, 4rem);

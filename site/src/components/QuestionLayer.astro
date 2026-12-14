@@ -1,0 +1,96 @@
+---
+interface Props {
+  field: "title" | "outcomes" | "rules";
+}
+
+const { field } = Astro.props;
+const id = (name: string) => `question-${field}-${name}`;
+const paint = (name: string) => `url(#${id(name)})`;
+---
+
+<svg viewBox="0 0 560 260" aria-hidden="true" focusable="false" class="layer">
+  <defs>
+    <path id={id("pane")} d="M244 16 Q280 0 316 16 L508 101 Q550 120 508 139 L316 224 Q280 240 244 224 L52 139 Q10 120 52 101Z" />
+    <clipPath id={id("face")}>
+      <use href={`#${id("pane")}`} />
+    </clipPath>
+    <linearGradient id={id("rim")}>
+      <stop stop-color="white" />
+      <stop offset=".04" stop-color="var(--light-cyan)" />
+      <stop offset=".19" stop-color="var(--light-sky)" stop-opacity=".18" />
+      <stop offset=".41" stop-color="var(--light-lilac)" />
+      <stop offset=".49" stop-color="white" />
+      <stop offset=".56" stop-color="var(--light-pink)" />
+      <stop offset=".77" stop-color="var(--light-peach)" stop-opacity=".35" />
+      <stop offset=".97" stop-color="var(--light-pink)" />
+      <stop offset="1" stop-color="white" />
+    </linearGradient>
+    <linearGradient id={id("edge")}>
+      <stop stop-color="white" stop-opacity=".9" />
+      <stop offset=".01" stop-color="var(--light-sky)" stop-opacity=".38" />
+      <stop offset=".05" stop-color="#223149" />
+      <stop offset=".26" stop-color="#161623" />
+      <stop offset=".425" stop-color="#656680" />
+      <stop offset=".47" stop-color="#353548" />
+      <stop offset=".495" stop-color="#a1a6c1" />
+      <stop offset=".52" stop-color="#49455e" />
+      <stop offset=".6" stop-color="#191721" />
+      <stop offset=".94" stop-color="#433747" />
+      <stop offset=".99" stop-color="var(--light-peach)" stop-opacity=".65" />
+      <stop offset="1" stop-color="white" />
+    </linearGradient>
+    <linearGradient id={id("glass")} x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#7f8496" stop-opacity=".82" />
+      <stop offset=".38" stop-color="#373941" stop-opacity=".94" />
+      <stop offset=".72" stop-color="#171820" stop-opacity=".95" />
+      <stop offset="1" stop-color="#5e5269" stop-opacity=".75" />
+    </linearGradient>
+    <linearGradient id={id("shine")} x2=".23" y2="1">
+      <stop stop-color="white" stop-opacity=".32" />
+      <stop offset="1" stop-color="white" stop-opacity=".02" />
+    </linearGradient>
+    <filter id={id("diffuse")} x="-50%" y="-100%" width="200%" height="300%">
+      <feGaussianBlur stdDeviation="13" />
+    </filter>
+  </defs>
+
+  <use href={`#${id("pane")}`} y="16" stroke={paint("rim")} stroke-width="2" fill="none" opacity=".45" filter={paint("diffuse")} />
+  <path d="M31 120 H529 V137 Q529 147 508 156 L316 241 Q280 257 244 241 L52 156 Q31 147 31 137Z" fill={paint("edge")} stroke={paint("rim")} />
+  <use href={`#${id("pane")}`} y="12" stroke={paint("rim")} stroke-width="2" fill="none" opacity=".45" />
+  <use href={`#${id("pane")}`} fill={paint("glass")} />
+  <g clip-path={paint("face")}>
+    <path d="M0 0 H500 L50 200 H0Z" fill={paint("shine")} />
+    <g filter={paint("diffuse")} fill="none">
+      <path d="M26 140 L225 38" stroke="var(--light-sky)" stroke-width="24" opacity=".6" />
+      <path d="M270 242 L501 145" stroke="var(--light-pink)" stroke-width="18" opacity=".65" />
+      <path d="M65 143 L275 235" stroke="var(--light-lilac)" stroke-width="16" opacity=".65" />
+      <path d="M486 84 L546 134" stroke="var(--light-peach)" stroke-width="35" opacity=".78" />
+    </g>
+    <!-- The marks share the projection of the glass face. -->
+    <g transform="matrix(1 .443 -1 .443 280 120)" fill="white" opacity=".94">
+      {field === "title" && (
+        <text x="0" y="52" text-anchor="middle" font-family="var(--font-display)" font-weight="700" font-size="160">Aa</text>
+      )}
+      {field === "outcomes" && [-57, 0, 57].map((y) => (
+        <g transform={`translate(0 ${y})`}>
+          <circle cx="-82" r="12" fill="none" stroke="white" stroke-width="5" />
+          <rect x="-54" y="-9" width="52" height="18" rx="9" />
+          <rect x="15" y="-9" width="81" height="18" rx="9" opacity=".48" />
+        </g>
+      ))}
+      {field === "rules" && [190, 165, 190, 119].map((width, i) => (
+        <rect x="-95" y={i * 42 - 72} width={width} height="17" rx="8.5" opacity={1 - i * 0.12} />
+      ))}
+    </g>
+  </g>
+  <use href={`#${id("pane")}`} fill="none" stroke={paint("rim")} stroke-width="2.25" />
+  <use href={`#${id("pane")}`} fill="none" stroke="white" stroke-width="1.2" opacity=".45" transform="translate(9.8 4.2) scale(.965)" />
+</svg>
+
+<style>
+  .layer {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+</style>

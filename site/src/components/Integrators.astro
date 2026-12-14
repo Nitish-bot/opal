@@ -1,0 +1,208 @@
+---
+import Button from "./Button.astro";
+
+const examples = [
+  {
+    language: "TypeScript",
+    code: `const instruction =
+  await getCreateQuestionInstructionAsync({
+    ...accounts,
+    id,
+    specification,
+    outcomeCount: 4,
+    askTime,
+    deadline: null,
+    route: {
+      __kind: "ReviewedPanel",
+      panel: null,
+      review,
+    },
+  });`,
+  },
+  {
+    language: "Rust",
+    code: `opal::cpi::create_question(
+    CpiContext::new(opal::ID, accounts),
+    id,
+    QuestionConfig {
+        specification,
+        outcome_count: 4,
+        ask_time,
+        deadline: None,
+    },
+    RouteConfig::ReviewedPanel {
+        panel: None,
+        review,
+    },
+)?;`,
+  },
+];
+---
+
+<section class="integrators" aria-labelledby="integrators">
+  <div class="inner wrap">
+    <div class="copy">
+      <h2 id="integrators" data-reveal>One instruction, in your market’s own transaction</h2>
+      <p>
+        Create the question when you open the market. Bind your market to the question, then settle as soon
+        as the answer is final.
+      </p>
+      <div class="actions">
+        <Button href="/docs/create-a-question/" variant="docs" icon="book">Read the docs</Button>
+      </div>
+    </div>
+    <div class="frame">
+      <div class="languages" role="radiogroup" aria-label="Code language">
+        {examples.map(({ language }, index) => (
+          <label>
+            <input type="radio" name="language" value={language} checked={index === 0} />
+            {language}
+          </label>
+        ))}
+      </div>
+      <div class="examples">
+        {examples.map(({ language, code }) => {
+          const [before, route, after] = code.split(/(ReviewedPanel)/);
+          return (
+            <pre class="code" tabindex="0" aria-label={`Create a question in ${language}`}><code>{before}<mark>{route}</mark>{after}</code></pre>
+          );
+        })}
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* Integrators opens the Dark band. The sections after it on Ink continue it
+     with the same ground and no gap. */
+  .integrators {
+    --focus-ring: var(--paper);
+    display: grid;
+    align-items: center;
+    min-height: calc(100svh - 4.625rem);
+    padding-block: clamp(4rem, 10vw, 8rem);
+    color: var(--paper);
+    background: var(--ink);
+  }
+
+  .inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(2rem, 5vw, 4rem);
+    align-items: center;
+  }
+
+  .copy {
+    display: grid;
+    gap: 1.5rem;
+    min-width: 0;
+  }
+
+  h2 {
+    font-size: clamp(2rem, 4.2vw, 3.25rem);
+    max-width: 20ch;
+  }
+
+  .copy p {
+    max-width: 42ch;
+    font-size: 1.125rem;
+  }
+
+  .languages {
+    display: flex;
+    gap: 1.25rem;
+    padding-inline: var(--pad);
+    border-bottom: 1px solid var(--hairline-ink);
+  }
+
+  label {
+    position: relative;
+    display: grid;
+    align-items: center;
+    min-height: 3.25rem;
+    min-width: 2.75rem;
+    justify-items: center;
+    font: 600 1rem var(--font-display);
+    color: rgb(255 255 255 / 0.65);
+  }
+
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  label:has(:focus-visible) {
+    outline: 2px solid var(--paper);
+    outline-offset: 3px;
+    border-radius: 0.25rem;
+  }
+
+  label:has(:checked) {
+    color: var(--paper);
+    box-shadow: inset 0 -2px currentColor;
+  }
+
+  /* The code catches Light along its top edge, and scrolls inside its frame
+     on narrow screens so the page never does. */
+  .frame {
+    --pad: clamp(0.625rem, 5vw - 0.5rem, 1.5rem);
+    min-width: 0;
+    position: relative;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 1rem;
+    background: rgb(255 255 255 / 0.03);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  .frame::before {
+    content: "";
+    position: absolute;
+    inset: -1px 10% auto;
+    height: 1px;
+    background: var(--light);
+    mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+    box-shadow: 0 0 18px 1px var(--light-lilac);
+    opacity: 0.8;
+  }
+
+  /* Both snippets size the frame so switching languages keeps the page still. */
+  .examples {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .code {
+    grid-area: 1 / 1;
+    margin: 0;
+    padding: var(--pad);
+    overflow-x: auto;
+    white-space: pre-wrap;
+    font-size: clamp(0.75rem, 3.2vw, 0.8125rem);
+    font-variant-ligatures: none;
+    line-height: 1.7;
+  }
+
+  mark {
+    background: rgb(255 255 255 / 0.12);
+    border-radius: 0.25rem;
+    box-shadow: 0 0 0 0.15rem rgb(255 255 255 / 0.12);
+    color: var(--paper);
+    font-weight: 600;
+  }
+
+  .frame:has([value="Rust"]:checked) .code:first-child,
+  .frame:has([value="TypeScript"]:checked) .code:last-child {
+    visibility: hidden;
+  }
+
+  @media (min-width: 900px) {
+    .inner {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+  }
+</style>

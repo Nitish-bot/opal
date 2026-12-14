@@ -16,7 +16,7 @@ _Avoid_: Member, delegate, juror
 
 ### Landing page
 
-**Hero**, **Problem**, **Routes**, **Integrators**, **Trust**, **FAQs**, **Footer**:
+**Hero**, **Problem**, **Routes**, **Integrators**, **Questions**, **FAQs**, **Footer**:
 The landing page's sections, in that order: three on white, three on the **Dark band**, then white again for the **Footer**. A section's heading on the page may differ from its name here.
 _Avoid_: How it works, pinned section, timeline, roadmap, close
 
@@ -24,12 +24,20 @@ _Avoid_: How it works, pinned section, timeline, roadmap, close
 The link above the **Hero** heading to Opal's deployment on Solana devnet in Explorer.
 _Avoid_: Badge, banner, announcement
 
+**Questions**:
+The section that shows what a builder writes in the Specification: its title, Outcomes and rules, each on a **Glass pane** beside its explanation. Each Outcome has a name and an optional description. It also says the Question records the Specification's hash.
+_Avoid_: Anatomy, schema, specification section
+
+**Glass pane**:
+A frosted, tilted sheet in **Questions** that sketches one part of the Specification. The three stack like layers, title above Outcomes above rules, joined to their explanations by leader lines.
+_Avoid_: Glass layer, card, slide
+
 **Example Question**:
-The 2028 US presidential election Question, with Outcomes Alice, Bob, Carol and Other, used wherever the site shows a Question and always labelled as an example.
+“See an example question” at the end of **Questions** opens the JSON Specification for the first goal in the 2030 World Cup final. Its four Outcomes match the count in the TypeScript and Rust snippets. The docs use the 2028 US presidential election with Outcomes Alice, Bob, Carol and Other. Label each example as such.
 _Avoid_: Demo, sample market, mock
 
 **Dark band**:
-The one continuous stretch of **Ink** on the landing page, from **Integrators** through **Trust** to the **FAQs**.
+The one continuous stretch of **Ink** on the landing page, from **Integrators** through **Questions** to the **FAQs**.
 _Avoid_: Dark mode, dark section, Dark theme
 
 **FAQs**:
