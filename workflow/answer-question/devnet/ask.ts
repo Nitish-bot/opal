@@ -200,8 +200,13 @@ const ask = async (path: string) => {
 	} catch (thrownObject) {
 		// Opal refuses a payer short of the Fee through the Token Program's
 		// error, which names neither. A payer whose balance moved paid the Fee,
-		// so its Question exists and the error is another one.
-		const [fee, [payerBalance]] = await Promise.all([getFee(), getBalances()])
+		// so its Question exists and the error is another one. If these reads
+		// fail too, the creation's own error, which may name the Question, wins.
+		const reads = await Promise.all([getFee(), getBalances()]).catch(() => undefined)
+		if (reads === undefined) {
+			throw thrownObject
+		}
+		const [fee, [payerBalance]] = reads
 		if (payerBalance === payerBefore && payerBalance < fee) {
 			return exitWithError(
 				`Opal refused the creation: the payer's USDC account ${payerTokenAccount} holds ${formatUsdc(payerBalance)} USDC, less than the ${routeLabel}'s Fee of ${formatUsdc(fee)} USDC`,

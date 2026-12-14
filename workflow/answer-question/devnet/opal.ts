@@ -74,8 +74,11 @@ export const parseUsdc = (amount: string) => {
 	return BigInt(match[1] + (match[2] ?? '').padEnd(USDC_DECIMALS, '0'))
 }
 
-/** Writes an amount of USDC in base units as USDC, such as 0.25. */
-export const formatUsdc = (baseUnits: bigint) => {
+/** Writes an amount of USDC in base units as USDC, such as 0.25 or, for a balance that fell, -0.25. */
+export const formatUsdc = (baseUnits: bigint): string => {
+	if (baseUnits < 0n) {
+		return `-${formatUsdc(-baseUnits)}`
+	}
 	const fraction = (baseUnits % BASE_UNITS_PER_USDC).toString().padStart(USDC_DECIMALS, '0')
 	// Trims trailing zeros down to cents, so 0.1 USDC reads 0.10 and 1 USDC 1.00.
 	return `${baseUnits / BASE_UNITS_PER_USDC}.${fraction.replace(new RegExp(`0{1,${USDC_DECIMALS - 2}}$`), '')}`
