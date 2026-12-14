@@ -1,5 +1,5 @@
-// Exa Answer API adapter (`exa-answer`): sends a structured-output Answer
-// query and maps Exa's reply into a `MemberPick`.
+// Exa Decisions API adapter (`exa-decisions`): sends a `/search` request with
+// `decisions` and maps Exa's reply into a `MemberPick`.
 import { z } from 'zod'
 import type { QuestionView } from './opal'
 import type { MemberPick } from './opal-client/types/memberPick'
@@ -16,58 +16,50 @@ import {
 } from './panel'
 import type { Specification } from './specification'
 
-export const EXA_ANSWER_MEMBER = 'exa-answer'
+export const EXA_DECISIONS_MEMBER = 'exa-decisions'
+
+const QUESTION_NAME = 'outcome'
 
 const exaResponseSchema = z.object({
-	answer: z.object({
-		choice: z.string(),
-		confidence: z.number().min(0).max(1),
+	results: z.array(z.object({ url: z.string() })).optional().default([]),
+	decisions: z.object({
+		answers: z.object({
+			[QUESTION_NAME]: z.discriminatedUnion('type', [
+				z.object({
+					type: z.literal('choice'),
+					choice: z.string(),
+					probabilities: z.record(z.string(), z.number().min(0).max(1)),
+				}),
+				z.object({ type: z.literal('refusal') }),
+			]),
+		}),
 	}),
-	citations: z.array(z.object({ url: z.string() })).optional().default([]),
 })
 
 /**
- * Builds an Exa `/answer` request with `outputSchema` asking for `choice`
- * (an Outcome index key or `"unknown"`) and `confidence` in `[0, 1]`.
+ * Builds an Exa `/search` request with `decisions`: `query` holds the Title,
+ * `decisionPrompt` sets `today`, `ask_time`, and the injection guard, and
+ * `questions.outcome` holds the Title, rules, Outcomes, and `"unknown"`.
+ * `contents` is omitted so responses stay small while Exa still judges the top
+ * results' highlights server-side.
  */
 export const buildExaRequest = (specification: Specification, question: QuestionView, now: Date) => {
-	const outcomeKeys = specification.outcomes.map((_, index) => String(index))
-	const options = [
-		...specification.outcomes.map((outcome, index) => `${index}: ${describeOutcome(outcome)}`),
-		`${UNKNOWN}: ${UNKNOWN_CRITERION}`,
-	].join('\n')
-	const query = [
-		specification.title,
-		specification.rules,
-		`Outcomes:\n${options}`,
-		`state:\ntoday: ${getIsoDate(now)}\nask_time: ${getAskTimeIso(question)}`,
-	].join('\n\n')
-	const systemPrompt =
-		`${GUARD_INSTRUCTIONS}\n` +
-		`Return JSON matching the schema with \`choice\` set to an Outcome key or "${UNKNOWN}", ` +
-		'and `confidence` set to your confidence from 0 to 1.'
-
+	const outcomeCriteria = Object.fromEntries(
+		specification.outcomes.map((outcome, index) => [String(index), describeOutcome(outcome)]),
+	)
 	return {
-		query,
-		systemPrompt,
-		text: false,
-		outputSchema: {
-			type: 'object',
-			properties: {
-				choice: {
-					type: 'string',
-					enum: [...outcomeKeys, UNKNOWN],
-					description: `The Outcome index key or "${UNKNOWN}".`,
-				},
-				confidence: {
-					type: 'number',
-					minimum: 0,
-					maximum: 1,
-					description: 'Confidence in the chosen outcome, from 0 to 1.',
+		query: specification.title,
+		type: 'auto',
+		numResults: 10,
+		decisions: {
+			decisionPrompt: `Today is ${getIsoDate(now)}. Ask time: ${getAskTimeIso(question)}. ${GUARD_INSTRUCTIONS}`,
+			questions: {
+				[QUESTION_NAME]: {
+					type: 'choice',
+					instructions: `${specification.title}\n\n${specification.rules}`,
+					criteria: { ...outcomeCriteria, [UNKNOWN]: UNKNOWN_CRITERION },
 				},
 			},
-			required: ['choice', 'confidence'],
-			additionalProperties: false,
 		},
 	}
 }
@@ -77,32 +69,36 @@ export type ExaRequest = ReturnType<typeof buildExaRequest>
 const parseExa = (body: string) => {
 	try {
 		const parsed = exaResponseSchema.safeParse(JSON.parse(body))
-		return parsed.success ? parsed.data : undefined
+		return parsed.success
+			? { answer: parsed.data.decisions.answers[QUESTION_NAME], results: parsed.data.results }
+			: undefined
 	} catch {
 		return undefined
 	}
 }
 
-export const exaAnswerAdapter: PanelMemberAdapter = {
-	name: EXA_ANSWER_MEMBER,
+export const exaDecisionsAdapter: PanelMemberAdapter = {
+	name: EXA_DECISIONS_MEMBER,
 	buildRequest: buildExaRequest,
 	parseReply: (body, outcomeCount, log): MemberPick => {
 		const exa = parseExa(body)
 		if (exa === undefined) {
-			log(`${EXA_ANSWER_MEMBER}'s reply isn't a valid answer`)
+			log(`${EXA_DECISIONS_MEMBER}'s reply isn't a Decisions answer`)
 			return { __kind: 'Failed' }
 		}
-		for (const citation of exa.citations) {
-			log(`Cited: ${citation.url}`)
+		for (const result of exa.results) {
+			log(`Cited: ${result.url}`)
 		}
-		log(`${EXA_ANSWER_MEMBER} answered ${JSON.stringify(exa.answer)}`)
-		if (exa.answer.choice === UNKNOWN) {
+		log(`${EXA_DECISIONS_MEMBER} answered ${JSON.stringify(exa.answer)}`)
+		const { answer } = exa
+		if (answer.type !== 'choice' || answer.choice === UNKNOWN) {
 			return { __kind: 'Unknown' }
 		}
-		const index = getOutcomeIndex(exa.answer.choice, outcomeCount)
+		const index = getOutcomeIndex(answer.choice, outcomeCount)
 		if (index === undefined) {
 			return { __kind: 'Unknown' }
 		}
-		return { __kind: 'Outcome', index, confidence: toBasisPoints(exa.answer.confidence) }
+		const probability = answer.probabilities[answer.choice] ?? 0
+		return { __kind: 'Outcome', index, confidence: toBasisPoints(probability) }
 	},
 }

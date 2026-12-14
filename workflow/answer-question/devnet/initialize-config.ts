@@ -29,5 +29,5 @@ const treasury = await initializeConfig(
 	workflowConfig.forwarderState,
 )
 console.log(
-	`Initialized Opal's Config at ${workflowConfig.opalConfig} with ${upgradeAuthority.address} as Admin, ${treasury} as treasury, Panel members parallel-decisions (default) and exa-answer, and every Route's account with a Fee of zero`,
+	`Initialized Opal's Config at ${workflowConfig.opalConfig} with ${upgradeAuthority.address} as Admin, ${treasury} as treasury, Panel members parallel-decisions (default) and exa-decisions, and every Route's account with a Fee of zero`,
 )

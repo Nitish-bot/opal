@@ -5,7 +5,7 @@
 import type { Address } from '@solana/addresses'
 import { type Fetched, fetchSpecificationFile } from './arweave'
 import { PARALLEL_DECISIONS_MEMBER, parallelDecisionsAdapter } from './decisions'
-import { EXA_ANSWER_MEMBER, exaAnswerAdapter } from './exa'
+import { EXA_DECISIONS_MEMBER, exaDecisionsAdapter } from './exa'
 import type { Report } from './opal-client/types/report'
 import {
 	getAttemptResult,
@@ -19,7 +19,7 @@ import { checkSpecification } from './specification'
 
 export const PANEL_ADAPTERS: Readonly<Record<string, PanelMemberAdapter>> = {
 	[PARALLEL_DECISIONS_MEMBER]: parallelDecisionsAdapter,
-	[EXA_ANSWER_MEMBER]: exaAnswerAdapter,
+	[EXA_DECISIONS_MEMBER]: exaDecisionsAdapter,
 }
 
 /** The means of reaching the outside world that a host hands a run. */

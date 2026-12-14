@@ -55,4 +55,4 @@ The Panel reads the Title first, then the rules, then each Outcome's name and de
 - use the rules to settle anything ambiguous: which sources count, what happens if the event is postponed, how a tie resolves;
 - use an Outcome's description to say what it covers, as "Other" does above.
 
-Parallel Decisions caps the rendered question (the Title, rules, Outcomes and Opal's instructions combined) at 5,000 characters, which is why a Specification is at most 3,200 bytes. A character outside ASCII takes 2 to 4 bytes.
+Parallel Decisions and Exa Decisions both cap a rendered question (the Title, rules, Outcomes and Opal's instructions combined) at 5,000 characters, which is why a Specification is at most 3,200 bytes. A character outside ASCII takes 2 to 4 bytes.

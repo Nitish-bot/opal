@@ -136,7 +136,7 @@ export const REVIEWED_PANEL_ROUTES = getRoutes('Review').filter((route) => hasSt
 /** Panel members registered in the test chain: slots 0..4 open, slot 5 closed. */
 export const PANEL_MEMBERS = [
 	'parallel-decisions',
-	'exa-answer',
+	'exa-decisions',
 	'member-2',
 	'member-3',
 	'member-4',

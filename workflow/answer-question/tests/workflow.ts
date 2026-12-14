@@ -53,16 +53,25 @@ export const getChoiceResponse = (choice: string, probability: number) => ({
 	decision_id: 'decisions_00000000000000000000000000000000',
 })
 
-/** An Exa `/answer` response picking `choice` with the given confidence. */
-export const getExaChoiceResponse = (choice: string, confidence: number) => ({
-	answer: { choice, confidence },
-	citations: [{ url: 'https://example.com/exa-result' }],
+/** An Exa Decisions response picking `choice` with the given probability. */
+export const getExaChoiceResponse = (choice: string, probability: number) => ({
+	results: [{ url: 'https://example.com/exa-result' }],
+	decisions: {
+		answers: {
+			outcome: {
+				type: 'choice',
+				choice,
+				probabilities: { [choice]: probability },
+				confidence: probability,
+			},
+		},
+	},
 })
 
 type WorkflowConfig = Parameters<typeof initWorkflow>[0]
 
 export const PARALLEL_DECISIONS_URL = 'https://parallel.test/v1/decisions'
-export const EXA_ANSWER_URL = 'https://exa.test/answer'
+export const EXA_SEARCH_URL = 'https://exa.test/search'
 const GATEWAY_URL = /^https:\/\/gateway-(\d+)\.test\/raw\/(.+)$/
 const MILLISECONDS_PER_SECOND = 1000
 
@@ -102,7 +111,7 @@ export const runWorkflow = async (
 		chainSelectorName: 'solana-devnet',
 		arweaveGateways: gateways.map((_, index) => `https://gateway-${index}.test`) as WorkflowConfig['arweaveGateways'],
 		parallelDecisionsUrl: PARALLEL_DECISIONS_URL,
-		exaAnswerUrl: EXA_ANSWER_URL,
+		exaSearchUrl: EXA_SEARCH_URL,
 	}
 
 	const solanaMock = SolanaMock.testInstance(SolanaClient.SUPPORTED_CHAIN_SELECTORS[config.chainSelectorName])
@@ -134,7 +143,7 @@ export const runWorkflow = async (
 			parallelRequests.push(input)
 			return respondWithProvider(parallel)
 		}
-		if (url === EXA_ANSWER_URL) {
+		if (url === EXA_SEARCH_URL) {
 			exaRequests.push(input)
 			return respondWithProvider(exa)
 		}

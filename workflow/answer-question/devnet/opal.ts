@@ -46,7 +46,7 @@ import {
 } from '../opal-client'
 import { PARALLEL_DECISIONS_MEMBER } from '../decisions'
 import { ensureError } from '../errors'
-import { EXA_ANSWER_MEMBER } from '../exa'
+import { EXA_DECISIONS_MEMBER } from '../exa'
 import { encodePanelMemberName, type QuestionView } from '../opal'
 import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
 import { findRouteAccount, ROUTE_KINDS } from './routes'
@@ -127,8 +127,8 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
 
 /**
  * Initializes Opal's Config, registers `parallel-decisions` (slot 0) and
- * `exa-answer` (slot 1) as open Panel members, sets `parallel-decisions` as the
- * default Panel member, and initializes every Route's account with a Fee of
+ * `exa-decisions` (slot 1) as open Panel members, sets `parallel-decisions` as
+ * the default Panel member, and initializes every Route's account with a Fee of
  * zero in one transaction.
  */
 export const initializeConfig = async (
@@ -170,7 +170,7 @@ export const initializeConfig = async (
 		}),
 		await getAddPanelMemberInstructionAsync({
 			admin: upgradeAuthority,
-			name: encodePanelMemberName(EXA_ANSWER_MEMBER),
+			name: encodePanelMemberName(EXA_DECISIONS_MEMBER),
 		}),
 		await getSetDefaultPanelMembersInstructionAsync({
 			admin: upgradeAuthority,

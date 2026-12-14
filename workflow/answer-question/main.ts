@@ -30,7 +30,7 @@ import { type AttemptRunMeans, runAttempt } from './attempt-run'
 import { type Fetched, NO_FILE_STATUSES } from './arweave'
 import { PARALLEL_DECISIONS_MEMBER } from './decisions'
 import { ensureError } from './errors'
-import { EXA_ANSWER_MEMBER } from './exa'
+import { EXA_DECISIONS_MEMBER } from './exa'
 import {
 	type AttemptRequested,
 	type Config as OpalConfigAccount,
@@ -57,7 +57,7 @@ const configSchema = z.object({
 	// Tried in order until one serves the Specification.
 	arweaveGateways: z.array(z.string()).nonempty(),
 	parallelDecisionsUrl: z.string(),
-	exaAnswerUrl: z.string(),
+	exaSearchUrl: z.string(),
 })
 
 type Config = z.infer<typeof configSchema>
@@ -75,8 +75,8 @@ const getMemberEndpoint = (config: Config, memberName: string): MemberEndpoint |
 	switch (memberName) {
 		case PARALLEL_DECISIONS_MEMBER:
 			return { url: config.parallelDecisionsUrl, secretKey: PARALLEL_API_KEY_SECRET, apiKeyHeader: 'x-api-key' }
-		case EXA_ANSWER_MEMBER:
-			return { url: config.exaAnswerUrl, secretKey: EXA_API_KEY_SECRET, apiKeyHeader: 'x-api-key' }
+		case EXA_DECISIONS_MEMBER:
+			return { url: config.exaSearchUrl, secretKey: EXA_API_KEY_SECRET, apiKeyHeader: 'x-api-key' }
 		default:
 			return undefined
 	}
