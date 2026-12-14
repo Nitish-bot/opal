@@ -132,6 +132,28 @@ h1#_top {
     padding-bottom: env(safe-area-inset-bottom);
     background: var(--sl-color-black);
   }
+
+  /* One row, down to 320px. */
+  .mobile-preferences {
+    flex-wrap: nowrap;
+    align-items: center;
+    column-gap: var(--space-2);
+    padding: var(--space-1) 0;
+  }
+
+  .mobile-preferences .social-icons {
+    gap: var(--space-2-5);
+    padding-block: 0;
+  }
+
+  .mobile-preferences .docs-nav {
+    gap: var(--space-2-5);
+    margin-inline-end: 0;
+  }
+
+  .mobile-preferences .theme-switch {
+    padding-inline: 0;
+  }
 }
 
 /* Selected text inverts in both themes, because Light is never a fill. */

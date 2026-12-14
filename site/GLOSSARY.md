@@ -49,7 +49,7 @@ Nitish's short, unsigned invitation in the landing page's **Footer**, over the *
 _Avoid_: Close, call to action, testimonial
 
 **Quiet Footer**:
-The **Footer** on every page but the landing page and the docs: the Opal and Nitish **Channel** icons, on the right, over the **Wordmark**, centred and faded into the page at its top and bottom, without the **Founder's note**. The docs have no Footer.
+The **Footer** on every page but the landing page and the docs: the Opal and Nitish **Channel** icons, on the left, over the **Wordmark**, centred and faded into the page at its top and bottom, without the **Founder's note**. The docs have no Footer.
 _Avoid_: Mini footer, compact footer
 
 ### Look
