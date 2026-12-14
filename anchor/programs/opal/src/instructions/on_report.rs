@@ -1,8 +1,8 @@
 use {
     crate::{
-        error::OpalError, judge_report, Answer, Config, ConfigParams, Decider, Question, Report,
-        ReportAccepted, CONFIG_SEED, FORWARDER_AUTHORITY_SEED, WORKFLOW_NAME_LENGTH,
-        WORKFLOW_OWNER_LENGTH,
+        error::OpalError, judge_report, Answer, Config, ConfigParams, Decider, PanelDecision,
+        Question, Report, ReportAccepted, CONFIG_SEED, FORWARDER_AUTHORITY_SEED,
+        WORKFLOW_NAME_LENGTH, WORKFLOW_OWNER_LENGTH,
     },
     anchor_lang::prelude::*,
 };
@@ -56,10 +56,10 @@ fn get_forwarder_authority(params: &ConfigParams) -> Pubkey {
 }
 
 /// Checks that the report came from the forwarder for the trusted workflow
-/// and decodes it. Once the Attempts module accepts it, an Uncounted run
-/// closes the request without counting an Attempt. An Attempt result counts
-/// the Attempt and posts the Answer it gives, or a Void Answer if it gives
-/// none and the Question has run out of counted Attempts.
+/// and decodes it. Once the Attempts module accepts it, an Uncounted run or an
+/// Attempt result whose failed members could have reached the Threshold closes
+/// the request without counting an Attempt. Otherwise Opal counts the Attempt
+/// and posts the winning Outcome or a Void Answer if counted Attempts run out.
 pub fn handle_on_report(
     context: Context<OnReportAccountConstraints>,
     metadata: Vec<u8>,
@@ -80,36 +80,44 @@ pub fn handle_on_report(
 
     let question = &mut context.accounts.question;
     let address = question.key();
+    let outcome_count = question.outcome_count;
+    let maybe_panel_config = question.route.get_panel_config();
     let now = Clock::get()?.unix_timestamp;
-    let attempts = match judge_report(question, report, now) {
+    let attempts = match judge_report(question, &report, now) {
         Ok(attempts) => attempts,
         Err(ignored) => {
             msg!("Ignoring the report: {}", ignored.get_reason());
             return Ok(());
         }
     };
+    let decision = match &report {
+        Report::UncountedRun { .. } => PanelDecision::Uncounted,
+        Report::SpecificationRejected { .. } => PanelDecision::NoAnswer,
+        Report::AttemptResult { picks, .. } => {
+            let panel_config = maybe_panel_config.ok_or(OpalError::NoPanelStep)?;
+            panel_config.decide(picks, outcome_count)?
+        }
+    };
     emit!(ReportAccepted {
         question: address,
         report,
     });
-    let answer = match report {
-        Report::UncountedRun { .. } => {
+    match decision {
+        PanelDecision::Uncounted => {
             attempts.close_request();
             msg!("Uncounted run: the request is closed without counting an Attempt");
-            return Ok(());
         }
-        Report::AttemptResult { answer, .. } => answer,
-    };
-    let out_of_attempts = attempts.count(now)?;
-    // `NO_ANSWER`, or any index the Question has no Outcome at, means "no
-    // Answer".
-    if answer < question.outcome_count {
-        let outcome = Answer::Outcome(answer);
-        question.post_answer(address, outcome, Decider::Panel, now)?;
-    } else if out_of_attempts {
-        question.post_answer(address, Answer::Void, Decider::AttemptsExceeded, now)?;
-    } else {
-        msg!("No Answer: the Attempt is counted and the Question stays Pending");
+        PanelDecision::Answer(outcome) => {
+            attempts.count(now)?;
+            question.post_answer(address, Answer::Outcome(outcome), Decider::Panel, now)?;
+        }
+        PanelDecision::NoAnswer => {
+            if attempts.count(now)? {
+                question.post_answer(address, Answer::Void, Decider::AttemptsExceeded, now)?;
+            } else {
+                msg!("No Answer: the Attempt is counted and the Question stays Pending");
+            }
+        }
     }
     Ok(())
 }

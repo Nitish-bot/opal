@@ -3,7 +3,10 @@
 //! Step.
 
 use {
-    crate::{error::OpalError, time::add_seconds, Config, SECONDS_PER_DAY, SECONDS_PER_HOUR},
+    crate::{
+        error::OpalError, time::add_seconds, Config, MemberPick, MAX_OUTCOME_COUNT,
+        SECONDS_PER_DAY, SECONDS_PER_HOUR,
+    },
     anchor_lang::prelude::*,
 };
 
@@ -99,4 +102,61 @@ impl PanelConfig {
     pub fn get_next_attempt_at(&self, last_counted_attempt_at: i64) -> Result<i64> {
         add_seconds(last_counted_attempt_at, self.attempt_interval)
     }
+
+    /// Evaluates each member's pick against `minimum_confidence` and
+    /// `threshold`, refusing malformed picks with `InvalidReport`.
+    pub fn decide(&self, picks: &[MemberPick], outcome_count: u8) -> Result<PanelDecision> {
+        let member_count = self.members.count_ones() as usize;
+        require!(picks.len() == member_count, OpalError::InvalidReport);
+
+        let mut votes = [0u8; MAX_OUTCOME_COUNT as usize];
+        let mut failed_count = 0u8;
+        let mut max_votes = 0u8;
+
+        for pick in picks {
+            match pick {
+                MemberPick::Outcome { index, confidence } => {
+                    require!(*index < outcome_count, OpalError::InvalidReport);
+                    require!(
+                        *confidence <= MAX_MINIMUM_CONFIDENCE,
+                        OpalError::InvalidReport
+                    );
+                    if *confidence >= self.minimum_confidence {
+                        let count = votes
+                            .get_mut(*index as usize)
+                            .ok_or(OpalError::InvalidReport)?;
+                        *count = count.checked_add(1).ok_or(OpalError::Overflow)?;
+                        max_votes = max_votes.max(*count);
+                    }
+                }
+                MemberPick::Unknown => {}
+                MemberPick::Failed => {
+                    failed_count = failed_count.checked_add(1).ok_or(OpalError::Overflow)?;
+                }
+            }
+        }
+
+        if let Some(winner) = votes
+            .iter()
+            .take(outcome_count as usize)
+            .position(|&count| count >= self.threshold)
+        {
+            return Ok(PanelDecision::Answer(winner as u8));
+        }
+        let max_possible = max_votes
+            .checked_add(failed_count)
+            .ok_or(OpalError::Overflow)?;
+        if max_possible >= self.threshold {
+            Ok(PanelDecision::Uncounted)
+        } else {
+            Ok(PanelDecision::NoAnswer)
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PanelDecision {
+    Answer(u8),
+    NoAnswer,
+    Uncounted,
 }

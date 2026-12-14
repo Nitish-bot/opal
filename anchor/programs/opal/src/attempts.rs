@@ -22,20 +22,32 @@ pub const MAX_ATTEMPT_REQUESTS: u32 = 10;
 #[constant]
 pub const RENEWAL_DELAY: i64 = SECONDS_PER_MINUTE as i64;
 
-/// The Answer byte the workflow reports when a counted Attempt gives no Answer.
-/// Opal reads any byte at or above the Question's Outcome count the same way.
-#[constant]
-pub const NO_ANSWER: u8 = 255;
+/// A single Panel member's pick in an `AttemptResult` report.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MemberPick {
+    /// An Outcome index and confidence in basis points.
+    Outcome { index: u8, confidence: u16 },
+    /// The member concluded there is not enough evidence yet or refused.
+    Unknown,
+    /// The member failed to produce a valid reply.
+    Failed,
+}
 
 /// What the workflow reports for an Attempt request, through Chainlink's
 /// forwarder.
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, PartialEq, Eq, Debug)]
 pub enum Report {
-    /// The run went in full and as intended, so it counts an Attempt. `answer`
-    /// is an Outcome index, or `NO_ANSWER`.
-    AttemptResult { request_number: u32, answer: u8 },
-    /// The run failed through Opal's or a provider's fault, such as Parallel
-    /// timing out, so Opal closes the request without counting an Attempt.
+    /// The run asked the Panel and reports each selected member's pick in slot
+    /// order.
+    AttemptResult {
+        request_number: u32,
+        picks: Vec<MemberPick>,
+    },
+    /// The Specification failed its checks or no Arweave gateway served matching
+    /// bytes, so Opal counts an Attempt without calling the Panel.
+    SpecificationRejected { request_number: u32 },
+    /// The run failed through Opal's or Arweave's fault before asking the
+    /// Panel, so Opal closes the request without counting an Attempt.
     UncountedRun { request_number: u32 },
 }
 
@@ -43,6 +55,7 @@ impl Report {
     pub fn get_request_number(&self) -> u32 {
         match self {
             Report::AttemptResult { request_number, .. }
+            | Report::SpecificationRejected { request_number }
             | Report::UncountedRun { request_number } => *request_number,
         }
     }
@@ -137,15 +150,14 @@ impl Attempts {
     }
 }
 
-/// Judges a report of either kind that lands at `now`: Opal accepts it only
-/// for the open request of a Pending Question, before its Deadline. Returns
-/// the Question's Attempts, to count the report's Attempt on or close the
-/// request.
-pub fn judge_report(
-    question: &mut Question,
-    report: Report,
+/// Judges a report of any kind that lands at `now`: Opal accepts it only for
+/// the open request of a Pending Question, before its Deadline. Returns the
+/// Question's Attempts, to count the report's Attempt on or close the request.
+pub fn judge_report<'a>(
+    question: &'a mut Question,
+    report: &Report,
     now: i64,
-) -> std::result::Result<&mut Attempts, ReportIgnoreReason> {
+) -> std::result::Result<&'a mut Attempts, ReportIgnoreReason> {
     let request_number = report.get_request_number();
     if question.state != QuestionState::Pending {
         return Err(ReportIgnoreReason::NotPending);

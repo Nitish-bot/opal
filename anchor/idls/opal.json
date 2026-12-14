@@ -1302,6 +1302,36 @@
       }
     },
     {
+      "name": "MemberPick",
+      "docs": [
+        "A single Panel member's pick in an `AttemptResult` report."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Outcome",
+            "fields": [
+              {
+                "name": "index",
+                "type": "u8"
+              },
+              {
+                "name": "confidence",
+                "type": "u16"
+              }
+            ]
+          },
+          {
+            "name": "Unknown"
+          },
+          {
+            "name": "Failed"
+          }
+        ]
+      }
+    },
+    {
       "name": "Overruled",
       "docs": [
         "Emitted when the Reviewer Overrules a Question, whose Answer is then the",
@@ -1573,8 +1603,23 @@
                 "type": "u32"
               },
               {
-                "name": "answer",
-                "type": "u8"
+                "name": "picks",
+                "type": {
+                  "vec": {
+                    "defined": {
+                      "name": "MemberPick"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "name": "SpecificationRejected",
+            "fields": [
+              {
+                "name": "request_number",
+                "type": "u32"
               }
             ]
           },
@@ -1594,8 +1639,7 @@
       "name": "ReportAccepted",
       "docs": [
         "Emitted when Opal accepts a report for a Question's open Attempt request:",
-        "an Attempt result, which counted an Attempt, or an Uncounted run, after",
-        "which a new request can be made at once."
+        "an Attempt result, a Specification rejected, or an Uncounted run."
       ],
       "type": {
         "kind": "struct",
@@ -1993,15 +2037,6 @@
       ],
       "type": "u32",
       "value": "1"
-    },
-    {
-      "name": "NO_ANSWER",
-      "docs": [
-        "The Answer byte the workflow reports when a counted Attempt gives no Answer.",
-        "Opal reads any byte at or above the Question's Outcome count the same way."
-      ],
-      "type": "u8",
-      "value": "255"
     },
     {
       "name": "PANEL_MEMBER_NAME_LENGTH",
