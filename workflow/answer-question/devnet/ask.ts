@@ -155,7 +155,8 @@ const ask = async (path: string) => {
 	const specification = checkFile(file)
 	const times = getTimes()
 	const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
-	const { data: config } = await fetchConfig(solana.rpc, (await findConfigPda())[0])
+	const [configAddress] = await findConfigPda()
+	const { data: config } = await fetchConfig(solana.rpc, configAddress)
 	const route = getRouteConfig(config)
 
 	const keypair = await readKeypair(options.keypair)
@@ -167,7 +168,9 @@ const ask = async (path: string) => {
 	if (arweaveTransactionId.length !== ARWEAVE_TRANSACTION_ID_LENGTH) {
 		exitWithError(`Turbo returned ${transactionId}, which isn't an Arweave transaction ID`)
 	}
-	const question = await createQuestion(solana, integrator, config.params.treasury, {
+	// Refresh Config after gateway polling in case the Admin updated the treasury meanwhile.
+	const { data: currentConfig } = await fetchConfig(solana.rpc, configAddress)
+	const question = await createQuestion(solana, integrator, currentConfig.params.treasury, {
 		specification: {
 			arweaveTransactionId,
 			length: file.length,

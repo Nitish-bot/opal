@@ -11,6 +11,7 @@ import {
 	answer,
 	Decider,
 	DEFAULT_ATTEMPT_INTERVAL,
+	getAddPanelMemberInstructionAsync,
 	getVetoInstruction,
 	QuestionState,
 	RENEWAL_DELAY,
@@ -20,10 +21,12 @@ import {
 	type Chain,
 	createChain,
 	DEFAULT_DEADLINE,
+	encodePanelMemberName,
 	encodeSpecification,
 	getEvents,
 	getRoutes,
 	hasStep,
+	PANEL_MEMBERS,
 	type QuestionOptions,
 	SPECIFICATION,
 	storeSpecification,
@@ -174,6 +177,15 @@ describe("Parallel's replies", () => {
 		expect(chain.readQuestion(question).answer).toEqual(some(answer('Outcome', [1])))
 	})
 
+	// 0.66996 * 10_000 = 6699.6 floors to 6,699 bps, staying below a 6,700 bps minimum confidence.
+	test('floors probability to basis points instead of rounding up a pick just below minimum confidence', async () => {
+		const { chain, question } = await askAndRun(
+			{ panel: { attemptInterval: DEFAULT_ATTEMPT_INTERVAL, minimumConfidence: 6_700, members: 0b1, threshold: 1 } },
+			{ parallel: { body: getChoiceResponse('1', 0.66996) } },
+		)
+		expectNoAnswer(chain, question)
+	})
+
 	// A DON is expected to raise DeadlineExceeded or Unavailable when a provider
 	// times out or can't be reached. The simulator raises InvalidArgument with
 	// Go's error text for both.
@@ -261,6 +273,10 @@ describe("Exa's replies", () => {
 		['replies with an error status', { body: { error: 'rate limited' }, status: 429 }],
 		['replies with a malformed body', { body: { results: [] } }],
 		['replies with out-of-range probability', { body: getExaChoiceResponse('1', 1.2) }],
+		[
+			'reports DECISIONS_UNAVAILABLE warning',
+			{ body: { ...EXA_REFUSAL_RESPONSE, warnings: [{ code: 'DECISIONS_UNAVAILABLE', path: '/decisions' }] } },
+		],
 		['times out on a DON', { error: 'Public:System:DeadlineExceeded:the request timed out' }],
 		["can't be reached from a DON", { error: 'Public:System:Unavailable:no route to host' }],
 	]
@@ -332,6 +348,39 @@ describe('multi-member Panels', () => {
 			},
 		)
 		expectUncountedRun(chain, question)
+	})
+
+	test('treats a member named "constructor" as unadapted Failed rather than matching Object.prototype', async () => {
+		const chain = await createChain()
+		chain.send([await getAddPanelMemberInstructionAsync({ admin: chain.admin, name: encodePanelMemberName('constructor') })])
+		const constructorSlot = PANEL_MEMBERS.length
+		const { question, request } = await askAndRequest(chain, {
+			panel: {
+				attemptInterval: DEFAULT_ATTEMPT_INTERVAL,
+				minimumConfidence: MINIMUM_CONFIDENCE,
+				members: 0b11 | (1 << constructorSlot),
+				threshold: 2,
+			},
+		})
+		const run = await runWorkflow(chain, request, {
+			parallel: { body: getChoiceResponse('1', 0.9) },
+			exa: { body: getExaChoiceResponse('1', 0.85) },
+		})
+		expect(run.logs).toMatch(/No adapter for Panel member "constructor"/)
+		expect(getEvents(run.reports[0])).toContainEqual({
+			name: 'ReportAccepted',
+			question,
+			report: {
+				__kind: 'AttemptResult',
+				requestNumber: 1,
+				picks: [
+					{ __kind: 'Outcome', index: 1, confidence: 9_000 },
+					{ __kind: 'Outcome', index: 1, confidence: 8_500 },
+					{ __kind: 'Failed' },
+				],
+			},
+		})
+		expect(chain.readQuestion(question).answer).toEqual(some(answer('Outcome', [1])))
 	})
 })
 

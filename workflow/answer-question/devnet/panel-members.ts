@@ -36,19 +36,39 @@ const [configAddress] = await findConfigPda()
 
 const fetchCurrentConfig = async () => (await fetchConfig(solana.rpc, configAddress, { commitment: 'confirmed' })).data
 
+const isUsedSlot = (slot: number, config: Config) =>
+	slot >= 0 && slot < PANEL_MEMBER_SLOTS && decodePanelMemberName(config.panelMembers[slot].name) !== ''
+
 const resolveSlot = (target: string, config: Config): number => {
-	if (/^\d+$/.test(target)) {
-		const slot = Number(target)
-		if (slot < 0 || slot >= PANEL_MEMBER_SLOTS || decodePanelMemberName(config.panelMembers[slot].name) === '') {
-			exitWithError(`Slot ${target} is unused`)
+	const explicitSlot = /^slot:(\d+)$/.exec(target)
+	if (explicitSlot !== null) {
+		const slot = Number(explicitSlot[1])
+		if (!isUsedSlot(slot, config)) {
+			exitWithError(`Slot ${explicitSlot[1]} is unused`)
 		}
 		return slot
 	}
-	const slot = config.panelMembers.findIndex((member) => decodePanelMemberName(member.name) === target)
-	if (slot === -1) {
+	const nameSlot = config.panelMembers.findIndex((member) => decodePanelMemberName(member.name) === target)
+	if (/^\d+$/.test(target)) {
+		const slot = Number(target)
+		const slotUsed = isUsedSlot(slot, config)
+		if (nameSlot !== -1 && slotUsed && nameSlot !== slot) {
+			exitWithError(
+				`Ambiguous Panel member target "${target}": matches name at slot ${nameSlot} and slot index ${slot}; pass slot:${nameSlot} or slot:${slot}`,
+			)
+		}
+		if (nameSlot !== -1) {
+			return nameSlot
+		}
+		if (slotUsed) {
+			return slot
+		}
+		exitWithError(`Slot ${target} is unused`)
+	}
+	if (nameSlot === -1) {
 		exitWithError(`Unknown Panel member "${target}"`)
 	}
-	return slot
+	return nameSlot
 }
 
 if (command === 'list') {

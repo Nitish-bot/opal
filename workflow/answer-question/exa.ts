@@ -27,6 +27,7 @@ const EXA_DECISION_RULES =
 
 const exaResponseSchema = z.object({
 	results: z.array(z.object({ url: z.string() })).optional().default([]),
+	warnings: z.array(z.object({ code: z.string(), path: z.string().optional() })).optional().default([]),
 	decisions: z.object({
 		answers: z.object({
 			[QUESTION_NAME]: z.discriminatedUnion('type', [
@@ -75,7 +76,13 @@ const parseExa = (body: string) => {
 	try {
 		const parsed = exaResponseSchema.safeParse(JSON.parse(body))
 		return parsed.success
-			? { answer: parsed.data.decisions.answers[QUESTION_NAME], results: parsed.data.results }
+			? {
+					answer: parsed.data.decisions.answers[QUESTION_NAME],
+					results: parsed.data.results,
+					decisionsUnavailable: parsed.data.warnings.some(
+						(warning) => warning.code === 'DECISIONS_UNAVAILABLE' && warning.path === '/decisions',
+					),
+				}
 			: undefined
 	} catch {
 		return undefined
@@ -89,6 +96,10 @@ export const exaDecisionsAdapter: PanelMemberAdapter = {
 		const exa = parseExa(body)
 		if (exa === undefined) {
 			log(`${EXA_DECISIONS_MEMBER}'s reply isn't a Decisions answer`)
+			return { __kind: 'Failed' }
+		}
+		if (exa.decisionsUnavailable) {
+			log(`${EXA_DECISIONS_MEMBER}'s decision step failed (DECISIONS_UNAVAILABLE)`)
 			return { __kind: 'Failed' }
 		}
 		for (const result of exa.results) {

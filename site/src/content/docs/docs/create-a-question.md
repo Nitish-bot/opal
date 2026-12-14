@@ -64,7 +64,7 @@ Creation moves the Fee that the chosen Route's account holds then from the payer
 | `attempt_interval` | `u64` | Seconds between counted Attempts | 0 to 10 days | 12 hours |
 | `minimum_confidence` | `u16` | The Minimum confidence: how sure each Panel member must be, in basis points | 5,100 to 10,000 | 6,700 |
 | `members` | `u32` | Bitmask of open Panel member slots in the Config | 1 to 5 open slots | Config's `default_panel_members` |
-| `threshold` | `u8` | Picks at or above `minimum_confidence` needed for an Outcome to become the Answer | Majority (selected member count / 2 + 1) to selected member count | Majority of selected members |
+| `threshold` | `u8` | Picks at or above `minimum_confidence` needed for an Outcome to become the Answer | Majority (half the selected-member count, rounded down, plus one) to selected-member count | Majority of selected members |
 
 The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`, and the member caps as `PANEL_MEMBER_SLOTS`, `PANEL_MEMBER_NAME_LENGTH` and `MAX_PANEL_MEMBERS`. Pass `None` to capture the Config's `default_panel_members`, a majority Threshold, and those default constants at the moment of creation. With an Attempt interval of 0, the next Attempt can be requested as soon as one is counted, which suits testing and demos.
 

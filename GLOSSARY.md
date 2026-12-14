@@ -121,7 +121,7 @@ When the first **Attempt** for a **Question** may run. The **Integrator** sets i
 _Avoid_: End time, expiry
 
 **Attempt**:
-A run to answer a **Question**, counted when the **Specification** is rejected or when the **Panel**'s picks produce an **Answer** or cannot reach the **Threshold** even without failed members. A run that fails through Opal's or a provider's fault is an **Uncounted run** instead. Anyone can request one from the **Ask time** onward, and a Question gets at most three counted Attempts.
+A run to answer a **Question**, counted when the **Specification** is rejected or when the **Panel**'s picks produce an **Answer** or cannot reach the **Threshold** even if every failed member supported the leading **Outcome**. A run that fails through Opal's or a provider's fault is an **Uncounted run** instead. Anyone can request one from the **Ask time** onward, and a Question gets at most three counted Attempts.
 _Avoid_: Retry, round
 
 **Attempt request**:

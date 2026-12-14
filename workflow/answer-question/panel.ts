@@ -64,8 +64,9 @@ export const getOutcomeIndex = (choice: string, outcomeCount: number): number | 
 	return index
 }
 
-/** Rounds a probability/confidence in `[0, 1]` to basis points (`0..10_000`). */
-export const toBasisPoints = (probability: number) => Math.round(probability * BASIS_POINTS_PER_UNIT)
+/** Floors a probability/confidence in `[0, 1]` to basis points (`0..10_000`), ignoring float noise below 1e-9. */
+export const toBasisPoints = (probability: number) =>
+	Math.floor(Number((probability * BASIS_POINTS_PER_UNIT).toFixed(9)))
 
 const translateReply = (
 	adapter: PanelMemberAdapter,
@@ -106,7 +107,7 @@ export const askPanelMembers = async (
 	const picks: Array<MemberPick> = members.map(() => ({ __kind: 'Failed' }))
 
 	for (const [position, member] of members.entries()) {
-		const adapter = adapters[member.name]
+		const adapter = Object.hasOwn(adapters, member.name) ? adapters[member.name] : undefined
 		if (adapter === undefined) {
 			log(`No adapter for Panel member "${member.name}" at slot ${member.slot}; marking Failed`)
 			continue
