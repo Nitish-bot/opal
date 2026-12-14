@@ -15,10 +15,14 @@ import {
   fetchEncodedAccounts,
   fixDecoderSize,
   fixEncoderSize,
+  getArrayDecoder,
+  getArrayEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getStructDecoder,
   getStructEncoder,
+  getU32Decoder,
+  getU32Encoder,
   getU8Decoder,
   getU8Encoder,
   transformEncoder,
@@ -41,8 +45,12 @@ import {
 import {
   getConfigParamsDecoder,
   getConfigParamsEncoder,
+  getPanelMemberDecoder,
+  getPanelMemberEncoder,
   type ConfigParams,
   type ConfigParamsArgs,
+  type PanelMember,
+  type PanelMemberArgs,
 } from "../types";
 
 export const CONFIG_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -56,10 +64,19 @@ export function getConfigDiscriminatorBytes(): ReadonlyUint8Array {
 export type Config = {
   discriminator: ReadonlyUint8Array;
   params: ConfigParams;
+  panelMembers: Array<PanelMember>;
+  defaultPanelMembers: number;
   bump: number;
+  reserved: ReadonlyUint8Array;
 };
 
-export type ConfigArgs = { params: ConfigParamsArgs; bump: number };
+export type ConfigArgs = {
+  params: ConfigParamsArgs;
+  panelMembers: Array<PanelMemberArgs>;
+  defaultPanelMembers: number;
+  bump: number;
+  reserved: ReadonlyUint8Array;
+};
 
 /** Gets the encoder for {@link ConfigArgs} account data. */
 export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
@@ -67,7 +84,10 @@ export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["params", getConfigParamsEncoder()],
+      ["panelMembers", getArrayEncoder(getPanelMemberEncoder(), { size: 32 })],
+      ["defaultPanelMembers", getU32Encoder()],
       ["bump", getU8Encoder()],
+      ["reserved", fixEncoderSize(getBytesEncoder(), 64)],
     ]),
     (value) => ({ ...value, discriminator: CONFIG_DISCRIMINATOR }),
   );
@@ -78,7 +98,10 @@ export function getConfigDecoder(): FixedSizeDecoder<Config> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["params", getConfigParamsDecoder()],
+    ["panelMembers", getArrayDecoder(getPanelMemberDecoder(), { size: 32 })],
+    ["defaultPanelMembers", getU32Decoder()],
     ["bump", getU8Decoder()],
+    ["reserved", fixDecoderSize(getBytesDecoder(), 64)],
   ]);
 }
 
@@ -157,5 +180,5 @@ export async function fetchAllMaybeConfig(
 }
 
 export function getConfigSize(): number {
-  return 199;
+  return 1323;
 }

@@ -47,6 +47,7 @@ import {
   type RouteSettingsArgs,
 } from "../accounts";
 import {
+  getAddPanelMemberInstructionAsync,
   getAttestInstruction,
   getCreateQuestionInstructionAsync,
   getFinalizeInstruction,
@@ -55,10 +56,13 @@ import {
   getOnReportInstructionAsync,
   getOverruleInstruction,
   getRequestAttemptInstruction,
+  getSetDefaultPanelMembersInstructionAsync,
+  getSetPanelMemberOpenInstructionAsync,
   getUpdateConfigInstructionAsync,
   getUpdateRouteSettingsInstructionAsync,
   getVetoInstruction,
   getVoidAfterDeadlineInstruction,
+  parseAddPanelMemberInstruction,
   parseAttestInstruction,
   parseCreateQuestionInstruction,
   parseFinalizeInstruction,
@@ -67,10 +71,13 @@ import {
   parseOnReportInstruction,
   parseOverruleInstruction,
   parseRequestAttemptInstruction,
+  parseSetDefaultPanelMembersInstruction,
+  parseSetPanelMemberOpenInstruction,
   parseUpdateConfigInstruction,
   parseUpdateRouteSettingsInstruction,
   parseVetoInstruction,
   parseVoidAfterDeadlineInstruction,
+  type AddPanelMemberAsyncInput,
   type AttestInput,
   type CreateQuestionAsyncInput,
   type FinalizeInput,
@@ -78,6 +85,7 @@ import {
   type InitializeRouteSettingsAsyncInput,
   type OnReportAsyncInput,
   type OverruleInput,
+  type ParsedAddPanelMemberInstruction,
   type ParsedAttestInstruction,
   type ParsedCreateQuestionInstruction,
   type ParsedFinalizeInstruction,
@@ -86,11 +94,15 @@ import {
   type ParsedOnReportInstruction,
   type ParsedOverruleInstruction,
   type ParsedRequestAttemptInstruction,
+  type ParsedSetDefaultPanelMembersInstruction,
+  type ParsedSetPanelMemberOpenInstruction,
   type ParsedUpdateConfigInstruction,
   type ParsedUpdateRouteSettingsInstruction,
   type ParsedVetoInstruction,
   type ParsedVoidAfterDeadlineInstruction,
   type RequestAttemptInput,
+  type SetDefaultPanelMembersAsyncInput,
+  type SetPanelMemberOpenAsyncInput,
   type UpdateConfigAsyncInput,
   type UpdateRouteSettingsAsyncInput,
   type VetoInput,
@@ -235,6 +247,7 @@ export function identifyOpalEvent(
 }
 
 export enum OpalInstruction {
+  AddPanelMember,
   Attest,
   CreateQuestion,
   Finalize,
@@ -243,6 +256,8 @@ export enum OpalInstruction {
   OnReport,
   Overrule,
   RequestAttempt,
+  SetDefaultPanelMembers,
+  SetPanelMemberOpen,
   UpdateConfig,
   UpdateRouteSettings,
   Veto,
@@ -253,6 +268,17 @@ export function identifyOpalInstruction(
   instruction: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
 ): OpalInstruction {
   const data = "data" in instruction ? instruction.data : instruction;
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([88, 27, 53, 176, 132, 252, 89, 5]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.AddPanelMember;
+  }
   if (
     containsBytes(
       data,
@@ -345,6 +371,28 @@ export function identifyOpalInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([115, 208, 0, 49, 180, 14, 105, 88]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.SetDefaultPanelMembers;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([55, 211, 82, 160, 116, 122, 67, 52]),
+      ),
+      0,
+    )
+  ) {
+    return OpalInstruction.SetPanelMemberOpen;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([29, 158, 252, 191, 10, 83, 219, 99]),
       ),
       0,
@@ -395,6 +443,9 @@ export type ParsedOpalInstruction<
   TProgram extends string = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji",
 > =
   | ({
+      instructionType: OpalInstruction.AddPanelMember;
+    } & ParsedAddPanelMemberInstruction<TProgram>)
+  | ({
       instructionType: OpalInstruction.Attest;
     } & ParsedAttestInstruction<TProgram>)
   | ({
@@ -419,6 +470,12 @@ export type ParsedOpalInstruction<
       instructionType: OpalInstruction.RequestAttempt;
     } & ParsedRequestAttemptInstruction<TProgram>)
   | ({
+      instructionType: OpalInstruction.SetDefaultPanelMembers;
+    } & ParsedSetDefaultPanelMembersInstruction<TProgram>)
+  | ({
+      instructionType: OpalInstruction.SetPanelMemberOpen;
+    } & ParsedSetPanelMemberOpenInstruction<TProgram>)
+  | ({
       instructionType: OpalInstruction.UpdateConfig;
     } & ParsedUpdateConfigInstruction<TProgram>)
   | ({
@@ -436,6 +493,13 @@ export function parseOpalInstruction<TProgram extends string>(
 ): ParsedOpalInstruction<TProgram> {
   const instructionType = identifyOpalInstruction(instruction);
   switch (instructionType) {
+    case OpalInstruction.AddPanelMember: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.AddPanelMember,
+        ...parseAddPanelMemberInstruction(instruction),
+      };
+    }
     case OpalInstruction.Attest: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -490,6 +554,20 @@ export function parseOpalInstruction<TProgram extends string>(
       return {
         instructionType: OpalInstruction.RequestAttempt,
         ...parseRequestAttemptInstruction(instruction),
+      };
+    }
+    case OpalInstruction.SetDefaultPanelMembers: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.SetDefaultPanelMembers,
+        ...parseSetDefaultPanelMembersInstruction(instruction),
+      };
+    }
+    case OpalInstruction.SetPanelMemberOpen: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: OpalInstruction.SetPanelMemberOpen,
+        ...parseSetPanelMemberOpenInstruction(instruction),
       };
     }
     case OpalInstruction.UpdateConfig: {
@@ -547,6 +625,11 @@ export type OpalPluginAccounts = {
 };
 
 export type OpalPluginInstructions = {
+  addPanelMember: (
+    input: AddPanelMemberAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getAddPanelMemberInstructionAsync> &
+    SelfPlanAndSendFunctions;
   attest: (
     input: AttestInput,
     config?: { programAddress?: Address | HasAddress },
@@ -584,6 +667,16 @@ export type OpalPluginInstructions = {
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getRequestAttemptInstruction> &
     SelfPlanAndSendFunctions;
+  setDefaultPanelMembers: (
+    input: SetDefaultPanelMembersAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetDefaultPanelMembersInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  setPanelMemberOpen: (
+    input: SetPanelMemberOpenAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetPanelMemberOpenInstructionAsync> &
+    SelfPlanAndSendFunctions;
   updateConfig: (
     input: UpdateConfigAsyncInput,
     config?: { programAddress?: Address | HasAddress },
@@ -606,8 +699,8 @@ export type OpalPluginInstructions = {
 };
 
 export type OpalPluginPdas = {
-  question: typeof findQuestionPda;
   config: typeof findConfigPda;
+  question: typeof findQuestionPda;
 };
 
 export type OpalPluginRequirements = ClientWithRpc<
@@ -631,6 +724,14 @@ export function opalProgram(
           routeSettings: addSelfFetchFunctions(client, getRouteSettingsCodec()),
         },
         instructions: {
+          addPanelMember: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getAddPanelMemberInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           attest: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -698,6 +799,22 @@ export function opalProgram(
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          setDefaultPanelMembers: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetDefaultPanelMembersInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setPanelMemberOpen: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetPanelMemberOpenInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           updateConfig: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -732,13 +849,13 @@ export function opalProgram(
             ),
         },
         pdas: {
-          question: (seeds, pdaConfig) =>
-            findQuestionPda(seeds, {
+          config: (pdaConfig) =>
+            findConfigPda({
               programAddress:
                 pdaConfig?.programAddress ?? config.programAddress,
             }),
-          config: (pdaConfig) =>
-            findConfigPda({
+          question: (seeds, pdaConfig) =>
+            findQuestionPda(seeds, {
               programAddress:
                 pdaConfig?.programAddress ?? config.programAddress,
             }),

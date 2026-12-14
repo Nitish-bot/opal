@@ -14,7 +14,7 @@ export const CONFIG_SEED: ReadonlyUint8Array = new Uint8Array([
 
 export const DEFAULT_ATTEMPT_INTERVAL: bigint = 43200n;
 
-export const DEFAULT_MINIMUM_CONFIDENCE: number = 67;
+export const DEFAULT_MINIMUM_CONFIDENCE: number = 6700;
 
 export const FORWARDER_AUTHORITY_SEED: ReadonlyUint8Array = new Uint8Array([
   102, 111, 114, 119, 97, 114, 100, 101, 114,
@@ -28,19 +28,21 @@ export const MAX_COUNTED_ATTEMPTS: number = 3;
 
 export const MAX_DEADLINE_AFTER_ASK_TIME: bigint = 3153600000n;
 
-export const MAX_MINIMUM_CONFIDENCE: number = 100;
+export const MAX_MINIMUM_CONFIDENCE: number = 10000;
 
 export const MAX_OUTCOME_COUNT: number = 32;
 
+export const MAX_PANEL_MEMBERS: number = 5;
+
 export const MAX_REVIEW_WINDOW: bigint = 864000n;
 
-export const MAX_SPECIFICATION_LENGTH: number = 5000;
+export const MAX_SPECIFICATION_LENGTH: number = 3200;
 
 export const MIN_ATTEMPT_INTERVAL: bigint = 0n;
 
 export const MIN_DEADLINE_AFTER_ASK_TIME: bigint = 1n;
 
-export const MIN_MINIMUM_CONFIDENCE: number = 51;
+export const MIN_MINIMUM_CONFIDENCE: number = 5100;
 
 export const MIN_OUTCOME_COUNT: number = 2;
 
@@ -48,7 +50,9 @@ export const MIN_REVIEW_WINDOW: bigint = 0n;
 
 export const MIN_SPECIFICATION_LENGTH: number = 1;
 
-export const NO_ANSWER: number = 255;
+export const PANEL_MEMBER_NAME_LENGTH: number = 32;
+
+export const PANEL_MEMBER_SLOTS: number = 32;
 
 export const QUESTION_SEED: ReadonlyUint8Array = new Uint8Array([
   113, 117, 101, 115, 116, 105, 111, 110,

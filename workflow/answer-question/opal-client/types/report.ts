@@ -8,30 +8,44 @@
 
 import {
   combineCodec,
+  getArrayDecoder,
+  getArrayEncoder,
   getDiscriminatedUnionDecoder,
   getDiscriminatedUnionEncoder,
   getStructDecoder,
   getStructEncoder,
   getU32Decoder,
   getU32Encoder,
-  getU8Decoder,
-  getU8Encoder,
   type Codec,
   type Decoder,
   type Encoder,
   type GetDiscriminatedUnionVariant,
   type GetDiscriminatedUnionVariantContent,
 } from "@solana/kit";
+import {
+  getMemberPickDecoder,
+  getMemberPickEncoder,
+  type MemberPick,
+  type MemberPickArgs,
+} from ".";
 
 /**
  * What the workflow reports for an Attempt request, through Chainlink's
  * forwarder.
  */
 export type Report =
-  | { __kind: "AttemptResult"; requestNumber: number; answer: number }
+  | { __kind: "AttemptResult"; requestNumber: number; picks: Array<MemberPick> }
+  | { __kind: "SpecificationRejected"; requestNumber: number }
   | { __kind: "UncountedRun"; requestNumber: number };
 
-export type ReportArgs = Report;
+export type ReportArgs =
+  | {
+      __kind: "AttemptResult";
+      requestNumber: number;
+      picks: Array<MemberPickArgs>;
+    }
+  | { __kind: "SpecificationRejected"; requestNumber: number }
+  | { __kind: "UncountedRun"; requestNumber: number };
 
 export function getReportEncoder(): Encoder<ReportArgs> {
   return getDiscriminatedUnionEncoder([
@@ -39,8 +53,12 @@ export function getReportEncoder(): Encoder<ReportArgs> {
       "AttemptResult",
       getStructEncoder([
         ["requestNumber", getU32Encoder()],
-        ["answer", getU8Encoder()],
+        ["picks", getArrayEncoder(getMemberPickEncoder())],
       ]),
+    ],
+    [
+      "SpecificationRejected",
+      getStructEncoder([["requestNumber", getU32Encoder()]]),
     ],
     ["UncountedRun", getStructEncoder([["requestNumber", getU32Encoder()]])],
   ]);
@@ -52,8 +70,12 @@ export function getReportDecoder(): Decoder<Report> {
       "AttemptResult",
       getStructDecoder([
         ["requestNumber", getU32Decoder()],
-        ["answer", getU8Decoder()],
+        ["picks", getArrayDecoder(getMemberPickDecoder())],
       ]),
+    ],
+    [
+      "SpecificationRejected",
+      getStructDecoder([["requestNumber", getU32Decoder()]]),
     ],
     ["UncountedRun", getStructDecoder([["requestNumber", getU32Decoder()]])],
   ]);
@@ -72,6 +94,14 @@ export function report(
     "AttemptResult"
   >,
 ): GetDiscriminatedUnionVariant<ReportArgs, "__kind", "AttemptResult">;
+export function report(
+  kind: "SpecificationRejected",
+  data: GetDiscriminatedUnionVariantContent<
+    ReportArgs,
+    "__kind",
+    "SpecificationRejected"
+  >,
+): GetDiscriminatedUnionVariant<ReportArgs, "__kind", "SpecificationRejected">;
 export function report(
   kind: "UncountedRun",
   data: GetDiscriminatedUnionVariantContent<

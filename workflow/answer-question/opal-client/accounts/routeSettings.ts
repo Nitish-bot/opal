@@ -64,12 +64,14 @@ export type RouteSettings = {
   route: Route;
   params: RouteParams;
   bump: number;
+  reserved: ReadonlyUint8Array;
 };
 
 export type RouteSettingsArgs = {
   route: RouteArgs;
   params: RouteParamsArgs;
   bump: number;
+  reserved: ReadonlyUint8Array;
 };
 
 /** Gets the encoder for {@link RouteSettingsArgs} account data. */
@@ -80,6 +82,7 @@ export function getRouteSettingsEncoder(): FixedSizeEncoder<RouteSettingsArgs> {
       ["route", getRouteEncoder()],
       ["params", getRouteParamsEncoder()],
       ["bump", getU8Encoder()],
+      ["reserved", fixEncoderSize(getBytesEncoder(), 64)],
     ]),
     (value) => ({ ...value, discriminator: ROUTE_SETTINGS_DISCRIMINATOR }),
   );
@@ -92,6 +95,7 @@ export function getRouteSettingsDecoder(): FixedSizeDecoder<RouteSettings> {
     ["route", getRouteDecoder()],
     ["params", getRouteParamsDecoder()],
     ["bump", getU8Decoder()],
+    ["reserved", fixDecoderSize(getBytesDecoder(), 64)],
   ]);
 }
 
@@ -177,5 +181,5 @@ export async function fetchAllMaybeRouteSettings(
 }
 
 export function getRouteSettingsSize(): number {
-  return 18;
+  return 82;
 }
