@@ -24,9 +24,38 @@ Start from the ticket you were given: read it, and if it is a sub-issue, read it
 - **Privacy.** No cookies and no consent banner.
 - **Every page** has a title, a description and a share image. Build pages on `src/layouts/Base.astro`, which also gives them the nav, the skip link and the Footer: the full Footer with the Founder's note on the landing page, and the Quiet Footer everywhere else. The docs are the exception: Starlight lays them out, with the shared nav links from `src/components/nav-links.ts` in its header and no Footer, and each docs page sets its title and description in its frontmatter, with the share image from `astro.config.mjs`. A review page kept off the public site, like the Artwork review, passes `noindex` to `Base.astro` and is filtered out of the sitemap in `astro.config.mjs`.
 
+## Design system
+
+[`src/styles/tokens.css`](src/styles/tokens.css) names the site's shared values, and the docs load it too. Reach for a token before writing a value:
+
+- **Colour.** Ink, paper, the blue and lilac tints, Light and its focus glow, hairlines (`--hairline`, `--hairline-strong`, `--hairline-ink`, drawn with `--rule` and `--rule-ink`), text, fills and edges on the Dark band (`--on-ink-*`, `--fill-ink-*`), the shared frosted glass (`--glass-*`) and the docs' gray ramp, which `src/styles/docs.css` maps onto Starlight's colours in both themes.
+- **Type.** `--text-2xs` to `--text-4xl`, with `--text-lg` as the reading size, and three fluid roles: `--text-lead`, `--text-section` for section headings and `--text-page` for a page's heading.
+- **Space.** `--space-1` to `--space-12` in quarter rems, and the fluid gaps `--space-stack`, `--space-section-half`, `--space-section` and `--space-page-top`.
+- **Dimensions and radii.** `--wrap`, `--measure` for prose, `--logo-compact` for the docs logo, `--tap` for the smallest tap target, `--control` for buttons and disclosures, `--hairline-width`, and `--radius-xs` to `--radius-card`, `--radius-pill` and `--radius-round`.
+- **Motion and feedback.** `--ease`, the browser's ease written out, `--ease-out` for feedback and reveals, `--press-dim`, and `--focus-width`, `--focus-ring` and `--glow-light` for anything that draws its own focus ring. Write the ring's colour as `var(--focus-ring, var(--ink))` where the outline is drawn: a custom property that holds another resolves it where it is declared, so a section's `--focus-ring` wouldn't reach it.
+
+Add a token when a value is shared or names a decision. A fluid value tuned to one component's layout, the geometry of a piece of artwork, the colours inside an illustration such as the Glass panes, and a component's own glass recipe stay in that component, named at the top of its style when it has several parts, as in `Button.astro`. Prose spacing in `em` stays relative to its text.
+
+Share these components rather than restyling their parts:
+
+- `Base.astro` for every page outside the docs: head, nav, skip link and the right Footer.
+- `Nav.astro` and `nav-links.ts` for the header, and `DocsSiteTitle.astro` and `DocsNav.astro` for the docs header: the Opal logo linked home, then the same links.
+- `Button.astro` for every pill link, in its clear, `contact`, `docs` and `handle` variants.
+- `StrokeIcon.astro` and `src/lib/icons.ts` for icons, and `channels.ts` for the Channels.
+- `Footer.astro` for both Footers, which picks the full one on the landing page.
+- `GlassCard.astro` for Glass cards and `PostDate.astro` for a post's date.
+
+Focus is one treatment everywhere: a ring in the text colour with Light's glow, set in `tokens.css`. A press always answers: links and post rows dim to `--press-dim`, Buttons press in, and Contact cards edge in Ink. Only Contact cards respond to hover, and navigation, Buttons and the rest never do. Selected text inverts, Ink on white and paper on Ink, in the site and both docs themes.
+
+Links within the site never carry a file extension: a post is at `/blog/hello-world`, never `hello-world.md`. Serve artwork as WebP, compressed with `cwebp`, and size it to how large it shows. The share image is a JPEG, because not every link preview reads WebP.
+
+## Blog
+
+A post is a Markdown file in `src/content/blog` with a title, a description and a date. The index lists posts newest first, each row a single link that rings as a whole on focus and dims when pressed, and with no posts it says the first is coming and keeps the RSS feed. A post opens with a link back to the Blog and sets its body at `--measure`, with nothing after it but the Quiet Footer. Write defined terms in lowercase.
+
 ## Header and Hero
 
-Keep Blog and Docs visible beside a single primary action, Contact us, linking to Contact. Keep one translucent surface with Ink lettering and faint edge reflections. Let the page show through the blur without switching colours on scroll. Keep navigation and buttons free of hover underlines. Keep inline links underlined and keyboard focus visible. On phones keep a 44px tap target around the smaller Contact us pill. Check it with blur disabled too. Keep the logo static. Check that its focus ring stays visible and a single tap goes home. Use `src/components/Button.astro` for every pill link. Clear glass catches a little Light at the sides. Give blue and lilac glass a darker edge of the same colour so the outline stays visible. Keep the top highlight and inset shadow consistent across all three. The docs are the exception: to keep them minimal and readable, their header shows the same links as plain text, with no Contact us pill.
+Keep Blog and Docs visible beside a single primary action, Contact us, linking to Contact. Keep one translucent surface with Ink lettering and faint edge reflections. Let the page show through the blur without switching colours on scroll. Keep navigation and buttons free of hover underlines. Keep inline links underlined and keyboard focus visible. On phones keep a 44px tap target around the smaller Contact us pill. Check it with blur disabled too. Keep the logo static. Check that its focus ring stays visible and a single tap goes home. Use `src/components/Button.astro` for every pill link. Clear glass catches a little Light at the sides. Give blue and lilac glass a darker edge of the same colour so the outline stays visible. Keep the top highlight and inset shadow consistent across all three. The docs are the exception: to keep them minimal and readable, their header shows the logo, filled in the theme's text colour, and the same links as plain text, with no Contact us pill.
 
 Keep the devnet Explorer link above the two-line heading, and say just below it what Opal takes on, breaking that line after "its payout,". On narrow phones the heading scales down with the screen, so it stays on two lines down to 320px, with or without the Adobe kit. Leave actions in the header. Place the static joined drops above the copy on phones and to its upper right on wider screens. Reserve their space before the image loads. Check both layouts with the Adobe kit blocked.
 
@@ -50,9 +79,9 @@ Questions explains what a builder writes in a Specification: a title, its Outcom
 
 Keep the FAQs as native disclosures on the Dark band, separated by hairlines only, with no cards or joined shapes. Open one at a time. Ease the answer open and shut along with the icon. Reserve space for the tallest answer at the current width. Opening, switching and closing answers must leave the page scroll position and the edge of the Dark band unchanged. Check rapid reversals, switching between long and short answers and keyboard focus under the sticky header. Check every answer against the docs whenever the program changes, especially the Fee, Void, and when a posted Answer is final. One answer stands in for a Trust section: it says Questions and Answers are recorded on Solana, the panel works offchain after checking the Specification's hash, and it links the public program and workflow. Keep it. Name Routes not yet in the program as planned.
 
-Keep the Founder's note unsigned. Don't change it without Nitish's approval. Use the supplied Wordmark as a static, decorative background. On smaller screens, center it in the full Footer and crop the sides evenly once it reaches its minimum width. Keep text over it at full Ink contrast. Only the handles and icons are links. Group the icons under Opal and Nitish in both Footers.
+Keep the Founder's note unsigned. Don't change it without Nitish's approval. Use the supplied Wordmark as a static, decorative background, set a little larger than the Footer, which crops it. On smaller screens, center it in the full Footer and crop the sides evenly once it reaches its minimum width. The Quiet Footer centers it both ways, fades it into the page at the top and bottom, and draws no line above it. Keep text over it at full Ink contrast. Only the handles and icons are links. Group the icons under Opal and Nitish in both Footers, at every width on the right in the full Footer and on the left in the Quiet Footer.
 
-Share the Channels in `src/components/channels.ts`. Lead with Telegram and email on Contact. In the Footer, put email before Telegram. On phones, stack those buttons close together at their natural widths. As the screen narrows, give the heading, note and button pair more space between them if height allows. A button that shows a Channel's handle, like the Footer's direct Channels, sets it in Geist Mono at 400: the one exception to Basic Sans 600 on buttons. Keep focus visible on all links. Give Contact cards and FAQs press feedback and avoid hover effects.
+Share the Channels in `src/components/channels.ts`. Lead with Telegram and email on Contact. In the Footer, put email before Telegram. On phones, stack those buttons close together at their natural widths. As the screen narrows, give the heading, note and button pair more space between them if height allows. A button that shows a Channel's handle, like the Footer's direct Channels, sets it in Geist Mono at 400: the one exception to Basic Sans 600 on buttons. Keep focus visible on all links. Give Contact cards and FAQs press feedback. Contact cards also lift on a soft glow of Light under a hovering pointer, which a press overrides. The email card copies its address wherever it is clicked and says so beside its icon.
 
 ## Hosting
 
@@ -74,4 +103,11 @@ npm run build
 npm run links
 ```
 
-There are no unit tests and, for now, no end-to-end tests. The built site is the one test target, and every PR is reviewed by eye on its preview link. Check headings, prose, controls and code at phone and desktop widths on the landing page, Blog, Contact and both docs themes.
+There are no unit tests and, for now, no end-to-end tests. The built site is the one test target, and every PR is reviewed by eye on its preview link. Before opening a PR, check:
+
+- Headings, prose, controls and code at 375, 820, 1024 and 1440px on the landing page, Blog, a post, Contact and the docs in both themes, with no horizontal overflow, including long lines of code and tables in the docs.
+- The keyboard journey on each: the skip link first, a visible focus ring on every link and control, and the logo going home.
+- Press feedback on touch with a single tap to activate, and hover only where this guide allows it.
+- Reduced motion, and the page with the Adobe kit blocked.
+- Each page's title, description and share image, and the RSS feed.
+- No new literal colour, type size, space, radius or hairline where a token fits.

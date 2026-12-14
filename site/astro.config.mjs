@@ -36,7 +36,7 @@ export default defineConfig({
       head: [
         { tag: "link", attrs: { rel: "preconnect", href: adobeKit.origin, crossorigin: "" } },
         { tag: "link", attrs: { rel: "stylesheet", href: adobeKit.href } },
-        { tag: "meta", attrs: { property: "og:image", content: "https://opalhq.xyz/share.png" } },
+        { tag: "meta", attrs: { property: "og:image", content: "https://opalhq.xyz/share.jpg" } },
         { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
         { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
         { tag: "meta", attrs: { name: "twitter:site", content: "@opal_hq" } },
@@ -48,6 +48,7 @@ export default defineConfig({
       social: [{ icon: "github", label: "Opal on GitHub", href: "https://github.com/jewl-labs/opal" }],
       customCss: ["./src/styles/tokens.css", "./src/styles/docs.css"],
       components: {
+        SiteTitle: "./src/components/DocsSiteTitle.astro",
         SocialIcons: "./src/components/DocsNav.astro",
         ThemeSelect: "./src/components/DocsThemeSwitch.astro",
       },
@@ -69,6 +70,7 @@ export default defineConfig({
       ],
       expressiveCode: {
         themes: ["github-dark", "github-light"],
+        // --radius-md. Expressive Code breaks its stylesheet's link on a var() here.
         styleOverrides: { borderRadius: "0.75rem" },
       },
     }),

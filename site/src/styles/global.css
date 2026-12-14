@@ -66,7 +66,7 @@ pre {
   top: 0.75rem;
   left: 0.75rem;
   z-index: 100;
-  padding: 0.75rem 1.25rem;
+  padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-pill);
   color: var(--ink);
   background: var(--paper);
@@ -90,29 +90,41 @@ pre {
 
 .page {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--space-6);
   align-content: start;
-  padding-block: clamp(4rem, 12vw, 9rem) 0;
+  padding-block: var(--space-page-top) 0;
 }
 
 .page h1 {
-  font-size: clamp(2.5rem, 7vw, 5.5rem);
+  font-size: var(--text-page);
   max-width: 16ch;
 }
 
 .page p {
   max-width: 52ch;
-  font-size: 1.125rem;
+  font-size: var(--text-lg);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 /* The skip link's target takes focus without showing a ring around the page. */
 main:focus {
   outline: none;
   box-shadow: none;
+}
+
+/* Selected text inverts, Ink on white and paper on the Dark band, because
+   Light is never a fill. */
+::selection {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+:is(.integrators, .questions, .faqs, dialog) ::selection {
+  color: var(--ink);
+  background: var(--paper);
 }

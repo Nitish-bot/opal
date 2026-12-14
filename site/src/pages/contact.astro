@@ -19,26 +19,36 @@ import { channels } from "../components/channels";
           const opensNewTab = href.startsWith("https://");
           return (
             <li>
-              <a
-                class="channel"
-                href={href}
-                target={opensNewTab ? "_blank" : undefined}
-                rel={opensNewTab ? "noopener" : undefined}
-              >
-                <span class="channel-card">
-                  <span class="channel-icon">
-                    <StrokeIcon name={icon} size="100%" />
+              {copy ? (
+                <button class="channel" type="button" data-copy={handle} aria-label={`${name}, copy ${handle}`}>
+                  <span class="channel-card">
+                    <span class="channel-icon">
+                      <StrokeIcon name={icon} size="100%" />
+                    </span>
+                    <span class="copy-state">
+                      <StrokeIcon name="copy" size="1.5rem" class="copy-icon" />
+                      <StrokeIcon name="tick" size="1.5rem" class="done-icon" />
+                    </span>
+                    <span class="channel-name">{name}</span>
+                    <span class="channel-handle">{handle}</span>
                   </span>
-                  {!copy && <StrokeIcon name={opensNewTab ? "external" : "right-arrow"} size="1.5rem" />}
-                  <span class="channel-name">{name}</span>
-                  <span class="channel-handle">{handle}</span>
-                </span>
-              </a>
-              {copy && (
-                <button class="copy" type="button" data-copy={handle} aria-label={`Copy ${handle}`}>
-                  <StrokeIcon name="copy" size="1.5rem" class="copy-icon" />
-                  <StrokeIcon name="tick" size="1.5rem" class="done-icon" />
                 </button>
+              ) : (
+                <a
+                  class="channel"
+                  href={href}
+                  target={opensNewTab ? "_blank" : undefined}
+                  rel={opensNewTab ? "noopener" : undefined}
+                >
+                  <span class="channel-card">
+                    <span class="channel-icon">
+                      <StrokeIcon name={icon} size="100%" />
+                    </span>
+                    <StrokeIcon name={opensNewTab ? "external" : "right-arrow"} size="1.5rem" />
+                    <span class="channel-name">{name}</span>
+                    <span class="channel-handle">{handle}</span>
+                  </span>
+                </a>
               )}
               {copy && <span class="copied" role="status" />}
             </li>
@@ -50,7 +60,7 @@ import { channels } from "../components/channels";
 </Base>
 
 <script>
-  // Copying the address confirms itself, for anyone without a mail app.
+  // The email card copies its address, and says so, for anyone without a mail app.
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
     const status = button.nextElementSibling as HTMLElement;
     let resetTimer: ReturnType<typeof setTimeout>;
@@ -79,7 +89,7 @@ import { channels } from "../components/channels";
   .channels {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    gap: 1rem;
+    gap: var(--space-4);
     margin: clamp(1.5rem, 4vw, 3rem) 0 0;
     padding: 0;
     list-style: none;
@@ -96,33 +106,60 @@ import { channels } from "../components/channels";
 
   .channel {
     display: grid;
+    width: 100%;
     height: 100%;
-    border-radius: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xl);
+    color: inherit;
+    background: none;
+    font: inherit;
+    text-align: start;
     text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .channel-card {
     display: grid;
     grid-template-columns: 1fr auto;
     grid-template-rows: 1fr auto auto;
-    gap: 0.375rem 1rem;
+    gap: var(--space-1-5) var(--space-4);
     min-height: 11rem;
-    padding: 1.5rem;
-    border: 1px solid var(--hairline);
+    padding: var(--space-6);
+    border: var(--rule);
     border-radius: inherit;
     background: var(--paper);
     transition:
-      transform 200ms ease,
-      box-shadow 250ms ease;
+      transform 200ms var(--ease-out),
+      border-color 200ms var(--ease-out),
+      box-shadow 250ms var(--ease-out);
   }
 
-  /* No hover: focus glows with Light around the card, and a press edges it in
-     Ink and, where motion is allowed, sinks it. */
+  /* Hover lifts the card on a soft glow of Light, only where a pointer can
+     hover. Focus rings it in Light, and a press edges it in Ink and, where
+     motion is allowed, sinks it, so a press reads over a hover. */
+  @media (hover: hover) {
+    .channel:hover .channel-card {
+      border-color: var(--hairline-strong);
+      box-shadow:
+        -0.75rem 0.75rem 2rem -1.5rem var(--light-cyan),
+        0.75rem 0.75rem 2rem -1.5rem var(--light-pink);
+    }
+  }
+
   .channel:active .channel-card {
     border-color: currentColor;
+    box-shadow: none;
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    @media (hover: hover) {
+      .channel:hover .channel-card {
+        transform: translateY(-2px);
+      }
+    }
+
     .channel:active .channel-card {
       transform: scale(0.985);
     }
@@ -131,13 +168,13 @@ import { channels } from "../components/channels";
   .channel-icon {
     width: 1.75rem;
     height: 1.75rem;
-    margin-bottom: 1.5rem;
+    margin-bottom: var(--space-6);
   }
 
   .channel-name {
     font-family: var(--font-display);
     grid-column: 1 / -1;
-    font-size: 1.5rem;
+    font-size: var(--text-3xl);
     font-weight: 600;
     letter-spacing: -0.01em;
     line-height: 1.2;
@@ -146,42 +183,25 @@ import { channels } from "../components/channels";
   .channel-handle {
     grid-column: 1 / -1;
     font-family: var(--font-mono);
-    font-size: 0.9375rem;
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
 
-  /* The copy button sits where the other cards show their arrow. */
-  .copy {
-    position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
+  /* The email card shows copy, then a tick, where the others show an arrow. */
+  .copy-state {
     display: grid;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-pill);
-    color: inherit;
-    background: none;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
   }
 
-  .copy > :global(svg) {
+  .copy-state > :global(svg) {
     grid-area: 1 / 1;
   }
 
-  .copy:active {
-    background: var(--hairline);
-  }
-
-  .copy :global(.done-icon),
-  .copy[data-done] :global(.copy-icon) {
+  .copy-state :global(.done-icon),
+  [data-done] .copy-state :global(.copy-icon) {
     visibility: hidden;
   }
 
-  .copy[data-done] :global(.done-icon) {
+  [data-done] .copy-state :global(.done-icon) {
     visibility: visible;
   }
 
@@ -190,8 +210,9 @@ import { channels } from "../components/channels";
     position: absolute;
     top: 3.75rem;
     right: 1.5rem;
+    pointer-events: none;
     font-family: var(--font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--text-2xs);
   }
 
   @media (max-width: 900px) {
@@ -216,22 +237,17 @@ import { channels } from "../components/channels";
 
     .channel-card {
       min-height: 0;
-      padding: 1.25rem;
+      padding: var(--space-5);
     }
 
     .channel-icon {
       width: 1.5rem;
       height: 1.5rem;
-      margin-bottom: 1rem;
-    }
-
-    .copy {
-      top: 0.5rem;
-      right: 0.5rem;
+      margin-bottom: var(--space-4);
     }
 
     .copied {
-      top: 3.5rem;
+      top: 3.25rem;
       right: 1.25rem;
     }
   }

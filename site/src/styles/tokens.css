@@ -33,8 +33,44 @@
   --blue-tint: #75e5ff;
   --lilac-tint: #e1dbfa;
 
+  /* Hairlines split things on white and, with -ink, on Ink. --rule draws one. */
+  --hairline-width: 1px;
   --hairline: rgb(12 12 16 / 0.08);
+  --hairline-strong: rgb(12 12 16 / 0.45);
   --hairline-ink: rgb(255 255 255 / 0.14);
+  --rule: var(--hairline-width) solid var(--hairline);
+  --rule-ink: var(--hairline-width) solid var(--hairline-ink);
+
+  /* Text, fills and edges on the Dark band. */
+  --on-ink: rgb(255 255 255 / 0.9);
+  --on-ink-soft: rgb(255 255 255 / 0.82);
+  --on-ink-muted: rgb(255 255 255 / 0.7);
+  --fill-ink: rgb(255 255 255 / 0.04);
+  --fill-ink-raised: rgb(255 255 255 / 0.065);
+  --fill-ink-pressed: rgb(255 255 255 / 0.14);
+  --highlight-ink: rgb(255 255 255 / 0.12);
+  --rim-ink: rgb(255 255 255 / 0.25);
+  --edge-ink: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --backdrop: rgb(0 0 0 / 0.6);
+  --shadow-dialog: 0 2rem 6rem rgb(0 0 0 / 0.4);
+
+  /* Frosted glass on white: the Glass cards and the Question stream. The Nav
+     and Button keep their own recipes, named at the top of their styles. */
+  --glass-fill: rgb(255 255 255 / 0.6);
+  --glass-edge: rgb(255 255 255 / 0.8);
+  --glass-outline: rgb(12 12 16 / 0.05);
+
+  /* The docs' neutral ramp, light to dark, between paper and Ink. */
+  --gray-1: #f6f6f8;
+  --gray-2: #ececf0;
+  --gray-3: #c9c9d1;
+  --gray-4: #9b9ba6;
+  --gray-5: #8a8a94;
+  --gray-6: #6a6a75;
+  --gray-7: #55555f;
+  --gray-8: #34343d;
+  --gray-9: #26262f;
+  --gray-10: #1a1a21;
 
   /* Light: the opal spectrum, in this order. Use it only as light (in the
      Hero artwork, glass reflections, the Dark band's code edge, hover and
@@ -64,13 +100,71 @@
   --font-body: "Alegreya Sans", "Alegreya Sans fallback", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
+  /* Type sizes. --text-lg is the reading size of prose. */
+  --text-2xs: 0.8125rem;
+  --text-xs: 0.875rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.3125rem;
+  --text-2xl: 1.375rem;
+  --text-3xl: 1.5rem;
+  --text-4xl: 1.75rem;
+  --text-lead: clamp(1.125rem, 1.6vw, 1.3125rem);
+  --text-section: clamp(2rem, 4.2vw, 3.25rem);
+  --text-page: clamp(2.5rem, 7vw, 5.5rem);
+
+  /* Spacing, in quarter rems, then the fluid gaps between and around sections. */
+  --space-1: 0.25rem;
+  --space-1-5: 0.375rem;
+  --space-2: 0.5rem;
+  --space-2-5: 0.625rem;
+  --space-3: 0.75rem;
+  --space-3-5: 0.875rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-5-5: 1.375rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-stack: clamp(2.5rem, 5vw, 4rem);
+  --space-section-half: clamp(2rem, 5vw, 4rem);
+  --space-section: clamp(4rem, 10vw, 8rem);
+  --space-page-top: clamp(4rem, 12vw, 9rem);
+
+  /* Dimensions. Every link and control is at least --tap square. */
   --wrap: min(1200px, 100% - 2 * clamp(1.25rem, 4vw, 2.5rem));
+  --tap: 44px;
+  --control: 48px;
+  --measure: 68ch;
+  --logo-compact: 7rem;
+
+  --radius-xs: 0.25rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-card: clamp(2rem, 5vw, 4.5rem);
   --radius-pill: 999px;
+  --radius-round: 50%;
+
+  /* Motion and feedback. --ease is the browser's ease, written out. A pressed
+     link or row dims to --press-dim. */
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --press-dim: 0.7;
 }
 
-/* Focus is a glow of Light around a ring of the text colour, Ink by default. */
+/* Focus is a glow of Light around a ring of the text colour, Ink by default.
+   Anything that draws its own ring uses --focus-width, --focus-ring and
+   --glow-light. The ring's colour is read where it is drawn, so a section
+   can set --focus-ring for everything inside it. */
+:root {
+  --focus-width: 2px;
+}
+
 :focus-visible {
-  outline: 2px solid var(--focus-ring, var(--ink));
+  outline: var(--focus-width) solid var(--focus-ring, var(--ink));
   outline-offset: 3px;
   box-shadow: var(--glow-light);
 }

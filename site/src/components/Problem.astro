@@ -76,13 +76,13 @@ const cards = [
 <style>
   .problem {
     display: grid;
-    gap: clamp(2.5rem, 5vw, 4rem);
-    padding-block: clamp(4rem, 10vw, 8rem) clamp(2rem, 5vw, 4rem);
+    gap: var(--space-stack);
+    padding-block: var(--space-section) var(--space-section-half);
   }
 
   h2 {
     max-width: 16ch;
-    font-size: clamp(2rem, 4.2vw, 3.25rem);
+    font-size: var(--text-section);
   }
 
   .cards {
@@ -97,7 +97,7 @@ const cards = [
   .cards li {
     display: grid;
     transition:
-      opacity 700ms ease,
+      opacity 700ms var(--ease),
       transform 1000ms cubic-bezier(0.16, 1, 0.3, 1);
     transition-delay: calc(var(--i) * 140ms);
     --glow-delay: calc(var(--i) * 140ms + 300ms);
@@ -113,7 +113,7 @@ const cards = [
   @media (min-width: 600px) and (max-width: 959px) {
     .cards :global(.glass-card) {
       grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-      column-gap: 2rem;
+      column-gap: var(--space-8);
     }
   }
 

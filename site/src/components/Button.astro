@@ -26,9 +26,9 @@ const { variant, icon, class: className, ...link } = Astro.props;
     isolation: isolate;
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    min-height: 48px;
-    padding-inline: 1.5rem;
+    gap: var(--space-2);
+    min-height: var(--control);
+    padding-inline: var(--space-6);
     border-radius: var(--radius-pill);
     color: var(--ink);
     font-family: var(--font-display);
@@ -42,7 +42,7 @@ const { variant, icon, class: className, ...link } = Astro.props;
     position: absolute;
     inset: var(--inset, 0) 0;
     z-index: -1;
-    border: 1px solid var(--rim);
+    border: var(--hairline-width) solid var(--rim);
     border-radius: inherit;
     background: var(--fill);
     backdrop-filter: blur(12px) saturate(1.25);
@@ -52,7 +52,7 @@ const { variant, icon, class: className, ...link } = Astro.props;
       inset 0 -4px 8px -4px rgb(22 33 65 / 0.22),
       var(--reflection),
       0 2px 5px rgb(20 18 45 / 0.07);
-    transition: box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: box-shadow 150ms var(--ease-out);
   }
 
   .button:active::before {
@@ -61,7 +61,7 @@ const { variant, icon, class: className, ...link } = Astro.props;
 
   .contact {
     --tint: var(--blue-tint);
-    padding-inline: 1.375rem;
+    padding-inline: var(--space-5-5);
   }
 
   .docs {
@@ -77,13 +77,13 @@ const { variant, icon, class: className, ...link } = Astro.props;
 
   .handle {
     font-family: var(--font-mono);
-    font-size: 0.875rem;
+    font-size: var(--text-xs);
     font-weight: 400;
   }
 
   @media (max-width: 768px) {
     .handle {
-      padding-inline: 1rem;
+      padding-inline: var(--space-4);
     }
   }
 

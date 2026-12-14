@@ -19,19 +19,19 @@ import { navLinks } from "./nav-links";
 <style>
   .docs-nav {
     display: flex;
-    gap: 1.25rem;
-    margin-inline-end: 0.5rem;
+    gap: var(--space-5);
+    margin-inline-end: var(--space-2);
     white-space: nowrap;
   }
 
   @media (max-width: 72rem) {
     .docs-nav {
-      gap: 0.875rem;
+      gap: var(--space-3-5);
     }
   }
 
   a {
-    padding-block: 0.625rem;
+    padding-block: var(--space-2-5);
     font-weight: 600;
     color: var(--sl-color-white);
     text-decoration: none;
@@ -39,5 +39,9 @@ import { navLinks } from "./nav-links";
 
   a[aria-current="page"] {
     font-weight: 700;
+  }
+
+  a:active {
+    opacity: var(--press-dim);
   }
 </style>
