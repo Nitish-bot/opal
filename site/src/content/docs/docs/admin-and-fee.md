@@ -17,6 +17,14 @@ The program's upgrade authority creates the Config with `initialize_config`, nam
 
 Because the Admin sets which workflow Opal accepts reports from, the Admin decides who can post Answers.
 
+## Panel members
+
+The Config account also stores up to 32 Panel member slots (`panel_members`, each with a 32-byte zero-padded lowercase slug `name` and an `open` flag) and `default_panel_members`, a 32-bit bitmask of the slots used when a Question omits `PanelConfig`. Three Admin instructions manage them, each requiring `admin` to sign and failing with `NotAdmin` otherwise:
+
+- `add_panel_member(name)` adds an open member at the lowest unused slot, refusing invalid slugs (`InvalidPanelMemberName`), duplicate names (`DuplicatePanelMemberName`), or a full table (`PanelMemberSlotsFull`).
+- `set_panel_member_open(slot, open)` opens or closes a used slot (`UnusedPanelMemberSlot` if unused), refusing to close a slot that is currently in `default_panel_members` (`PanelMemberInDefaults`). Closing a member stops new Questions from selecting it without affecting existing Pending Questions.
+- `set_default_panel_members(default_panel_members)` updates the default bitmask, requiring 1 to 5 used and open slots (`InvalidPanelMembers`).
+
 ## Route accounts
 
 Each Route has its own account, a `RouteSettings` at the PDA with seeds `route` and the Route's byte: 0 for the Independent panel, 1 for the Reviewed panel and 2 for the Trusted attester. It records its Route and holds, in a `RouteParams` structure, the settings that apply to every Question on that Route. For now that is the Route's Fee, `fee`, in the Fee token's minor units.

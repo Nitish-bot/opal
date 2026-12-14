@@ -3,7 +3,7 @@ title: Create a Question
 description: Create an Opal Question on a Route alongside your market, configure its Steps and bind your market to one of its Outcomes.
 ---
 
-Create the Question when you create the market. First upload its [Specification](/docs/specification/) to Arweave, tagged `Content-Type: application/json`, well before the Ask time, and check that a gateway serves the file at its transaction ID. A gateway can take minutes to serve a new upload, and an Attempt that runs before any gateway serves it counts with no Answer. Then call `create_question` with the Route you pick, in the same transaction as your market, or from your own program through a CPI.
+Create the Question when you create the market. First upload its [Specification](/docs/specification/) to Arweave, tagged `Content-Type: application/json`, well before the Ask time, and check that a gateway serves the file at its transaction ID. A Gateway can take minutes to serve a new upload, and an Attempt that runs before any gateway serves it counts as Specification rejected with no Answer. Then call `create_question` with the Route you pick, in the same transaction as your market, or from your own program through a CPI.
 
 ## Pick a Route
 
@@ -50,23 +50,25 @@ Creation moves the Fee that the chosen Route's account holds then from the payer
 
 | Field | Type | What it sets | Allowed | Default |
 | --- | --- | --- | --- | --- |
-| `specification` | `Specification` | The Specification's Arweave transaction ID (`arweave_transaction_id`, its 32 bytes as `[u8; 32]`), byte length (`length`, `u32`) and SHA-256 hash (`sha256`, `[u8; 32]`) | 1 to 5,000 bytes | Required |
+| `specification` | `Specification` | The Specification's Arweave transaction ID (`arweave_transaction_id`, its 32 bytes as `[u8; 32]`), byte length (`length`, `u32`) and SHA-256 hash (`sha256`, `[u8; 32]`) | 1 to 3,200 bytes | Required |
 | `outcome_count` | `u8` | How many Outcomes the Specification lists | 2 to 32 | Required |
 | `ask_time` | `i64` | The Ask time, in Unix seconds: when the first Attempt may run, usually when your market closes | Now or later | Required |
 | `deadline` | `Option<i64>` | The Deadline, in Unix seconds, or `None` for the default | 1 second to 100 years after the Ask time | 7 days after the Ask time |
 
 ## Panel configuration
 
-`PanelConfig` is the `panel` field of the Independent panel and the Reviewed panel, since each starts with the Panel. Pass `None` for Opal's defaults, or `Some` with both fields set.
+`PanelConfig` is the `panel` field of the Independent panel and the Reviewed panel, since each starts with the Panel. Pass `None` to fill Opal's defaults at creation, or `Some` with every field set. Either way, the Question stores `Some(PanelConfig)` fixed for its lifetime.
 
 | Field | Type | What it sets | Allowed | Default |
 | --- | --- | --- | --- | --- |
 | `attempt_interval` | `u64` | Seconds between counted Attempts | 0 to 10 days | 12 hours |
-| `minimum_confidence` | `u8` | The Minimum confidence: how sure the Panel must be, as a whole percent | 51 to 100 | 67 |
+| `minimum_confidence` | `u16` | The Minimum confidence: how sure each Panel member must be, in basis points | 5,100 to 10,000 | 6,700 |
+| `members` | `u32` | Bitmask of open Panel member slots in the Config | 1 to 5 open slots | Config's `default_panel_members` |
+| `threshold` | `u8` | Picks at or above `minimum_confidence` needed for an Outcome to become the Answer | Majority (`members / 2 + 1`) to member count | Majority of selected members |
 
-The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`. A Question created with `None` stores `None` and gets Opal's defaults whenever they're read, so if an upgrade of Opal changes a default, the Question follows it. Pass `Some` to keep the values you pass whatever the defaults become. With an Attempt interval of 0, the next Attempt can be requested as soon as one is counted, which suits testing and demos.
+The IDL holds the defaults as the constants `DEFAULT_ATTEMPT_INTERVAL` and `DEFAULT_MINIMUM_CONFIDENCE`, and the member caps as `PANEL_MEMBER_SLOTS`, `PANEL_MEMBER_NAME_LENGTH` and `MAX_PANEL_MEMBERS`. Pass `None` to capture the Config's `default_panel_members`, a majority Threshold, and those default constants at the moment of creation. With an Attempt interval of 0, the next Attempt can be requested as soon as one is counted, which suits testing and demos.
 
-The Minimum confidence is how sure the Panel must be of its pick before it becomes the Answer. A higher value means fewer wrong Answers but more "no Answer" reports, and so more Questions ending Void.
+The Minimum confidence is how sure a Panel member must be of its pick for that pick to count toward the Threshold. Higher Minimum confidence and Threshold values mean fewer wrong Answers, at the cost of more counted Attempts ending with no Answer and more Questions ending Void.
 
 ## Review configuration
 
@@ -98,7 +100,8 @@ The IDL publishes each range above as a pair of constants, so your client can ch
 - `MIN_SPECIFICATION_LENGTH` and `MAX_SPECIFICATION_LENGTH`, in bytes;
 - `MIN_DEADLINE_AFTER_ASK_TIME` and `MAX_DEADLINE_AFTER_ASK_TIME`, in seconds;
 - `MIN_ATTEMPT_INTERVAL` and `MAX_ATTEMPT_INTERVAL`, in seconds;
-- `MIN_MINIMUM_CONFIDENCE` and `MAX_MINIMUM_CONFIDENCE`, in whole percent;
+- `MIN_MINIMUM_CONFIDENCE` and `MAX_MINIMUM_CONFIDENCE`, in basis points;
+- `PANEL_MEMBER_SLOTS`, `PANEL_MEMBER_NAME_LENGTH` and `MAX_PANEL_MEMBERS`;
 - `MIN_REVIEW_WINDOW` and `MAX_REVIEW_WINDOW`, in seconds.
 
 ## Errors
@@ -108,11 +111,13 @@ Creation fails with:
 - Anchor's `AccountNotInitialized` if the Admin hasn't created the Route's account yet;
 - `WrongRouteSettings` if the Route account passed is another Route's;
 - `InvalidOutcomeCount` unless there are 2 to 32 Outcomes;
-- `InvalidSpecificationLength` unless the Specification is 1 to 5,000 bytes;
+- `InvalidSpecificationLength` unless the Specification is 1 to 3,200 bytes;
 - `AskTimeInPast` if the Ask time is before the current time;
 - `InvalidDeadline` unless the Deadline is 1 second to 100 years after the Ask time;
 - `InvalidAttemptInterval`, on a Route with the Panel, unless Attempts are 0 to 10 days apart;
-- `InvalidMinimumConfidence`, on a Route with the Panel, unless the Minimum confidence is 51 to 100;
+- `InvalidMinimumConfidence`, on a Route with the Panel, unless the Minimum confidence is 5,100 to 10,000 basis points;
+- `InvalidPanelMembers`, on a Route with the Panel, unless 1 to 5 used, open Panel member slots are selected (including when `panel` is `None` and the Config's defaults are empty or closed);
+- `InvalidThreshold`, on a Route with the Panel, unless the Threshold is from a majority of selected members up to all of them;
 - `InvalidReviewWindow`, on the Reviewed panel, unless the Review window is 0 to 10 days.
 
 ## Transaction size

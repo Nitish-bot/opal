@@ -3,7 +3,7 @@ title: The Specification
 description: The format of an Opal Specification, the rules the file must follow, and how to write it so the Panel can answer it.
 ---
 
-A Question's Specification is a JSON file of up to 5,000 bytes on Arweave. Upload it tagged `Content-Type: application/json`. Gateways serve some other content types wrapped in an envelope, and those bytes won't match the hash the Question records.
+A Question's Specification is a JSON file of up to 3,200 bytes on Arweave. Upload it tagged `Content-Type: application/json`. Gateways serve some other content types wrapped in an envelope, and those bytes won't match the hash the Question records.
 
 ```json
 {
@@ -45,7 +45,7 @@ Before you create the Question, check that an Arweave gateway serves the exact b
 
 ### Allow time for gateways to serve fresh uploads
 
-Upload the Specification well before its Ask time. A gateway can take minutes to serve a new upload, and until then it answers 404 or serves other bytes: in devnet testing, one gateway served the wrong bytes for several minutes while another served the correct file. If every gateway that answers has no file or serves bytes that fail the recorded length or SHA-256 check, the workflow reports "no Answer" and the Attempt counts. Before requesting the first Attempt, check that multiple gateways configured for the workflow serve the exact bytes.
+Upload the Specification well before its Ask time. A gateway can take minutes to serve a new upload, and until then it answers 404 or serves other bytes: in devnet testing, one gateway served the wrong bytes for several minutes while another served the correct file. If every gateway that answers has no file or serves bytes that fail the recorded length or SHA-256 check, the workflow reports `SpecificationRejected` and the Attempt counts. Before requesting the first Attempt, check that multiple gateways configured for the workflow serve the exact bytes.
 
 ## Write it for the Panel
 
@@ -55,4 +55,4 @@ The Panel reads the Title first, then the rules, then each Outcome's name and de
 - use the rules to settle anything ambiguous: which sources count, what happens if the event is postponed, how a tie resolves;
 - use an Outcome's description to say what it covers, as "Other" does above.
 
-The Panel's provider, Parallel, documents a 5,000-character cap on that text, which is why a Specification is at most 5,000 bytes. A character outside ASCII takes 2 to 4 bytes.
+Parallel Decisions caps the rendered question (the Title, rules, Outcomes and Opal's instructions combined) at 5,000 characters, which is why a Specification is at most 3,200 bytes. A character outside ASCII takes 2 to 4 bytes.
