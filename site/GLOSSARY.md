@@ -49,7 +49,7 @@ Nitish's short, unsigned invitation in the landing page's **Footer**, over the *
 _Avoid_: Close, call to action, testimonial
 
 **Quiet Footer**:
-The **Footer** on every page but the landing page and the docs: the Opal and Nitish **Channel** icons over a smaller, fainter **Wordmark**, without the **Founder's note**. The docs have no Footer.
+The **Footer** on every page but the landing page and the docs: the Opal and Nitish **Channel** icons, on the right, over the **Wordmark**, centred and faded into the page at its top and bottom, without the **Founder's note**. The docs have no Footer.
 _Avoid_: Mini footer, compact footer
 
 ### Look
@@ -83,7 +83,7 @@ The prerendered glass drops that move apart and join into the mark, kept on the 
 _Avoid_: Metaballs, logo animation, scroll animation
 
 **Wordmark**:
-The glass render of the word Opal, without the mark or any page text, set large and pale behind the **Footer**, smaller in the **Quiet Footer**. It stays still.
+The glass render of the word Opal, without the mark or any page text, set large and pale behind the **Footer** and the **Quiet Footer**, a little larger than either, which crops it. It stays still.
 _Avoid_: Logo, footer image
 
 **Artwork review**:
@@ -93,5 +93,5 @@ _Avoid_: Demo page, playground
 ### Contact page
 
 **Channel**:
-One way to reach the team, shown as a card on the Contact page: Telegram and email first, then Opal and Nitish on X, then GitHub. The **Footer** groups the icons under Opal and Nitish. The landing page also shows email followed by Telegram under the **Founder's note**.
+One way to reach the team, shown as a card on the Contact page: Telegram and email first, then Opal and Nitish on X, then GitHub. The email card copies its address rather than opening a mail app. The **Footer** groups the icons under Opal and Nitish. The landing page also shows email followed by Telegram under the **Founder's note**.
 _Avoid_: Social, link, contact method

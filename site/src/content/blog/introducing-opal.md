@@ -17,15 +17,13 @@ A question starts from a specification: a title, the outcomes a market can settl
 You choose a route when you create each question:
 
 - **Independent panel.** The panel searches the web, reads the specification and picks an outcome.
-- **Reviewed panel.** The panel answers, and a reviewer you name can still veto the question or overrule its answer during a review window.
+- **Reviewed panel.** The panel answers, and a reviewer you name can veto the question before its answer is final. If you allow it, the reviewer can also overrule the answer during a review window.
 - **Trusted attester.** An address you trust, such as your multisig, posts the answer itself.
 
 The next question can take a different route through the same integration.
 
 ## Try it on devnet
 
-Opal is live on Solana devnet. The [docs](/docs/create-a-question/) show how to create a question with `create_question` and read its answer when you settle.
-
-> This post is a placeholder, so we can see the blog end to end. We'll rewrite it before launch.
+Opal is live on Solana devnet. The docs show how to [create a question](/docs/create-a-question/) with `create_question` and [read its answer](/docs/read-a-question/) when you settle.
 
 What would your market need to settle? [Tell us](/contact).

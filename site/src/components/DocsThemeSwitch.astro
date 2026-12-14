@@ -70,12 +70,12 @@ import StrokeIcon from "./StrokeIcon.astro";
     cursor: pointer;
   }
 
-  .theme-switch:is(:hover, :focus-visible) .track {
+  .theme-switch:focus-visible .track {
     border-color: currentColor;
   }
 
   .theme-switch:active .track {
-    box-shadow: inset 0 0 0 1px currentColor;
+    box-shadow: inset 0 0 0 var(--hairline-width) currentColor;
   }
 
   .track {
@@ -84,7 +84,7 @@ import StrokeIcon from "./StrokeIcon.astro";
     width: 2rem;
     height: 1.125rem;
     padding: 2px;
-    border: 1px solid var(--sl-color-gray-3);
+    border: var(--hairline-width) solid var(--sl-color-gray-3);
     border-radius: var(--radius-pill);
   }
 
@@ -94,7 +94,7 @@ import StrokeIcon from "./StrokeIcon.astro";
     height: 0.75rem;
     border-radius: var(--radius-round);
     background: currentColor;
-    transition: transform 200ms ease;
+    transition: transform 200ms var(--ease);
   }
 
   :global(:root[data-theme="dark"]) .track::before {

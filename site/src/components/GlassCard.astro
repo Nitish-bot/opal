@@ -47,7 +47,7 @@ const { tint } = Astro.props;
       radial-gradient(80% 22% at 50% 100%, color-mix(in srgb, var(--light-peach) 22%, transparent), transparent 80%);
     filter: blur(12px);
     opacity: var(--glow, 1);
-    transition: opacity 1200ms ease var(--glow-delay, 0s);
+    transition: opacity 1200ms var(--ease) var(--glow-delay, 0s);
   }
 
   .glass-card :global(h3) {

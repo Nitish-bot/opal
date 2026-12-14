@@ -135,7 +135,7 @@ import QuestionLayer from "./QuestionLayer.astro";
 
   .pane::before {
     width: 28%;
-    height: 1px;
+    height: var(--hairline-width);
     background: linear-gradient(90deg, var(--on-ink-muted), var(--hairline-ink));
   }
 
@@ -178,7 +178,7 @@ import QuestionLayer from "./QuestionLayer.astro";
 
   dt span,
   dd {
-    font: 400 1.0625rem/1.35 var(--font-body);
+    font: 400 var(--text-md)/1.35 var(--font-body);
     color: var(--on-ink-muted);
   }
 
@@ -195,7 +195,7 @@ import QuestionLayer from "./QuestionLayer.astro";
 
   @media (min-width: 700px) and (prefers-reduced-motion: no-preference) {
     .pane :global(svg) {
-      transition: transform 1100ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 1100ms var(--ease-out);
     }
 
     .stacked .pane :global(svg) {
@@ -205,7 +205,7 @@ import QuestionLayer from "./QuestionLayer.astro";
 
     .pane::before,
     .pane::after {
-      transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1) 420ms;
+      transition: opacity 500ms var(--ease-out) 420ms;
     }
 
     .stacked .pane::before,

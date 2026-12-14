@@ -7,7 +7,7 @@ const full = Astro.url.pathname === "/";
 ---
 
 <footer class:list={["footer", full ? "full" : "quiet"]}>
-  <img class="wordmark" src="/artwork/wordmark.jpg" width="1600" height="893" alt="" loading="lazy" />
+  <img class="wordmark" src="/artwork/wordmark.webp" width="1600" height="893" alt="" loading="lazy" decoding="async" />
   <div class="wrap">
     {
       full && (
@@ -47,9 +47,11 @@ const full = Astro.url.pathname === "/";
 </footer>
 
 <style>
+  /* The Wordmark is set a little larger than the Footer and cropped by it. */
   .footer {
     position: relative;
     isolation: isolate;
+    overflow: clip;
   }
 
   .wordmark {
@@ -130,17 +132,26 @@ const full = Astro.url.pathname === "/";
 
   .quiet {
     margin-top: var(--space-section);
-    border-top: var(--rule);
+  }
+
+  /* Centred in the Quiet Footer, which is a little shorter than the Wordmark,
+     and faded at both edges into the page. */
+  .quiet {
+    --wordmark-width: max(104vw, 40rem);
   }
 
   .quiet .wordmark {
-    object-fit: contain;
-    object-position: left bottom;
-    opacity: 0.6;
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    width: var(--wordmark-width);
+    height: auto;
+    mask-image: linear-gradient(transparent, black 12%, black 88%, transparent);
   }
 
   .quiet .wrap {
-    padding-block: clamp(2rem, 5vw, 5rem);
+    min-height: calc(var(--wordmark-width) * 893 / 1600 * 0.85);
+    align-content: center;
+    padding-block: var(--space-section-half);
   }
 
   @media (min-width: 769px) {
@@ -152,28 +163,20 @@ const full = Astro.url.pathname === "/";
     }
 
     .full .wordmark {
-      object-fit: contain;
-      object-position: center bottom;
+      inset: auto auto 0 50%;
+      translate: -50% 0;
+      width: 112%;
+      height: auto;
     }
   }
 
   @media (max-width: 1024px), (orientation: portrait) {
-    .full {
-      overflow: clip;
-    }
-
     .full .wordmark {
       inset: 50% auto auto 50%;
       translate: -50% -50%;
-      min-width: 38rem;
+      min-width: 46rem;
       height: auto;
       mask-image: linear-gradient(black 82%, transparent);
-    }
-  }
-
-  @media (max-width: 768px) {
-    .groups {
-      justify-self: start;
     }
   }
 

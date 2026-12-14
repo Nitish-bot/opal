@@ -126,10 +126,8 @@
   --space-5: 1.25rem;
   --space-5-5: 1.375rem;
   --space-6: 1.5rem;
-  --space-7: 1.75rem;
   --space-8: 2rem;
   --space-10: 2.5rem;
-  --space-12: 3rem;
   --space-stack: clamp(2.5rem, 5vw, 4rem);
   --space-section-half: clamp(2rem, 5vw, 4rem);
   --space-section: clamp(4rem, 10vw, 8rem);
@@ -140,6 +138,7 @@
   --tap: 44px;
   --control: 48px;
   --measure: 68ch;
+  --logo-compact: 7rem;
 
   --radius-xs: 0.25rem;
   --radius-md: 0.75rem;
@@ -148,11 +147,22 @@
   --radius-card: clamp(2rem, 5vw, 4.5rem);
   --radius-pill: 999px;
   --radius-round: 50%;
+
+  /* Motion and feedback. --ease is the browser's ease, written out. A pressed
+     link or row dims to --press-dim. */
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --press-dim: 0.7;
 }
 
-/* Focus is a glow of Light around a ring of the text colour, Ink by default. */
+/* Focus is a glow of Light around a ring of the text colour, Ink by default.
+   Anything that draws its own ring uses --focus-outline and --glow-light. */
+:root {
+  --focus-outline: 2px solid var(--focus-ring, var(--ink));
+}
+
 :focus-visible {
-  outline: 2px solid var(--focus-ring, var(--ink));
+  outline: var(--focus-outline);
   outline-offset: 3px;
   box-shadow: var(--glow-light);
 }

@@ -44,7 +44,7 @@ const path = Astro.url.pathname.replace(/\/$/, "");
     align-items: center;
     justify-content: space-between;
     padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-5-5);
-    border: 1px solid rgb(74 66 117 / 0.1);
+    border: var(--hairline-width) solid rgb(74 66 117 / 0.1);
     border-radius: var(--radius-pill);
     background:
       radial-gradient(ellipse 15% 15px at 83% 110%, color-mix(in srgb, var(--light-sky) 32%, transparent), transparent),
@@ -108,7 +108,7 @@ const path = Astro.url.pathname.replace(/\/$/, "");
 
   .nav-home:active,
   .nav-link:active {
-    opacity: 0.7;
+    opacity: var(--press-dim);
   }
 
   @media (max-width: 32rem) {

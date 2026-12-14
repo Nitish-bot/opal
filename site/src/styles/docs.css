@@ -1,6 +1,6 @@
 /* The docs in Ink and Light. Starlight's grays run from text to background, so
    dark mode is paper text on Ink and light mode is Ink text on paper. Light, the
-   opal spectrum, shows only on hover and focus, never as a fill or text colour. */
+   opal spectrum, shows only on focus, never as a fill or text colour. */
 :root {
   --sl-font: var(--font-display);
   --sl-font-mono: var(--font-mono);
@@ -53,11 +53,6 @@
 
 .sl-markdown-content :is(h1, h2, h3, h4, h5, h6, summary, button) {
   font-family: var(--font-display);
-}
-
-.site-title {
-  font-weight: 700;
-  letter-spacing: -0.02em;
 }
 
 :is(h1, h2, h3, h4, h5, h6) {
@@ -125,4 +120,22 @@ h1#_top {
 .expressive-code {
   --ec-frm-copyIcon: url("/icons/copy.svg");
   --ec-frm-trmIcon: url("/icons/terminal.svg");
+}
+
+/* On phones the menu's links, GitHub and theme switch sit at its foot and stay
+   there while a long sidebar scrolls behind them. */
+@media (max-width: 49.99rem) {
+  .sidebar-content > :has(> .mobile-preferences) {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--sl-color-black);
+  }
+}
+
+/* Selected text inverts in both themes, because Light is never a fill. */
+::selection {
+  color: var(--sl-color-black);
+  background: var(--sl-color-white);
 }

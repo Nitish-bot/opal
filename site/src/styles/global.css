@@ -116,3 +116,15 @@ main:focus {
   outline: none;
   box-shadow: none;
 }
+
+/* Selected text inverts, Ink on white and paper on the Dark band, because
+   Light is never a fill. */
+::selection {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+:is(.integrators, .questions, .faqs, dialog) ::selection {
+  color: var(--ink);
+  background: var(--paper);
+}

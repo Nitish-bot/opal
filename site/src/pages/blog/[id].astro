@@ -1,11 +1,10 @@
 ---
 import type { GetStaticPaths } from "astro";
 import { render } from "astro:content";
-import Button from "../../components/Button.astro";
 import StrokeIcon from "../../components/StrokeIcon.astro";
 import Base from "../../layouts/Base.astro";
 import PostDate from "../../components/PostDate.astro";
-import { feed, getPosts } from "../../lib/blog";
+import { getPosts } from "../../lib/blog";
 
 export const getStaticPaths = (async () => {
   const posts = await getPosts();
@@ -26,10 +25,6 @@ const { Content } = await render(post);
     <div class="prose">
       <Content />
     </div>
-    <footer class="actions">
-      <Button href="/blog" icon="left-arrow">All posts</Button>
-      <Button href={feed.path} icon="rss">Follow the RSS feed</Button>
-    </footer>
   </article>
 </Base>
 
