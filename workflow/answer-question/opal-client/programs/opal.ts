@@ -111,7 +111,7 @@ import {
 import { findConfigPda, findQuestionPda } from "../pdas";
 
 export const OPAL_PROGRAM_ADDRESS =
-  "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji" as Address<"9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji">;
+  "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j" as Address<"BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j">;
 
 export enum OpalAccount {
   Config,
@@ -440,7 +440,7 @@ export function identifyOpalInstruction(
 }
 
 export type ParsedOpalInstruction<
-  TProgram extends string = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji",
+  TProgram extends string = "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j",
 > =
   | ({
       instructionType: OpalInstruction.AddPanelMember;

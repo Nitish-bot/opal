@@ -50,7 +50,7 @@ anchor test
 
 `anchor test` runs the tests in `workflow/answer-question/tests/`, which test the program and the workflow on the programs `anchor build` compiled, so build again after every program change. [How the Tests Run](#how-the-tests-run) describes them.
 
-The program's private key is `anchor/target/deploy/opal-keypair.json`. It is gitignored, and deploying to the program ID `9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji` needs it, so keep a copy somewhere safe.
+The program's private key is `anchor/target/deploy/opal-keypair.json`. It is gitignored, and deploying to the program ID `BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j` needs it, so keep a copy somewhere safe.
 
 ### Question Creation Fits in 700 Bytes
 
@@ -160,7 +160,18 @@ Then, from `workflow/answer-question/`, signed by the program's upgrade authorit
 bun run initialize-config
 ```
 
-In one transaction, it initializes the Config (naming the upgrade authority as the Admin and its devnet USDC account as the treasury), registers `parallel-decisions` (slot 0, set as the default Panel member) and `exa-decisions` (slot 1), and creates the account of the Independent panel, the Reviewed panel and the Trusted attester, each with a Fee of zero. `ask` passes the chosen Route's account when it creates a Question. The Config trusts Chainlink's mock forwarder program `7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK` with its state account `5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7`, and reports from the simulator's workflow owner (twenty `0xaa` bytes) for the workflow name in `workflow.yaml`'s `devnet-settings` target.
+In one transaction, it initializes the Config (naming the upgrade authority as the Admin and its devnet USDC account as the treasury), registers `parallel-decisions` (slot 0, set as the default Panel member) and `exa-decisions` (slot 1), and creates the account of the Independent panel, the Reviewed panel and the Trusted attester, each with a Fee of zero, so no Fee moves until the Admin sets one. `ask` passes the chosen Route's account when it creates a Question. The Config trusts Chainlink's mock forwarder program `7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK` with its state account `5Tipz3yhTBdVsDbaBxZkrp7Gjf3brGq5SKkxReefPMP7`, and reports from the simulator's workflow owner (twenty `0xaa` bytes) for the workflow name in `workflow.yaml`'s `devnet-settings` target.
+
+Then set each Route's Fee, in devnet USDC, signed by the Admin:
+
+```
+bun run route-fees set independent-panel 0.10
+bun run route-fees set reviewed-panel 0.20
+bun run route-fees set trusted-attester 0.30
+bun run route-fees
+```
+
+`route-fees set` changes one Route's Fee through `update_route_settings`, taking the Route as `ask --route` names it and the Fee in USDC with up to 6 decimals. `route-fees` alone lists every Route's Fee. Giving each Route a different Fee lets the treasury's balance show which Route's Fee moved.
 
 Manage Panel members and defaults with:
 
@@ -189,6 +200,8 @@ bun run ask <specification.json> \
 The devnet tooling reads the Routes and their Steps from one table, in `devnet/routes.ts`. `STEPS` describes each Step once: its flags, how they parse into its Step configuration with defaults for those left out, how `show-question` prints that configuration, and the instructions the Step offers, `veto` for Review and `attest` for Attest. `ROUTES` lists each Route's glossary name, which `show-question` prints, its `--route` value and its Steps under its `RouteConfig` variant, whose name is also the Route's in `Route`, the byte that seeds the Route's account. `ask`, `show-question`, `veto`, `attest` and `initialize-config` read the table, so a Route made of existing Steps is one entry in `ROUTES`, and the compiler refuses a table that leaves out a `RouteConfig` variant or one of its Steps. `ask` refuses to start if two Steps share a flag name, or a Step's flag shares one of `ask`'s own options.
 
 Sign with a wallet other than the Admin's, through `--keypair`: the Admin's USDC account is the treasury, and when the payer's USDC account is the treasury, `create_question` fails with `ConstraintDuplicateMutableAccount`. Don't run several `ask`s at once from one wallet: a Question's ID is the time `ask` creates it, in milliseconds, so two can get the same ID.
+
+The wallet pays the Route's Fee in Circle's devnet USDC, `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, and needs devnet SOL for its transactions. A person has to request the USDC: at faucet.circle.com, pick USDC and Solana Devnet, and paste the wallet's address. The faucet creates the wallet's USDC account. After creating a Question, `ask` prints the Route's Fee, how much USDC left the payer's account and how much the treasury gained. A payer holding less than the Fee can't create the Question: Opal's transfer fails with the Token Program's `InsufficientFunds`, and `ask` then exits naming the payer's balance and the Fee. The Specification is uploaded by then, as it is free. No Answer refunds the Fee, so a Question that ends Void leaves it in the treasury.
 
 ```
 bun run request-attempts <question>...

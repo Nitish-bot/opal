@@ -12,7 +12,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-opal = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji"
+opal = "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j"
 # Test-only: it stands in for an Integrator's program in the tests in
 # workflow/answer-question/tests, which call Opal through it. It must never be
 # deployed, and a plain `anchor deploy` would deploy it too, so
@@ -20,7 +20,7 @@ opal = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji"
 opal_test_caller = "6ZQzy59FijvqXnwkg26gL7NPwjt5ty9wXAtvNj5tHu8"
 
 [programs.devnet]
-opal = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji"
+opal = "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j"
 
 [provider]
 cluster = "localnet"

@@ -24,12 +24,19 @@ import { TurboFactory } from '@ardrive/turbo-sdk'
 import { CryptoHasher } from 'bun'
 import { createKeyPairSignerFromBytes } from '@solana/kit'
 import { getBase58Decoder } from '@solana/codecs'
-import { type Config, fetchConfig, findConfigPda, MAX_SPECIFICATION_LENGTH } from '../opal-client'
+import { type Config, fetchConfig, fetchRouteSettings, findConfigPda, MAX_SPECIFICATION_LENGTH } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
-import { connectToSolana, createQuestion, getDeadlineRefusal } from './opal'
-import { addStepFlagOptions, parseRouteConfig } from './routes'
+import {
+	connectToSolana,
+	createQuestion,
+	findUsdcAccount,
+	formatUsdc,
+	getDeadlineRefusal,
+	getUsdcBalance,
+} from './opal'
+import { addStepFlagOptions, findRouteAccount, parseRouteConfig, ROUTES } from './routes'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
@@ -170,17 +177,46 @@ const ask = async (path: string) => {
 	}
 	// Refresh Config after gateway polling in case the Admin updated the treasury meanwhile.
 	const { data: currentConfig } = await fetchConfig(solana.rpc, configAddress)
-	const question = await createQuestion(solana, integrator, currentConfig.params.treasury, {
-		specification: {
-			arweaveTransactionId,
-			length: file.length,
-			sha256: new CryptoHasher('sha256').update(file).digest(),
-		},
-		outcomeCount: specification.outcomes.length,
-		...times,
-		route,
-	})
+	const { treasury } = currentConfig.params
+	const payerTokenAccount = await findUsdcAccount(integrator.address)
+	const getBalances = () =>
+		Promise.all([getUsdcBalance(solana, payerTokenAccount), getUsdcBalance(solana, treasury)])
+	const [payerBefore, treasuryBefore] = await getBalances()
+	const getFee = async () =>
+		(await fetchRouteSettings(solana.rpc, await findRouteAccount(route.__kind), { commitment: 'confirmed' })).data
+			.params.fee
+	const routeLabel = ROUTES[route.__kind].label
+	let question: Awaited<ReturnType<typeof createQuestion>>
+	try {
+		question = await createQuestion(solana, integrator, treasury, {
+			specification: {
+				arweaveTransactionId,
+				length: file.length,
+				sha256: new CryptoHasher('sha256').update(file).digest(),
+			},
+			outcomeCount: specification.outcomes.length,
+			...times,
+			route,
+		})
+	} catch (thrownObject) {
+		// Opal refuses a payer short of the Fee through the Token Program's
+		// error, which names neither.
+		const [fee, [payerBalance]] = await Promise.all([getFee(), getBalances()])
+		if (payerBalance < fee) {
+			return exitWithError(
+				`Opal refused the creation: the payer's USDC account ${payerTokenAccount} holds ${formatUsdc(payerBalance)} USDC, less than the ${routeLabel}'s Fee of ${formatUsdc(fee)} USDC`,
+			)
+		}
+		throw thrownObject
+	}
 	console.log(`Created Question ${question}`)
+	// Reports what moved rather than the Fee alone, so a run shows the Fee
+	// reached the treasury. Another payer's Question created meanwhile also
+	// moves the treasury's balance.
+	const [[payerAfter, treasuryAfter], fee] = await Promise.all([getBalances(), getFee()])
+	console.log(
+		`The ${routeLabel}'s Fee is ${formatUsdc(fee)} USDC: ${formatUsdc(payerBefore - payerAfter)} USDC left the payer's account ${payerTokenAccount}, and the treasury ${treasury} gained ${formatUsdc(treasuryAfter - treasuryBefore)} USDC`,
+	)
 }
 
 if (positionals.length !== 1) {

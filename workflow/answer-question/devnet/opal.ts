@@ -1,7 +1,12 @@
 // Acts as Opal's Admin, as an Integrator and as an Attester on devnet, through
 // the Solana Kit client generated from Opal's IDL.
 import { CryptoHasher } from 'bun'
-import { getCreateAssociatedTokenIdempotentInstructionAsync, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token'
+import {
+	fetchMaybeToken,
+	findAssociatedTokenPda,
+	getCreateAssociatedTokenIdempotentInstructionAsync,
+	TOKEN_PROGRAM_ADDRESS,
+} from '@solana-program/token'
 import {
 	type Address,
 	address,
@@ -52,6 +57,23 @@ import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
 import { findRouteAccount, ROUTE_KINDS } from './routes'
 
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
+
+const USDC_DECIMALS = 6
+
+/** Returns an amount of USDC in its base units, or throws unless it is a number of USDC with at most 6 decimals. */
+export const parseUsdc = (amount: string) => {
+	const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(amount)
+	if (match === null) {
+		throw new Error(`${amount} isn't an amount of USDC, such as 0.25`)
+	}
+	return BigInt(match[1] + (match[2] ?? '').padEnd(USDC_DECIMALS, '0'))
+}
+
+/** Writes an amount of USDC in base units as USDC, such as 0.25. */
+export const formatUsdc = (baseUnits: bigint) => {
+	const fraction = (baseUnits % 10n ** BigInt(USDC_DECIMALS)).toString().padStart(USDC_DECIMALS, '0')
+	return `${baseUnits / 10n ** BigInt(USDC_DECIMALS)}.${fraction.replace(/0{1,4}$/, '')}`
+}
 
 // CRE's simulator always reports this workflow owner.
 const SIMULATOR_WORKFLOW_OWNER = new Uint8Array(20).fill(0xaa)
@@ -113,16 +135,26 @@ export const getQuestionView = (
 const encodeWorkflowName = (workflowName: string) =>
 	new TextEncoder().encode(new CryptoHasher('sha256').update(workflowName).digest('hex').slice(0, 10))
 
-const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Address) => {
-	await solana.sendTransaction(payer, [
-		await getCreateAssociatedTokenIdempotentInstructionAsync({ payer, owner, mint: DEVNET_USDC }),
-	])
+export const findUsdcAccount = async (owner: Address) => {
 	const [tokenAccount] = await findAssociatedTokenPda({
 		owner,
 		mint: DEVNET_USDC,
 		tokenProgram: TOKEN_PROGRAM_ADDRESS,
 	})
 	return tokenAccount
+}
+
+const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Address) => {
+	await solana.sendTransaction(payer, [
+		await getCreateAssociatedTokenIdempotentInstructionAsync({ payer, owner, mint: DEVNET_USDC }),
+	])
+	return findUsdcAccount(owner)
+}
+
+/** The USDC a token account holds, in base units, or zero if it doesn't exist yet. */
+export const getUsdcBalance = async (solana: Solana, tokenAccount: Address) => {
+	const account = await fetchMaybeToken(solana.rpc, tokenAccount, { commitment: 'confirmed' })
+	return account.exists ? account.data.amount : 0n
 }
 
 /**

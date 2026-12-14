@@ -27,7 +27,7 @@ export async function findQuestionPda(
 ): Promise<ProgramDerivedAddress> {
   const {
     programAddress:
-      programAddressInput = "9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji" as Address<"9iMe8yvEiixTTcxpJaFWk5SALaPoXfeG2MtoVd4CWQji">,
+      programAddressInput = "BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j" as Address<"BcyeAHKQRGdCriUcrAqT8uyZJRy9wLeA8LseBKgHu11j">,
   } = config;
   const programAddress =
     typeof programAddressInput === "string"
