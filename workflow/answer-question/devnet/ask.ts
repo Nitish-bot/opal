@@ -24,7 +24,7 @@ import { TurboFactory } from '@ardrive/turbo-sdk'
 import { CryptoHasher } from 'bun'
 import { createKeyPairSignerFromBytes } from '@solana/kit'
 import { getBase58Decoder } from '@solana/codecs'
-import { type Config, fetchConfig, fetchRouteSettings, findConfigPda, MAX_SPECIFICATION_LENGTH } from '../opal-client'
+import { type Config, fetchConfig, findConfigPda, MAX_SPECIFICATION_LENGTH } from '../opal-client'
 import { ensureError } from '../errors'
 import { parseSpecification, type Specification } from '../specification'
 import { exitWithError, getRpcSubscriptionsUrl, readCheckedWorkflowConfig, readKeypair, SIGNER_OPTIONS } from './cli'
@@ -34,9 +34,10 @@ import {
 	findUsdcAccount,
 	formatUsdc,
 	getDeadlineRefusal,
+	getRouteFee,
 	getUsdcBalance,
 } from './opal'
-import { addStepFlagOptions, findRouteAccount, parseRouteConfig, ROUTES } from './routes'
+import { addStepFlagOptions, parseRouteConfig, ROUTES } from './routes'
 
 const { values: options, positionals } = parseArgs({
 	allowPositionals: true,
@@ -182,9 +183,7 @@ const ask = async (path: string) => {
 	const getBalances = () =>
 		Promise.all([getUsdcBalance(solana, payerTokenAccount), getUsdcBalance(solana, treasury)])
 	const [payerBefore, treasuryBefore] = await getBalances()
-	const getFee = async () =>
-		(await fetchRouteSettings(solana.rpc, await findRouteAccount(route.__kind), { commitment: 'confirmed' })).data
-			.params.fee
+	const getFee = () => getRouteFee(solana, route.__kind)
 	const routeLabel = ROUTES[route.__kind].label
 	let question: Awaited<ReturnType<typeof createQuestion>>
 	try {
@@ -200,9 +199,10 @@ const ask = async (path: string) => {
 		})
 	} catch (thrownObject) {
 		// Opal refuses a payer short of the Fee through the Token Program's
-		// error, which names neither.
+		// error, which names neither. A payer whose balance moved paid the Fee,
+		// so its Question exists and the error is another one.
 		const [fee, [payerBalance]] = await Promise.all([getFee(), getBalances()])
-		if (payerBalance < fee) {
+		if (payerBalance === payerBefore && payerBalance < fee) {
 			return exitWithError(
 				`Opal refused the creation: the payer's USDC account ${payerTokenAccount} holds ${formatUsdc(payerBalance)} USDC, less than the ${routeLabel}'s Fee of ${formatUsdc(fee)} USDC`,
 			)

@@ -5,33 +5,34 @@
 // A Route is named as `ask --route` names it, and its Fee in USDC, such as 0.25.
 import { parseArgs } from 'node:util'
 import { createKeyPairSignerFromBytes } from '@solana/kit'
-import { fetchRouteSettings, getUpdateRouteSettingsInstructionAsync } from '../opal-client'
+import { getUpdateRouteSettingsInstructionAsync } from '../opal-client'
 import { ensureError } from '../errors'
 import { exitWithError, getRpcSubscriptionsUrl, readKeypair, SIGNER_OPTIONS } from './cli'
-import { connectToSolana, formatUsdc, parseUsdc } from './opal'
+import { connectToSolana, formatUsdc, getRouteFee, parseUsdc } from './opal'
 import { findRouteAccount, findRouteKind, ROUTE_KINDS, ROUTES } from './routes'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: SIGNER_OPTIONS })
 
 const USAGE = 'Usage: bun run route-fees [list | set <route> <amount in USDC>]'
 
+/** Returns the Route and the Fee `set` names, or exits unless they are a Route and an amount of USDC. */
+const parseSetArguments = (routeName: string, amount: string) => {
+	try {
+		return { kind: findRouteKind(routeName, 'The Route'), fee: parseUsdc(amount) }
+	} catch (thrownObject) {
+		return exitWithError(ensureError(thrownObject).message)
+	}
+}
+
 const solana = connectToSolana(options.rpc, getRpcSubscriptionsUrl(options))
 const [command = 'list', ...args] = positionals
 
 if (command === 'list' && args.length === 0) {
 	for (const kind of ROUTE_KINDS) {
-		const { data } = await fetchRouteSettings(solana.rpc, await findRouteAccount(kind), { commitment: 'confirmed' })
-		console.log(`${ROUTES[kind].name}: ${formatUsdc(data.params.fee)} USDC`)
+		console.log(`${ROUTES[kind].name}: ${formatUsdc(await getRouteFee(solana, kind))} USDC`)
 	}
 } else if (command === 'set' && args.length === 2) {
-	const [routeName, amount] = args
-	const { kind, fee } = (() => {
-		try {
-			return { kind: findRouteKind(routeName, 'The Route'), fee: parseUsdc(amount) }
-		} catch (thrownObject) {
-			return exitWithError(ensureError(thrownObject).message)
-		}
-	})()
+	const { kind, fee } = parseSetArguments(args[0], args[1])
 	const admin = await createKeyPairSignerFromBytes(await readKeypair(options.keypair))
 	const signature = await solana.sendTransaction(admin, [
 		await getUpdateRouteSettingsInstructionAsync({

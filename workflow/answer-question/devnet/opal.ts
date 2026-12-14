@@ -32,6 +32,7 @@ import {
 } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
+	fetchRouteSettings,
 	findQuestionPda,
 	getAddPanelMemberInstructionAsync,
 	getCreateQuestionInstructionAsync,
@@ -54,15 +55,19 @@ import { ensureError } from '../errors'
 import { EXA_DECISIONS_MEMBER } from '../exa'
 import { encodePanelMemberName, type QuestionView } from '../opal'
 import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
-import { findRouteAccount, ROUTE_KINDS } from './routes'
+import { findRouteAccount, ROUTE_KINDS, type RouteKind } from './routes'
 
 const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
 
 const USDC_DECIMALS = 6
 
+const BASE_UNITS_PER_USDC = 10n ** BigInt(USDC_DECIMALS)
+
+const USDC_AMOUNT = new RegExp(`^(\\d+)(?:\\.(\\d{1,${USDC_DECIMALS}}))?$`)
+
 /** Returns an amount of USDC in its base units, or throws unless it is a number of USDC with at most 6 decimals. */
 export const parseUsdc = (amount: string) => {
-	const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(amount)
+	const match = USDC_AMOUNT.exec(amount)
 	if (match === null) {
 		throw new Error(`${amount} isn't an amount of USDC, such as 0.25`)
 	}
@@ -71,8 +76,9 @@ export const parseUsdc = (amount: string) => {
 
 /** Writes an amount of USDC in base units as USDC, such as 0.25. */
 export const formatUsdc = (baseUnits: bigint) => {
-	const fraction = (baseUnits % 10n ** BigInt(USDC_DECIMALS)).toString().padStart(USDC_DECIMALS, '0')
-	return `${baseUnits / 10n ** BigInt(USDC_DECIMALS)}.${fraction.replace(/0{1,4}$/, '')}`
+	const fraction = (baseUnits % BASE_UNITS_PER_USDC).toString().padStart(USDC_DECIMALS, '0')
+	// Trims trailing zeros down to cents, so 0.1 USDC reads 0.10 and 1 USDC 1.00.
+	return `${baseUnits / BASE_UNITS_PER_USDC}.${fraction.replace(new RegExp(`0{1,${USDC_DECIMALS - 2}}$`), '')}`
 }
 
 // CRE's simulator always reports this workflow owner.
@@ -150,6 +156,10 @@ const createUsdcAccount = async (solana: Solana, payer: KeyPairSigner, owner: Ad
 	])
 	return findUsdcAccount(owner)
 }
+
+/** The Fee a Route's account holds, in the Fee mint's base units. */
+export const getRouteFee = async (solana: Solana, kind: RouteKind) =>
+	(await fetchRouteSettings(solana.rpc, await findRouteAccount(kind), { commitment: 'confirmed' })).data.params.fee
 
 /** The USDC a token account holds, in base units, or zero if it doesn't exist yet. */
 export const getUsdcBalance = async (solana: Solana, tokenAccount: Address) => {

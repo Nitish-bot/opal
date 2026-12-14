@@ -266,10 +266,10 @@ export const addStepFlagOptions = <Options extends Record<string, unknown>>(askO
 const formatNames = (names: Array<string>) => `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
 
 /** Returns the Route a tool names by its `ask --route` value, or throws naming the Routes there are. */
-export const findRouteKind = (routeName: string | undefined, what: string): RouteKind => {
+export const findRouteKind = (routeName: string | undefined, subject: string): RouteKind => {
 	const kind = ROUTE_KINDS.find((routeKind) => ROUTES[routeKind].name === routeName)
 	if (kind === undefined) {
-		throw new Error(`${what} must be ${formatNames(ROUTE_KINDS.map((routeKind) => ROUTES[routeKind].name))}`)
+		throw new Error(`${subject} must be ${formatNames(ROUTE_KINDS.map((routeKind) => ROUTES[routeKind].name))}`)
 	}
 	return kind
 }
