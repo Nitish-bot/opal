@@ -33,12 +33,16 @@ import {
 	type Answer,
 	type AnswerArgs,
 	type ConfigParamsArgs,
+	DEFAULT_ATTEMPT_INTERVAL,
+	DEFAULT_MINIMUM_CONFIDENCE,
 	findConfigPda,
 	FORWARDER_AUTHORITY_SEED,
+	getAddPanelMemberInstructionAsync,
 	getAnswerDecoder,
 	getAnswerEncoder,
 	getAnswerPostedEventDecoder,
 	getAttemptRequestedEventDecoder,
+	getConfigDecoder,
 	getCreateQuestionInstructionAsync,
 	getFinalizedEventDecoder,
 	getInitializeConfigInstructionAsync,
@@ -48,10 +52,15 @@ import {
 	getReportAcceptedEventDecoder,
 	getReportEncoder,
 	getRequestAttemptInstruction,
+	getSetDefaultPanelMembersInstructionAsync,
+	getSetPanelMemberOpenInstructionAsync,
 	getVetoedEventDecoder,
 	identifyOpalEvent,
+	type MemberPickArgs,
 	OPAL_PROGRAM_ADDRESS,
 	OpalEvent,
+	PANEL_MEMBER_NAME_LENGTH,
+	type PanelConfig,
 	type PanelConfigArgs,
 	parseCreateQuestionInstruction,
 	RENEWAL_DELAY,
@@ -124,8 +133,47 @@ export const getRoutes = (step: Step, withStep = true) => ROUTE_KINDS.filter((ro
 
 export const REVIEWED_PANEL_ROUTES = getRoutes('Review').filter((route) => hasStep(route, 'Panel'))
 
+/** Panel members registered in the test chain: slots 0..4 open, slot 5 closed. */
+export const PANEL_MEMBERS = [
+	'parallel-decisions',
+	'exa-answer',
+	'member-2',
+	'member-3',
+	'member-4',
+	'closed-member',
+] as const
+
+export const DEFAULT_PANEL_CONFIG: PanelConfig = {
+	attemptInterval: DEFAULT_ATTEMPT_INTERVAL,
+	minimumConfidence: DEFAULT_MINIMUM_CONFIDENCE,
+	members: 0b1,
+	threshold: 1,
+}
+
+/** Encodes a Panel member name as a zero-padded 32-byte array. */
+export const encodePanelMemberName = (name: string): Uint8Array => {
+	const encoded = new TextEncoder().encode(name)
+	if (encoded.length > PANEL_MEMBER_NAME_LENGTH) {
+		throw new Error(`Panel member name "${name}" exceeds ${PANEL_MEMBER_NAME_LENGTH} bytes`)
+	}
+	const bytes = new Uint8Array(PANEL_MEMBER_NAME_LENGTH)
+	bytes.set(encoded)
+	return bytes
+}
+
+export const outcomePick = (index: number, confidence = 9_000): MemberPickArgs => ({
+	__kind: 'Outcome',
+	index,
+	confidence,
+})
+export const UNKNOWN_PICK: MemberPickArgs = { __kind: 'Unknown' }
+export const FAILED_PICK: MemberPickArgs = { __kind: 'Failed' }
+
 /** Every optional creation field set, which makes the creation instruction largest. */
-export const LARGEST = { panel: { attemptInterval: HOUR, minimumConfidence: 90 }, deadline: ASK_TIME + DAY }
+export const LARGEST = {
+	panel: { attemptInterval: HOUR, minimumConfidence: 9_000, members: 0b11111, threshold: 5 },
+	deadline: ASK_TIME + DAY,
+}
 
 const MOCK_FORWARDER_PROGRAM = address('7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK')
 export const FORWARDER_STATE = address(forwarderStateFixture.pubkey)
@@ -361,7 +409,7 @@ export type QuestionOptions = {
  * Starts a chain with Opal's Config and every Route's account, whose Admin is
  * the upgrade authority, and whose clock reads the Ask time.
  */
-export const createChain = async ({ config = true, routeAccounts = true } = {}) => {
+export const createChain = async ({ config = true, routeAccounts = true, panelMembers = true } = {}) => {
 	// The workflow's report write must return synchronously, and Solana Kit
 	// signs asynchronously, so LiteSVM doesn't check signatures: each signer is
 	// a random address, and each transaction carries random bytes for its
@@ -493,6 +541,16 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 		})
 	if (config) {
 		send([await getInitializeConfigInstruction(admin)], admin.address)
+		if (panelMembers) {
+			const instructions = await Promise.all([
+				...PANEL_MEMBERS.map((name) =>
+					getAddPanelMemberInstructionAsync({ admin, name: encodePanelMemberName(name) }),
+				),
+				getSetPanelMemberOpenInstructionAsync({ admin, slot: PANEL_MEMBERS.length - 1, open: false }),
+				getSetDefaultPanelMembersInstructionAsync({ admin, defaultPanelMembers: 0b1 }),
+			])
+			send(instructions, admin.address)
+		}
 	}
 	if (routeAccounts) {
 		send(await Promise.all(ROUTE_KINDS.map((route) => getInitializeRouteAccountInstruction(route))), admin.address)
@@ -541,6 +599,14 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 		const instruction = await getCreateQuestionInstruction(options)
 		send([instruction], (options.payer ?? integrator).signer.address)
 		return parseCreateQuestionInstruction(instruction).accounts.question.address
+	}
+
+	const readConfig = () => {
+		const account = svm.getAccount(CONFIG)
+		if (!account.exists) {
+			throw new Error("Config doesn't exist")
+		}
+		return getConfigDecoder().decode(account.data)
 	}
 
 	const readQuestion = (question: Address) => {
@@ -600,11 +666,18 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 	/** Reports through the mock forwarder, which succeeds whether Opal accepts or ignores the report. */
 	const sendReport = async (question: Address, report: ReportArgs) => send([await getReportInstruction(question, report)])
 
-	/** Requests an Attempt and reports its result now, which counts the Attempt. */
-	const countAttempt = async (question: Address, answer: number) => {
+	/** Requests an Attempt and reports `picks` now, which counts the Attempt unless uncounted. */
+	const countAttempt = async (question: Address, picks: Array<MemberPickArgs>) => {
 		requestAttempt(question)
 		const { requestNumber } = getAttempts(question)
-		return sendReport(question, { __kind: 'AttemptResult', requestNumber, answer })
+		return sendReport(question, { __kind: 'AttemptResult', requestNumber, picks })
+	}
+
+	/** Requests an Attempt and reports `SpecificationRejected` now, which counts an Attempt with no Answer. */
+	const countNoAnswer = async (question: Address) => {
+		requestAttempt(question)
+		const { requestNumber } = getAttempts(question)
+		return sendReport(question, { __kind: 'SpecificationRejected', requestNumber })
 	}
 
 	/** Settles through the test caller: the final Answer, or the error code it refused with. */
@@ -644,6 +717,7 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 		getInitializeRouteAccountInstruction,
 		getCreateQuestionInstruction,
 		ask,
+		readConfig,
 		readQuestion,
 		getAttempts,
 		requestAttempt,
@@ -651,6 +725,7 @@ export const createChain = async ({ config = true, routeAccounts = true } = {}) 
 		getReportInstruction,
 		sendReport,
 		countAttempt,
+		countNoAnswer,
 		settle,
 	}
 }
