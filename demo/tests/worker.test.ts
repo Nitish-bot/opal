@@ -457,6 +457,27 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 			timeoutWorld.makeWorkerLayer(),
 		)
 
+		// Explicit askTime: future returns ready: false immediately; current cluster time returns ready: true
+		const futureAskRes = await postJson(
+			'/api/sponsor/create-question',
+			validCreateBody({ askTime: (timeoutWorld.getClusterTime() + 60n).toString() }),
+			timeoutWorld.makeWorkerLayer(),
+			'198.51.100.4',
+		)
+		expect(futureAskRes.status).toBe(200)
+		const futureAskBody = (await futureAskRes.json()) as { ready: boolean; askTime: string }
+		expect(futureAskBody.ready).toBe(false)
+
+		const nowAskRes = await postJson(
+			'/api/sponsor/create-question',
+			validCreateBody({ askTime: timeoutWorld.getClusterTime().toString() }),
+			timeoutWorld.makeWorkerLayer(),
+			'198.51.100.5',
+		)
+		expect(nowAskRes.status).toBe(200)
+		const nowAskBody = (await nowAskRes.json()) as { ready: boolean }
+		expect(nowAskBody.ready).toBe(true)
+
 		// Sliding-window per-IP hourly limit & global daily limit via TestClock
 		const rlWorld = await LiteSvmWorld.create()
 		const ipLimitLayer = rlWorld.makeWorkerLayer({
@@ -696,7 +717,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 
 		// 5. Rate limit (MAX_ACTIONS_PER_HOUR / MAX_ACTIONS_PER_DAY) enforced on ALL 5 action endpoints + TestClock reset
 		const actionRlLayer = world.makeWorkerLayer({
-			env: { MAX_ACTIONS_PER_HOUR: '1', MAX_ACTIONS_PER_DAY: '6' },
+			env: { MAX_ACTIONS_PER_HOUR: '1', MAX_ACTIONS_PER_DAY: '7' },
 			rateLimitLayer: makeInMemoryRateLimitStoreLayer(),
 		})
 		const actionSpecs = [
@@ -710,6 +731,20 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		await runWithTestClock(
 			(clockLayer) =>
 				Effect.gen(function* () {
+					// Unauthorized creatorToken fails 403 BEFORE consuming the IP's rate-limit slot
+					const unauthIp = '198.51.100.70'
+					const unauthRes = yield* Effect.promise(() =>
+						postJson('/api/sponsor/veto', { question: qVeto.question, creatorToken: 'forged-token' }, clockLayer, unauthIp),
+					)
+					expect(unauthRes.status).toBe(403)
+					expect(((yield* Effect.promise(() => unauthRes.json())) as ApiErrorResponse).error.code).toBe(
+						'CREATOR_TOKEN_INVALID',
+					)
+					const afterUnauth = yield* Effect.promise(() =>
+						postJson('/api/sponsor/veto', { question: qVeto.question, creatorToken: qVeto.creatorToken }, clockLayer, unauthIp),
+					)
+					expect(afterUnauth.status).not.toBe(429)
+
 					for (const [path, body, ip] of actionSpecs) {
 						// Consume the 1 allowed action slot (returns 400 from Opal since already Resolved, which is past rate limit)
 						const first = yield* Effect.promise(() => postJson(path, body, clockLayer, ip))
@@ -722,12 +757,12 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 						)
 					}
 
-					// Advance 1 hour -> hourly IP limits reset; 6th global action succeeds, 7th hits MAX_ACTIONS_PER_DAY (6)
+					// Advance 1 hour -> hourly IP limits reset; 7th global action succeeds, 8th hits MAX_ACTIONS_PER_DAY (7)
 					yield* TestClock.adjust('1 hour')
-					const sixthGlobal = yield* Effect.promise(() =>
+					const seventhGlobal = yield* Effect.promise(() =>
 						postJson(actionSpecs[0][0], actionSpecs[0][1], clockLayer, actionSpecs[0][2]),
 					)
-					expect(sixthGlobal.status).not.toBe(429)
+					expect(seventhGlobal.status).not.toBe(429)
 
 					const dailyBlocked = yield* Effect.promise(() =>
 						postJson(actionSpecs[1][0], actionSpecs[1][1], clockLayer, '198.51.100.79'),

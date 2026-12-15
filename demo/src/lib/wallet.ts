@@ -391,30 +391,63 @@ const sendAndConfirmWithWallet = async (
 	throw new Error(`Timed out waiting for transaction ${signature} confirmation`)
 }
 
-const getClusterTime = async (): Promise<bigint> => {
+const getClusterTime = async (abortSignal?: AbortSignal): Promise<bigint> => {
 	const rpc = getDemoRpc()
-	return (await fetchSysvarClock(rpc, { commitment: 'processed' })).unixTimestamp
+	return (await fetchSysvarClock(rpc, { commitment: 'processed', abortSignal })).unixTimestamp
 }
 
 export const waitForClusterTime = async (targetTime: bigint, timeoutMs = CLUSTER_TIME_TIMEOUT_MS): Promise<void> => {
 	const deadline = Date.now() + timeoutMs
+	const timeoutError = () => new Error(`Timed out waiting for cluster time ${targetTime}`)
 	for (let failedReads = 0; Date.now() < deadline; ) {
+		const remainingBeforeRead = deadline - Date.now()
+		if (remainingBeforeRead <= 0) {
+			throw timeoutError()
+		}
+		const controller = new AbortController()
+		let timeoutId: ReturnType<typeof setTimeout> | undefined
+		let timedOut = false
 		try {
-			if ((await getClusterTime()) >= targetTime) {
+			const time = await Promise.race([
+				getClusterTime(controller.signal),
+				new Promise<never>((_, reject) => {
+					timeoutId = setTimeout(() => {
+						timedOut = true
+						controller.abort()
+						reject(timeoutError())
+					}, remainingBeforeRead)
+				}),
+			])
+			if (time >= targetTime) {
 				return
+			}
+			if (Date.now() >= deadline) {
+				throw timeoutError()
 			}
 			failedReads = 0
 		} catch (thrown) {
+			if (timedOut || Date.now() >= deadline) {
+				throw timeoutError()
+			}
 			failedReads++
 			if (failedReads >= CLOCK_READ_TRIES) {
 				throw thrown
 			}
+		} finally {
+			if (timeoutId !== undefined) {
+				clearTimeout(timeoutId)
+			}
 		}
 		const remaining = deadline - Date.now()
-		if (remaining <= 0) break
+		if (remaining <= 0) {
+			throw timeoutError()
+		}
 		await sleep(Math.min(CLOCK_POLL_MS, remaining))
+		if (Date.now() >= deadline) {
+			throw timeoutError()
+		}
 	}
-	throw new Error(`Timed out waiting for cluster time ${targetTime}`)
+	throw timeoutError()
 }
 
 export const createQuestionWithWallet = async (

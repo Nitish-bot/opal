@@ -22,6 +22,7 @@ declare global {
 }
 
 const TURNSTILE_SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+const SCRIPT_LOAD_TIMEOUT_MS = 15_000
 
 let loadPromise: Promise<TurnstileApi> | null = null
 
@@ -38,7 +39,18 @@ const loadTurnstileScript = (): Promise<TurnstileApi> => {
 	loadPromise = new Promise<TurnstileApi>((resolve, reject) => {
 		const existing = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_SCRIPT_SRC}"]`)
 		const el = existing ?? document.createElement('script')
+		let settled = false
+
+		const cleanup = () => {
+			window.clearTimeout(timeoutId)
+			el.removeEventListener('load', onReady)
+			el.removeEventListener('error', onError)
+		}
+
 		const onReady = () => {
+			if (settled) return
+			settled = true
+			cleanup()
 			if (window.turnstile) {
 				resolve(window.turnstile)
 			} else {
@@ -47,22 +59,34 @@ const loadTurnstileScript = (): Promise<TurnstileApi> => {
 				reject(new Error('Turnstile loaded without global API'))
 			}
 		}
+
 		const onError = () => {
+			if (settled) return
+			settled = true
+			cleanup()
 			el.remove()
 			loadPromise = null
 			reject(new Error('Failed to load Turnstile script'))
 		}
-		if (existing) {
-			existing.addEventListener('load', onReady, { once: true })
-			existing.addEventListener('error', onError, { once: true })
-			return
+
+		const timeoutId = window.setTimeout(() => {
+			if (settled) return
+			settled = true
+			cleanup()
+			el.remove()
+			loadPromise = null
+			reject(new Error('Timed out loading Turnstile script'))
+		}, SCRIPT_LOAD_TIMEOUT_MS)
+
+		el.addEventListener('load', onReady)
+		el.addEventListener('error', onError)
+
+		if (!existing) {
+			el.src = TURNSTILE_SCRIPT_SRC
+			el.async = true
+			el.defer = true
+			document.head.appendChild(el)
 		}
-		el.src = TURNSTILE_SCRIPT_SRC
-		el.async = true
-		el.defer = true
-		el.onload = onReady
-		el.onerror = onError
-		document.head.appendChild(el)
 	})
 	return loadPromise
 }

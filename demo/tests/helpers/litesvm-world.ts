@@ -344,6 +344,14 @@ export class LiteSvmWorld {
 	}
 
 	static async create(options: LiteSvmWorldOptions = {}): Promise<LiteSvmWorld> {
+		if (!existsSync(OPAL_SO_PATH)) {
+			throw new Error(
+				`Missing compiled Opal program at ${OPAL_SO_PATH}. Build it once from anchor/ with \`anchor build\` before running demo tests.`,
+			)
+		}
+		if (!existsSync(MOCK_FORWARDER_SO_PATH)) {
+			throw new Error(`Missing mock forwarder fixture at ${MOCK_FORWARDER_SO_PATH}.`)
+		}
 		const svm = new LiteSVM().withSigverify(false)
 		svm.addProgramFromFile(OPAL_PROGRAM_ADDRESS, OPAL_SO_PATH)
 		svm.addProgramFromFile(MOCK_FORWARDER_PROGRAM, MOCK_FORWARDER_SO_PATH)
@@ -1048,7 +1056,10 @@ export class LiteSvmWorld {
 			getSignatureStatus: (signature) =>
 				Effect.sync(() => {
 					const tx = this.txBySig.get(signature)
-					return tx && tx.err !== null ? { failed: JSON.stringify(tx.err) } : ('confirmed' as const)
+					if (!tx) {
+						return 'pending' as const
+					}
+					return tx.err !== null ? { failed: JSON.stringify(tx.err) } : ('confirmed' as const)
 				}),
 			getTransactionLogs: (signature) => Effect.sync(() => this.txBySig.get(signature)?.logs ?? []),
 			proxyRpc: (payload) =>

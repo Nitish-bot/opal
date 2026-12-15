@@ -223,24 +223,24 @@ export const handleApiRequestEffect = (
 		if (request.method === 'POST' && pathname === '/api/sponsor/veto') {
 			const body = yield* parseJsonBodyEffect(request, vetoRequestSchema)
 			yield* enforceTurnstile(body.turnstileToken, request)
-			yield* enforceSponsorActionRateLimit(request)
 			yield* requireValidCreatorToken(body.question, body.creatorToken)
+			yield* enforceSponsorActionRateLimit(request)
 			return jsonResponse(yield* vetoEffect(body.question))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/overrule') {
 			const body = yield* parseJsonBodyEffect(request, overruleRequestSchema)
 			yield* enforceTurnstile(body.turnstileToken, request)
-			yield* enforceSponsorActionRateLimit(request)
 			yield* requireValidCreatorToken(body.question, body.creatorToken)
+			yield* enforceSponsorActionRateLimit(request)
 			return jsonResponse(yield* overruleEffect(body.question, body.outcome))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/attest') {
 			const body = yield* parseJsonBodyEffect(request, attestRequestSchema)
 			yield* enforceTurnstile(body.turnstileToken, request)
-			yield* enforceSponsorActionRateLimit(request)
 			yield* requireValidCreatorToken(body.question, body.creatorToken)
+			yield* enforceSponsorActionRateLimit(request)
 			return jsonResponse(yield* attestEffect(body.question, body.answer))
 		}
 

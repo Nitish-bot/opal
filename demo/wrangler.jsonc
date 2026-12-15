@@ -11,10 +11,10 @@
 		"run_worker_first": ["/api/*"]
 	},
 	// "routes": [{ "pattern": "demo.opalhq.xyz", "custom_domain": true }],
-	// "durable_objects": {
-	// 	"bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiterDurableObject" }]
-	// },
-	// "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiterDurableObject"] }],
+	"durable_objects": {
+		"bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiterDurableObject" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiterDurableObject"] }],
 	"vars": {
 		"ARWEAVE_GATEWAYS": "https://arweave.net,https://ar-io.dev",
 		"MAX_QUESTIONS_PER_HOUR": "10",

@@ -153,9 +153,10 @@ export function App() {
 	const txCacheRef = useRef<Map<string, QuestionTxEntry>>(new Map())
 	const specCacheRef = useRef<ResolvedSpecificationState | null>(null)
 	const pollGenerationRef = useRef(0)
+	const pollRequestSeqRef = useRef(0)
+	const latestSnapshotRef = useRef<PolledQuestionSnapshot | null>(null)
 	const balanceGenerationRef = useRef(0)
 	const activeAccountAddressRef = useRef<string | null>(null)
-	activeAccountAddressRef.current = connectedAccount?.address ?? null
 
 	const navigateTo = useCallback((path: string) => {
 		if (window.location.pathname !== path) {
@@ -200,17 +201,20 @@ export function App() {
 		})
 	}, [])
 
-	const refreshBalances = useCallback(async (addr: string | null) => {
+	const setActiveWalletAccount = useCallback((next: StandardWalletAccount | null) => {
+		const nextAddress = next?.address ?? null
+		const prevAddress = activeAccountAddressRef.current
+		activeAccountAddressRef.current = nextAddress
+		balanceGenerationRef.current++
+		if (next === null || prevAddress !== nextAddress) {
+			setWalletBalances(null)
+		}
+		setConnectedAccount(next)
+	}, [])
+
+	const refreshBalances = useCallback(async (addr: string) => {
+		if (!addr || activeAccountAddressRef.current !== addr) return
 		const generation = ++balanceGenerationRef.current
-		if (!addr) {
-			activeAccountAddressRef.current = null
-			setWalletBalances(null)
-			return
-		}
-		if (activeAccountAddressRef.current !== addr) {
-			setWalletBalances(null)
-		}
-		activeAccountAddressRef.current = addr
 		try {
 			const balances = await readWalletBalances(toSolanaAddress(addr))
 			if (generation !== balanceGenerationRef.current) return
@@ -225,18 +229,14 @@ export function App() {
 		if (!connectedWallet) return
 		return subscribeWalletChanges(connectedWallet, (accounts) => {
 			if (accounts.length === 0) {
-				balanceGenerationRef.current++
-				activeAccountAddressRef.current = null
-				setConnectedAccount(null)
+				setActiveWalletAccount(null)
 				setConnectedWallet(null)
-				setWalletBalances(null)
 				return
 			}
-			setWalletBalances(null)
-			setConnectedAccount(accounts[0])
+			setActiveWalletAccount(accounts[0])
 			void refreshBalances(accounts[0].address)
 		})
-	}, [connectedWallet, refreshBalances])
+	}, [connectedWallet, refreshBalances, setActiveWalletAccount])
 
 	const handleConnectWallet = async (wallet?: StandardWallet) => {
 		if (!wallet) return
@@ -247,9 +247,8 @@ export function App() {
 			if (accounts.length === 0) {
 				throw new Error(`No devnet account authorized in ${wallet.name}`)
 			}
-			setWalletBalances(null)
 			setConnectedWallet(wallet)
-			setConnectedAccount(accounts[0])
+			setActiveWalletAccount(accounts[0])
 			await refreshBalances(accounts[0].address)
 		} catch (thrown) {
 			setWalletError(thrown instanceof Error ? thrown.message : 'Failed to connect wallet')
@@ -266,16 +265,14 @@ export function App() {
 				// Ignore disconnect cleanup error.
 			}
 		}
-		balanceGenerationRef.current++
-		activeAccountAddressRef.current = null
 		setConnectedWallet(null)
-		setConnectedAccount(null)
-		setWalletBalances(null)
+		setActiveWalletAccount(null)
 		setWalletError(null)
 	}
 
 	const pollOnce = useCallback(
-		async (questionAddr: string, generation: number): Promise<PolledQuestionSnapshot | null> => {
+		async (questionAddr: string, generation: number): Promise<PolledQuestionSnapshot | 'superseded' | null> => {
+			const requestSeq = ++pollRequestSeqRef.current
 			try {
 				const next = await fetchQuestionSnapshot(
 					questionAddr,
@@ -283,9 +280,11 @@ export function App() {
 					specCacheRef.current,
 				)
 				if (generation !== pollGenerationRef.current) return null
+				if (requestSeq !== pollRequestSeqRef.current) return 'superseded'
 				if (next.spec && next.spec.status === 'ready') {
 					specCacheRef.current = next.spec
 				}
+				latestSnapshotRef.current = next
 				setSnapshot(next)
 				setSnapshotFetchedAt(next.clusterTimeObservedAt)
 				if (!next.question) {
@@ -306,6 +305,7 @@ export function App() {
 				return next
 			} catch (thrown) {
 				if (generation !== pollGenerationRef.current) return null
+				if (requestSeq !== pollRequestSeqRef.current) return 'superseded'
 				setLoadError(thrown instanceof Error ? thrown.message : 'Failed to read Question from devnet')
 				return null
 			}
@@ -315,6 +315,8 @@ export function App() {
 
 	useEffect(() => {
 		const generation = ++pollGenerationRef.current
+		latestSnapshotRef.current = null
+		pollRequestSeqRef.current++
 		txCacheRef.current = new Map()
 		specCacheRef.current = null
 		setSnapshot(null)
@@ -323,12 +325,24 @@ export function App() {
 
 		let cancelled = false
 		let timerId: number | undefined
+		let resolvedDetailRetries = 0
+		const MAX_RESOLVED_DETAIL_RETRIES = 4
 
 		const run = async () => {
 			if (cancelled || generation !== pollGenerationRef.current) return
-			const next = await pollOnce(activeAddress, generation)
+			const result = await pollOnce(activeAddress, generation)
 			if (cancelled || generation !== pollGenerationRef.current) return
-			if (isQuestionPollingActive(next?.question ?? null)) {
+			const effective = result === 'superseded' ? latestSnapshotRef.current : result
+			if (isQuestionPollingActive(effective?.question ?? null)) {
+				resolvedDetailRetries = 0
+				timerId = window.setTimeout(() => {
+					void run()
+				}, POLL_INTERVAL_MS)
+			} else if (
+				effective?.hasIncompleteTransactions &&
+				resolvedDetailRetries < MAX_RESOLVED_DETAIL_RETRIES
+			) {
+				resolvedDetailRetries += 1
 				timerId = window.setTimeout(() => {
 					void run()
 				}, POLL_INTERVAL_MS)
@@ -340,6 +354,7 @@ export function App() {
 		return () => {
 			cancelled = true
 			pollGenerationRef.current++
+			pollRequestSeqRef.current++
 			if (timerId !== undefined) window.clearTimeout(timerId)
 		}
 	}, [activeAddress, pollOnce])
@@ -774,7 +789,6 @@ export function App() {
 				onClearHistory={() => {
 					clearRecentQuestions()
 					setRecentQuestions([])
-					setCreatorTokens({})
 				}}
 			/>
 		</>

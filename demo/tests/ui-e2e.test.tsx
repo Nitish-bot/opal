@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
-import { type Address, address } from '@solana/kit'
+import { type Address, address, getBase58Decoder } from '@solana/kit'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { getWallets } from '@wallet-standard/app'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getQuestionDecoder } from '../../workflow/answer-question/opal-client'
 import { App } from '../src/App'
+import { CREATOR_TOKEN_KEY_PREFIX } from '../src/lib/history'
 import { truncateAddress } from '../src/lib/types'
 import { RateLimitedError } from '../worker/errors'
 import { encodeSignedWireTx, installFetchShim, LiteSvmWorld } from './helpers/litesvm-world'
@@ -1011,5 +1012,171 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 			resolveClockGate()
 			globalThis.fetch = baseFetch
 		}
+	})
+
+	it('14. Clearing Recent Questions preserves independent per-Question creator tokens', async () => {
+		await renderApp()
+
+		fireEvent.click(screen.getByRole('button', { name: /Trusted attester/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Create Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByRole('button', { name: '0: Yes' })).toBeEnabled()
+		})
+		const q1 = getActiveQuestionAddress()
+
+		fireEvent.click(within(screen.getByLabelText('Live Question stage')).getByRole('button', { name: /Ask another/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Create Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByRole('button', { name: '0: Yes' })).toBeEnabled()
+		})
+		const q2 = getActiveQuestionAddress()
+		expect(q2).not.toBe(q1)
+		expect(window.localStorage.getItem(`${CREATOR_TOKEN_KEY_PREFIX}${q1}`)).toBeTruthy()
+		expect(window.localStorage.getItem(`${CREATOR_TOKEN_KEY_PREFIX}${q2}`)).toBeTruthy()
+
+		fireEvent.click(screen.getByRole('button', { name: /Recent \(2\)/i }))
+		const recentDialog = screen.getByRole('dialog', { name: /Recent Questions/i })
+		fireEvent.click(within(recentDialog).getByRole('button', { name: 'Clear' }))
+		expect(within(recentDialog).getByText('Questions you ask or open on this device will appear here.')).toBeInTheDocument()
+		fireEvent.click(within(recentDialog).getByRole('button', { name: 'Close' }))
+		expect(screen.getByRole('button', { name: 'Recent' })).toBeInTheDocument()
+
+		expect(window.localStorage.getItem(`${CREATOR_TOKEN_KEY_PREFIX}${q1}`)).toBeTruthy()
+		expect(window.localStorage.getItem(`${CREATOR_TOKEN_KEY_PREFIX}${q2}`)).toBeTruthy()
+
+		window.history.pushState(null, '', `/q/${q1}`)
+		window.dispatchEvent(new PopStateEvent('popstate'))
+
+		await waitUntil(() => {
+			const stage = screen.getByLabelText('Live Question stage')
+			expect(within(stage).getByText(`Trusted attester · ${truncateAddress(q1)}`)).toBeInTheDocument()
+			expect(within(stage).getByRole('button', { name: '0: Yes' })).toBeEnabled()
+		})
+
+		const stage = screen.getByLabelText('Live Question stage')
+		fireEvent.click(within(stage).getByRole('button', { name: '0: Yes' }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+	})
+
+	it('15. Resolved Question retries incomplete getTransaction details in background then stops polling', async () => {
+		const qAddr = await world.createQuestionOnChain({
+			id: 301n,
+			presetId: 'world-cup-2026',
+			route: { __kind: 'IndependentPanel', panel: null },
+		})
+		world.requestAttemptOnChain(qAddr)
+		const reportMeta = world.simulateReport(qAddr, {
+			__kind: 'AttemptResult',
+			requestNumber: 1,
+			picks: [
+				{ __kind: 'Outcome', index: 0, confidence: 9100 },
+				{ __kind: 'Outcome', index: 0, confidence: 8400 },
+			],
+		})
+		const reportSig = getBase58Decoder().decode(reportMeta.signature())
+
+		const baseFetch = globalThis.fetch
+		let reportTxCalls = 0
+		let totalRpcCalls = 0
+
+		globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+			if (url.includes('/api/rpc') && typeof init?.body === 'string') {
+				totalRpcCalls += 1
+				const parsed = JSON.parse(init.body) as
+					| { id?: unknown; method?: string; params?: unknown[] }
+					| Array<{ id?: unknown; method?: string; params?: unknown[] }>
+				const requests = Array.isArray(parsed) ? parsed : [parsed]
+				const target = requests.find((item) => item.method === 'getTransaction' && item.params?.[0] === reportSig)
+				if (target) {
+					reportTxCalls += 1
+					if (reportTxCalls === 1) {
+						if (Array.isArray(parsed)) {
+							const res = await baseFetch(input, init)
+							const payload = (await res.json()) as Array<{ id?: unknown; result?: unknown }>
+							return new Response(
+								JSON.stringify(payload.map((entry) => (entry.id === target.id ? { jsonrpc: '2.0', id: entry.id, result: null } : entry))),
+								{ status: 200, headers: { 'content-type': 'application/json' } },
+							)
+						}
+						return new Response(JSON.stringify({ jsonrpc: '2.0', id: target.id, result: null }), {
+							status: 200,
+							headers: { 'content-type': 'application/json' },
+						})
+					}
+				}
+			}
+			return baseFetch(input, init)
+		}
+
+		try {
+			await renderApp()
+			openQuestionViaRecent(qAddr)
+
+			await waitUntil(() => {
+				const stage = screen.getByLabelText('Live Question stage')
+				expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+			})
+
+			const stage = screen.getByLabelText('Live Question stage')
+			expect(reportTxCalls).toBe(1)
+			expect(within(stage).queryByText('Attempt result posted')).not.toBeInTheDocument()
+
+			await advanceAndFlush(2500)
+			await waitUntil(() => {
+				expect(reportTxCalls).toBe(2)
+				expect(within(stage).getByText('91%')).toBeInTheDocument()
+				expect(within(stage).getByText('Attempt result posted')).toBeInTheDocument()
+			})
+
+			const callsAfterComplete = totalRpcCalls
+			await advanceAndFlush(5000)
+			expect(totalRpcCalls).toBe(callsAfterComplete)
+		} finally {
+			globalThis.fetch = baseFetch
+		}
+	})
+
+	it('16. Request Attempt stays enabled at MAX_ATTEMPT_REQUESTS despite active attemptInterval and resolves as Void', async () => {
+		const qAddr = await world.createQuestionOnChain({
+			id: 401n,
+			presetId: 'world-cup-2026',
+			route: {
+				__kind: 'IndependentPanel',
+				panel: {
+					members: 0b11,
+					threshold: 2,
+					minimumConfidence: 7000,
+					attemptInterval: 60n,
+				},
+			},
+		})
+		for (let i = 1; i <= 9; i++) {
+			world.requestAttemptOnChain(qAddr)
+			world.simulateReport(qAddr, { __kind: 'UncountedRun', requestNumber: i })
+		}
+		world.requestAttemptOnChain(qAddr)
+		world.simulateReport(qAddr, { __kind: 'SpecificationRejected', requestNumber: 10 })
+
+		await renderApp()
+		openQuestionViaRecent(qAddr)
+
+		await waitUntil(() => {
+			const stage = screen.getByLabelText('Live Question stage')
+			expect(within(stage).getByText('Pending')).toBeInTheDocument()
+			expect(within(stage).getByRole('button', { name: /Request Attempt/i })).toBeEnabled()
+		})
+
+		const stage = screen.getByLabelText('Live Question stage')
+		expect(within(stage).queryByText(/Next Attempt can be requested in/i)).not.toBeInTheDocument()
+
+		fireEvent.click(within(stage).getByRole('button', { name: /Request Attempt/i }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+		expect(within(stage).getByText(/Answer: Void/)).toBeInTheDocument()
+		expect(within(stage).getByText(/decided by 10 Attempt requests used/)).toBeInTheDocument()
 	})
 })

@@ -1,7 +1,7 @@
 import type { RouteKind } from '../shared/presets'
 
 export const RECENT_QUESTIONS_STORAGE_KEY = 'opal_demo_recent_questions_v1'
-export const CREATOR_TOKENS_STORAGE_KEY = 'opal_demo_creator_tokens_v1'
+export const CREATOR_TOKEN_KEY_PREFIX = 'opal_demo_creator_token_v1:'
 const MAX_RECENT_QUESTIONS = 20
 const MAX_CREATOR_TOKENS = 50
 
@@ -53,47 +53,83 @@ export const saveRecentQuestion = (entry: RecentQuestionEntry): Array<RecentQues
 	return updated
 }
 
-const loadCreatorTokenMap = (): Record<string, string> => {
-	if (typeof window === 'undefined') return {}
+const readCreatorTokenSavedAt = (raw: string | null): number => {
+	if (!raw) return Number.NEGATIVE_INFINITY
 	try {
-		const raw = window.localStorage.getItem(CREATOR_TOKENS_STORAGE_KEY)
-		if (!raw) return {}
-		const parsed = JSON.parse(raw)
-		if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
-		const result: Record<string, string> = {}
-		for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-			if (key.length > 0 && typeof value === 'string' && value.length > 0) {
-				result[key] = value
-			}
+		const parsed = JSON.parse(raw) as unknown
+		if (
+			typeof parsed === 'object' &&
+			parsed !== null &&
+			!Array.isArray(parsed) &&
+			typeof (parsed as { savedAt?: unknown }).savedAt === 'number' &&
+			Number.isFinite((parsed as { savedAt: number }).savedAt)
+		) {
+			return (parsed as { savedAt: number }).savedAt
 		}
-		return result
 	} catch {
-		return {}
+		// Treat non-JSON entries as oldest so they are pruned first.
 	}
+	return Number.NEGATIVE_INFINITY
 }
 
 export const saveCreatorToken = (address: string, token: string): void => {
 	if (typeof window === 'undefined' || !address || !token) return
-	const existing = loadCreatorTokenMap()
-	delete existing[address]
-	const entries = [...Object.entries(existing), [address, token]].slice(-MAX_CREATOR_TOKENS)
+	const targetKey = `${CREATOR_TOKEN_KEY_PREFIX}${address}`
 	try {
-		window.localStorage.setItem(CREATOR_TOKENS_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)))
+		window.localStorage.setItem(targetKey, JSON.stringify({ token, savedAt: Date.now() }))
+		const allKeys: Array<string> = []
+		for (let i = 0; i < window.localStorage.length; i++) {
+			const key = window.localStorage.key(i)
+			if (key && key.startsWith(CREATOR_TOKEN_KEY_PREFIX)) {
+				allKeys.push(key)
+			}
+		}
+		if (allKeys.length <= MAX_CREATOR_TOKENS) return
+		const others = allKeys
+			.filter((key) => key !== targetKey)
+			.map((key) => ({
+				key,
+				savedAt: readCreatorTokenSavedAt(window.localStorage.getItem(key)),
+			}))
+			.sort((a, b) => a.savedAt - b.savedAt)
+		const excess = allKeys.length - MAX_CREATOR_TOKENS
+		for (let i = 0; i < Math.min(excess, others.length); i++) {
+			window.localStorage.removeItem(others[i].key)
+		}
 	} catch {
 		// Ignore storage quota or private mode failures.
 	}
 }
 
 export const loadCreatorToken = (address: string): string | null => {
-	if (!address) return null
-	return loadCreatorTokenMap()[address] ?? null
+	if (typeof window === 'undefined' || !address) return null
+	try {
+		const raw = window.localStorage.getItem(`${CREATOR_TOKEN_KEY_PREFIX}${address}`)
+		if (!raw) return null
+		try {
+			const parsed = JSON.parse(raw) as unknown
+			if (
+				typeof parsed === 'object' &&
+				parsed !== null &&
+				!Array.isArray(parsed) &&
+				typeof (parsed as { token?: unknown }).token === 'string'
+			) {
+				const token = (parsed as { token: string }).token
+				return token.length > 0 ? token : null
+			}
+			return typeof parsed === 'string' && parsed.length > 0 ? parsed : null
+		} catch {
+			return raw.length > 0 ? raw : null
+		}
+	} catch {
+		return null
+	}
 }
 
 export const clearRecentQuestions = (): void => {
 	if (typeof window !== 'undefined') {
 		try {
 			window.localStorage.removeItem(RECENT_QUESTIONS_STORAGE_KEY)
-			window.localStorage.removeItem(CREATOR_TOKENS_STORAGE_KEY)
 		} catch {
 			// Ignore storage failures.
 		}

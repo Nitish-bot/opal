@@ -49,6 +49,7 @@ export type PolledQuestionSnapshot = {
 	clusterTimeObservedAt: number
 	spec: ResolvedSpecificationState | null
 	transactions: Array<QuestionTxEntry>
+	hasIncompleteTransactions: boolean
 }
 
 const deriveActionLabel = (logs: readonly string[], events: readonly DecodedOpalEvent[], failed: boolean): string => {
@@ -211,6 +212,7 @@ export const fetchQuestionSnapshot = async (
 			clusterTimeObservedAt,
 			spec: null,
 			transactions: [],
+			hasIncompleteTransactions: false,
 		}
 	}
 
@@ -253,6 +255,8 @@ export const fetchQuestionSnapshot = async (
 		}),
 	)
 
+	const hasIncompleteTransactions = sigInfos.some((info) => !txCache.has(info.signature))
+
 	const transactions: Array<QuestionTxEntry> = []
 	for (let i = sigInfos.length - 1; i >= 0; i--) {
 		const info = sigInfos[i]
@@ -279,6 +283,7 @@ export const fetchQuestionSnapshot = async (
 		clusterTimeObservedAt,
 		spec,
 		transactions,
+		hasIncompleteTransactions,
 	}
 }
 

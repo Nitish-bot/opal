@@ -269,4 +269,4 @@ For a multi-arch image (`linux/arm64` and `linux/amd64`):
 docker buildx build --platform linux/arm64,linux/amd64 -f workflow/Dockerfile -t opal-cre-runner .
 ```
 
-The container defaults `HEALTH_PORT` to `8080`, exposes port `8080`, checks `http://127.0.0.1:${HEALTH_PORT:-8080}/health` in its `HEALTHCHECK`, and runs `bun devnet/runner.ts`. Pass the variables from `workflow/.env` at runtime, for example with `docker run --env-file workflow/.env -p 8080:8080 opal-cre-runner`.
+The container defaults `HEALTH_PORT` to `8080`, exposes port `8080`, checks `http://127.0.0.1:${HEALTH_PORT:-8080}/health` in its `HEALTHCHECK`, and runs `bun devnet/runner.ts`. Pass the variables from `workflow/.env` at runtime, for example with `docker run --env-file workflow/.env -p 8080:8080 opal-cre-runner`. Host authentication from `bun run cre login` doesn't carry into the container on its own, so either pass `CRE_API_KEY` in the container environment (such as in `--env-file`) or mount the host CLI credentials directory (for example `-v "$HOME/.cre:/root/.cre:ro"`).

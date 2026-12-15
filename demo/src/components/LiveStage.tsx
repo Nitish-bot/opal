@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { isSlotSelected } from '../../../workflow/answer-question/opal'
 import {
 	Decider,
+	MAX_ATTEMPT_REQUESTS,
 	type Question,
 	QuestionState,
 	RENEWAL_DELAY,
@@ -356,7 +357,9 @@ export function LiveStage({
 		attempts && isSome(attempts.lastCountedAt) ? Number(attempts.lastCountedAt.value) : null
 	const nextAttemptAt =
 		lastCountedAt !== null && panelConfig ? lastCountedAt + Number(panelConfig.attemptInterval) : null
-	const attemptIntervalReady = nextAttemptAt === null || liveClusterTime >= nextAttemptAt
+	const requestLimitReached = attempts !== null && attempts.requestNumber >= MAX_ATTEMPT_REQUESTS
+	const attemptIntervalReady =
+		requestLimitReached || nextAttemptAt === null || liveClusterTime >= nextAttemptAt
 
 	const canRequestNextAttempt =
 		question.state === QuestionState.Pending &&

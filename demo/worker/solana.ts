@@ -278,13 +278,15 @@ export const createQuestionEffect = (
 			const deadline = yield* validateDeadlineOffsetEffect(askTime, deadlineOffset)
 			const instructions = yield* buildInstructions(askTime, deadline)
 			const signature = yield* sendAndConfirmEffect(payer, instructions)
+			const clusterTimeResult = yield* Effect.result(sponsor.getClusterTime())
+			const ready = Result.isSuccess(clusterTimeResult) && clusterTimeResult.success >= askTime
 			return {
 				question,
 				signature,
 				id: id.toString(),
 				askTime: askTime.toString(),
 				deadline: deadline?.toString() ?? null,
-				ready: true,
+				ready,
 				creatorToken: signCreatorToken(question, keypairBytes),
 			}
 		}

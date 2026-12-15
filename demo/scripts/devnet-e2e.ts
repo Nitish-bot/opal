@@ -99,6 +99,7 @@ type CreateQuestionResponse = {
 	askTime: string
 	deadline: string | null
 	creatorToken: string
+	ready: boolean
 }
 
 type SignatureResponse = {
@@ -358,9 +359,14 @@ const sendAndConfirm = async (instructions: ReadonlyArray<Instruction>): Promise
 	return signature
 }
 
-const waitForConfirmedClusterTime = async (targetTime: bigint, label: string): Promise<void> => {
+const waitForConfirmedClusterTime = async (
+	targetTime: bigint,
+	label: string,
+	timeoutMs = 120_000,
+): Promise<void> => {
+	const deadline = Date.now() + timeoutMs
 	let printed = false
-	for (;;) {
+	while (Date.now() < deadline) {
 		const clock = await fetchSysvarClock(rpc, { commitment: 'confirmed' })
 		if (clock.unixTimestamp >= targetTime) {
 			return
@@ -370,7 +376,16 @@ const waitForConfirmedClusterTime = async (targetTime: bigint, label: string): P
 			console.log(`  Waiting ~${remaining}s for ${label} (cluster ${clock.unixTimestamp} -> ${targetTime})...`)
 			printed = true
 		}
-		await sleep(CLOCK_POLL_MS)
+		const remainingMs = deadline - Date.now()
+		if (remainingMs <= 0) break
+		await sleep(Math.min(CLOCK_POLL_MS, remainingMs))
+	}
+	throw new Error(`Timed out after ${timeoutMs}ms waiting for ${label} (target cluster time ${targetTime})`)
+}
+
+const waitForAskTimeIfNotReady = async (created: CreateQuestionResponse): Promise<void> => {
+	if (!created.ready) {
+		await waitForConfirmedClusterTime(BigInt(created.askTime), 'Question Ask time', 60_000)
 	}
 }
 
@@ -582,6 +597,7 @@ await runScenario('Scenario 1: IndependentPanel (world-cup-2026)', async () => {
 	const questionAddr = address(created.question)
 	console.log(`  Question: ${questionAddr} (create tx ${created.signature})`)
 
+	await waitForAskTimeIfNotReady(created)
 	const attempted = await callWorker<SignatureResponse>('/api/sponsor/request-attempt', {
 		question: created.question,
 	})
@@ -636,6 +652,7 @@ if (liveRunner) {
 		const questionAddr = address(created.question)
 		console.log(`  Question: ${questionAddr}`)
 
+		await waitForAskTimeIfNotReady(created)
 		await callWorker<SignatureResponse>('/api/sponsor/request-attempt', { question: created.question })
 		const pending = (await fetchQuestion(rpc, questionAddr, { commitment: 'confirmed' })).data
 		assertCondition(isSome(pending.attempts), 'Expected Attempts to be Some')
@@ -683,6 +700,7 @@ await runScenario('Scenario 3: ReviewedPanel Veto while Pending', async () => {
 	console.log(`  Question: ${questionAddr}`)
 
 	if (!liveRunner) {
+		await waitForAskTimeIfNotReady(created)
 		await callWorker<SignatureResponse>('/api/sponsor/request-attempt', { question: created.question })
 	}
 	const vetoed = await callWorker<SignatureResponse>('/api/sponsor/veto', {
@@ -719,6 +737,7 @@ if (liveRunner) {
 		const questionAddr = address(created.question)
 		console.log(`  Question: ${questionAddr}`)
 
+		await waitForAskTimeIfNotReady(created)
 		await callWorker<SignatureResponse>('/api/sponsor/request-attempt', { question: created.question })
 		const pending = (await fetchQuestion(rpc, questionAddr, { commitment: 'confirmed' })).data
 		assertCondition(isSome(pending.attempts), 'Expected Attempts to be Some')
@@ -756,6 +775,7 @@ await runScenario('Scenario 5: TrustedAttester Outcome & Void (friday-demo-ship)
 		route: { kind: 'TrustedAttester', attester: sponsorSigner.address },
 	})
 	const questionA = address(createdA.question)
+	await waitForAskTimeIfNotReady(createdA)
 	const attestedA = await callWorker<SignatureResponse>('/api/sponsor/attest', {
 		question: createdA.question,
 		answer: { kind: 'Outcome', index: 0 },
@@ -773,6 +793,7 @@ await runScenario('Scenario 5: TrustedAttester Outcome & Void (friday-demo-ship)
 		route: { kind: 'TrustedAttester', attester: sponsorSigner.address },
 	})
 	const questionB = address(createdB.question)
+	await waitForAskTimeIfNotReady(createdB)
 	const attestedB = await callWorker<SignatureResponse>('/api/sponsor/attest', {
 		question: createdB.question,
 		answer: { kind: 'Void' },

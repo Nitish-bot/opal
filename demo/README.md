@@ -31,7 +31,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs the Effect v4 Worker tests and the fast in-process UI end-to-end suite across every **Route** and **Step** (**Question** creation, **Attempt** requests, **Attempt** results, **Review** and **Attest**).
+`npm test` runs the Effect v4 Worker tests and the fast in-process UI end-to-end suite across every **Route** and **Step** (**Question** creation, **Attempt** requests, **Attempt** results, **Review** and **Attest**). It runs against the compiled Opal program at `anchor/target/deploy/opal.so`, so on a clean checkout run `anchor build` from `anchor/` before running `npm test` in `demo/`.
 
 To run the manual live devnet check against `demo/.dev.vars`:
 
@@ -63,7 +63,7 @@ npx wrangler secret put DEMO_PAYER_PRIVATE_KEY
 npx wrangler secret put TURNSTILE_SECRET_KEY
 ```
 
-Uncomment the `RATE_LIMITER` Durable Object binding (`RateLimiterDurableObject`) and its `migrations` block in `wrangler.jsonc` when deploying with Durable Object-backed rate limiting, or leave them commented out to fall back to the isolate's in-memory store.
+`wrangler.jsonc` enables the `RATE_LIMITER` Durable Object binding (`RateLimiterDurableObject`) and its `migrations` block by default so rate limits are shared across Worker isolates in Cloudflare deployments, while local development and tests without the binding fall back to the in-memory store.
 
 Fund the sponsored `DEMO_PAYER_PRIVATE_KEY` wallet on Solana devnet with both devnet SOL (for transaction and account rent costs) and Circle devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, via `faucet.circle.com`) to pay each **Route**'s **Fee**. Do not use Opal's Admin wallet as the Demo payer: the Admin's USDC account is the treasury, and `create_question` refuses a payer whose USDC account is the treasury.
 
