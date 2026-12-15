@@ -10,7 +10,25 @@
 		"not_found_handling": "single-page-application",
 		"run_worker_first": ["/api/*"]
 	},
-	// "routes": [{ "pattern": "demo.opalhq.xyz", "custom_domain": true }],
+	"routes": [{ "pattern": "demo.opalhq.xyz", "custom_domain": true }],
+	// Previews live on workers.dev, while the live Demo lives at demo.opalhq.xyz.
+	"workers_dev": false,
+	"preview_urls": true,
+	"previews": {
+		"durable_objects": {
+			"bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiterDurableObject" }]
+		},
+		"vars": {
+			"ARWEAVE_GATEWAYS": "https://arweave.net,https://ar-io.dev",
+			"MAX_QUESTIONS_PER_HOUR": "10",
+			"MAX_ATTEMPTS_PER_HOUR": "15",
+			"MAX_QUESTIONS_PER_DAY": "120",
+			"MAX_ACTIONS_PER_HOUR": "30",
+			"MAX_ACTIONS_PER_DAY": "300",
+			// Keep empty on previews so workers.dev preview URLs skip Turnstile even once production enables it.
+			"TURNSTILE_SITE_KEY": ""
+		}
+	},
 	"durable_objects": {
 		"bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiterDurableObject" }]
 	},

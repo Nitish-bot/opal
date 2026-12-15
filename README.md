@@ -133,7 +133,20 @@ bun run typecheck
 bun test
 ```
 
-`bun test` is what `anchor test` runs after building. The site has its own CI, which `site/AGENTS.md` describes.
+`bun test` is what `anchor test` runs after building.
+
+Its `demo` job takes the `opal.so` artifact that `program` built, installs dependencies with `npm ci` in `demo/`, runs:
+
+```
+npm run typecheck
+npm test
+npm run build
+npm run deploy:dry-run
+```
+
+and uploads `demo/dist` as the `demo` artifact.
+
+After Opal CI passes on a pull request, `.github/workflows/demo-preview.yml` deploys that `demo` artifact as a PR preview for collaborators who can push to `jewl-labs/opal`, sharing one PR preview comment with Site Preview via `.github/scripts/update-preview-comment.sh`. Pushes to `main` outside `site/` deploy the Demo to `demo.opalhq.xyz` via `.github/workflows/demo-cd.yml`. The site has its own CI, which `site/AGENTS.md` describes.
 
 ## Running Opal on Devnet
 
