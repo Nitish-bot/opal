@@ -1177,6 +1177,25 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		expect(veto.status).toBe(200)
 	})
 
+	it('an unconfirmed creation with an explicit Ask time returns without reading the cluster clock', async () => {
+		const world = await LiteSvmWorld.create()
+		const layer = world.makeWorkerLayer({
+			sponsor: {
+				getSignatureStatus: () => Effect.succeed('pending' as const),
+				getClusterTime: () => Effect.never,
+			},
+		})
+		const body = validCreateBody({ askTime: (world.getClusterTime() + 60n).toString() })
+		const res = await runWithTestClock(
+			(clockLayer) => postAdvancingTestClock('/api/sponsor/create-question', body, clockLayer),
+			layer,
+		)
+		expect(res.status).toBe(200)
+		const created = (await res.json()) as CreateQuestionResponse
+		expect(created.confirmed).toBe(false)
+		expect(created.ready).toBe(false)
+	}, 10_000)
+
 	it('/api/health and the Arweave reads share the RPC and gateway rate limits', async () => {
 		const world = await LiteSvmWorld.create()
 		const layer = world.makeWorkerLayer({

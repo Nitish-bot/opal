@@ -305,8 +305,8 @@ export const createQuestionEffect = (
 			const deadline = yield* validateDeadlineOffsetEffect(askTime, deadlineOffset)
 			const instructions = yield* buildInstructions(askTime, deadline)
 			const { signature, confirmed } = yield* sendAndConfirmUnlessSlowEffect(payer, instructions)
-			const clusterTimeResult = yield* Effect.result(sponsor.getClusterTime())
-			const ready = confirmed && Result.isSuccess(clusterTimeResult) && clusterTimeResult.success >= askTime
+			const clusterTimeResult = confirmed ? yield* Effect.result(sponsor.getClusterTime()) : null
+			const ready = clusterTimeResult !== null && Result.isSuccess(clusterTimeResult) && clusterTimeResult.success >= askTime
 			return {
 				question,
 				signature,

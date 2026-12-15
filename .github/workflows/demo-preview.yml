@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 jobs:
-  preview:
+  find-pr:
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
@@ -29,15 +29,7 @@ jobs:
       contents: read
     outputs:
       pr: ${{ steps.pr.outputs.number }}
-      url: ${{ steps.preview.outputs.url }}
-    defaults:
-      run:
-        working-directory: demo
     steps:
-      # No later step needs git's token, so it isn't left where the job's scripts can read it.
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
       # The run names its branch and commit but not its PR. Only a PR by someone
       # who can already push here gets a preview, so a stranger's PR never puts
       # its pages at the demo's preview address. author_association calls private
@@ -61,22 +53,56 @@ jobs:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
-      - if: steps.pr.outputs.number
-        uses: actions/setup-node@v5
+
+  preview:
+    needs: find-pr
+    if: needs.find-pr.outputs.pr
+    runs-on: ubuntu-latest
+    # Shared with Demo Preview Cleanup, so the two never run at once for a PR.
+    # In the group, a run waiting behind another is replaced by a newer one, so
+    # this job deletes the preview itself when it finds the PR closed.
+    concurrency:
+      group: demo-preview-pr-${{ needs.find-pr.outputs.pr }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      url: ${{ steps.preview.outputs.url }}
+    defaults:
+      run:
+        working-directory: demo
+    env:
+      PR: ${{ needs.find-pr.outputs.pr }}
+    steps:
+      # No later step needs git's token, so it isn't left where the job's scripts can read it.
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: demo/package-lock.json
-      - if: steps.pr.outputs.number
-        run: npm ci
-      - if: steps.pr.outputs.number
+      - run: npm ci
+      - id: state
+        run: echo "state=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .state)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - if: steps.state.outputs.state != 'open'
+        run: ../.github/scripts/delete-demo-preview.sh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - if: steps.state.outputs.state == 'open'
         uses: actions/download-artifact@v8
         with:
           name: demo
           path: demo/dist
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
-      - if: steps.pr.outputs.number
+      - if: steps.state.outputs.state == 'open'
         name: Prepare main-owned preview config
         run: |
           rm -f dist/opal_demo/wrangler.json
@@ -105,7 +131,7 @@ jobs:
           '
         env:
           PREVIEW_CONFIG_PATH: ${{ runner.temp }}/wrangler.preview.json
-      - if: steps.pr.outputs.number
+      - if: steps.state.outputs.state == 'open'
         id: preview
         run: |
           npx wrangler preview -c "$PREVIEW_CONFIG_PATH" --name "pr-$PR"
@@ -116,14 +142,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PREVIEW_CONFIG_PATH: ${{ runner.temp }}/wrangler.preview.json
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
-          PR: ${{ steps.pr.outputs.number }}
 
   comment:
-    needs: preview
-    if: needs.preview.outputs.pr && needs.preview.outputs.url
+    needs: [find-pr, preview]
+    if: needs.preview.outputs.url
     runs-on: ubuntu-latest
     concurrency:
-      group: pr-preview-comment-${{ needs.preview.outputs.pr }}
+      group: pr-preview-comment-${{ needs.find-pr.outputs.pr }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -138,6 +163,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR: ${{ needs.preview.outputs.pr }}
+          PR: ${{ needs.find-pr.outputs.pr }}
           PREVIEW_KIND: demo
           URL: ${{ needs.preview.outputs.url }}

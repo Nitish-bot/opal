@@ -499,6 +499,48 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		expect(within(stage).getByText(/decided by 3 Attempts without Answer/)).toBeInTheDocument()
 	})
 
+	it.each([
+		{
+			name: 'a Pending Reviewed panel Question keeps polling at full pace',
+			route: /Reviewed panel/i,
+			// The next poll comes 2.5 seconds after the Panel's report, well inside the Review window.
+			showAnswer: () => advanceAndFlush(2_500),
+		},
+		{
+			name: 'a tab shown again polls at once instead of waiting out its backoff',
+			route: /Independent panel/i,
+			showAnswer: async () => {
+				await act(async () => {
+					document.dispatchEvent(new Event('visibilitychange'))
+				})
+			},
+		},
+	])('$name', async ({ route, showAnswer }) => {
+		await renderApp()
+		fireEvent.click(screen.getByRole('button', { name: route }))
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByText('#1')).toBeInTheDocument()
+		})
+		// Two and a half minutes without a change backs polling off to its 30-second maximum.
+		for (let second = 0; second < 150; second += 5) {
+			await advanceAndFlush(5_000)
+		}
+
+		world.simulateReport(getActiveQuestionAddress(), {
+			__kind: 'AttemptResult',
+			requestNumber: 1,
+			picks: [
+				{ __kind: 'Outcome', index: 0, confidence: 9000 },
+				{ __kind: 'Outcome', index: 0, confidence: 8500 },
+			],
+		})
+		await showAnswer()
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getAllByText(/^(Answered|Resolved)/).length).toBeGreaterThan(0)
+		})
+	})
+
 	it('a Reviewed Panel Question can be Finalized, Vetoed, or Overruled, and refuses the wrong Reviewer', async () => {
 		await renderApp()
 

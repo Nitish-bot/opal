@@ -362,17 +362,19 @@ export function App() {
 			if (cancelled || generation !== pollGenerationRef.current) return
 			const effective = result === 'superseded' ? latestSnapshotRef.current : result
 			const question = effective?.question ?? null
-			// An Answered Question becomes final by the clock alone, so polling keeps its pace until then.
-			const reviewWindowOpen =
-				question?.state === QuestionState.Answered &&
-				isSome(question.finalAt) &&
-				Number(question.finalAt.value) > (effective?.clusterTime ?? 0)
+			// A Review window can be seconds long and closes by the clock alone, so a Reviewed panel
+			// Question keeps the full pace until its Answer is final, or the Reviewer could miss it.
+			const reviewWindowAhead =
+				question?.route.__kind === 'ReviewedPanel' &&
+				(question.state === QuestionState.Pending ||
+					(question.state === QuestionState.Answered &&
+						isSome(question.finalAt) &&
+						Number(question.finalAt.value) > (effective?.clusterTime ?? 0)))
 			const changeKey = [
 				question?.state ?? 'missing',
-				reviewWindowOpen ? effective?.clusterTime : '',
 				...(effective?.transactions ?? []).map((transaction) => transaction.signature),
 			].join(':')
-			unchangedPolls = changeKey === lastChangeKey ? unchangedPolls + 1 : 0
+			unchangedPolls = reviewWindowAhead || changeKey !== lastChangeKey ? 0 : unchangedPolls + 1
 			lastChangeKey = changeKey
 			if (isQuestionPollingActive(question)) {
 				resolvedDetailRetries = 0
@@ -386,12 +388,14 @@ export function App() {
 			}
 		}
 
+		// A shown tab polls at once, whether its poll was paused or only waiting on a timer.
 		const onVisibilityChange = () => {
-			if (!document.hidden && pausedWhileHidden) {
-				pausedWhileHidden = false
-				unchangedPolls = 0
-				void run()
-			}
+			if (document.hidden || (!pausedWhileHidden && timerId === undefined)) return
+			pausedWhileHidden = false
+			if (timerId !== undefined) window.clearTimeout(timerId)
+			timerId = undefined
+			unchangedPolls = 0
+			void run()
 		}
 		document.addEventListener('visibilitychange', onVisibilityChange)
 
