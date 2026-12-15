@@ -1,0 +1,22 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "opal-demo",
+	"main": "./worker/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": {
+		"directory": "./dist/client",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": ["/api/*"]
+	},
+	// "routes": [{ "pattern": "demo.opalhq.xyz", "custom_domain": true }],
+	// "kv_namespaces": [{ "binding": "RATE_LIMIT_KV", "id": "<kv-namespace-id>" }],
+	"vars": {
+		"ARWEAVE_GATEWAYS": "https://arweave.net,https://ar-io.dev",
+		"MAX_QUESTIONS_PER_HOUR": "10",
+		"MAX_ATTEMPTS_PER_HOUR": "15",
+		"MAX_QUESTIONS_PER_DAY": "120",
+		"TURNSTILE_SITE_KEY": ""
+	}
+}

@@ -1,0 +1,698 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest'
+import { createRequire, syncBuiltinESMExports } from 'node:module'
+import { type Address, address } from '@solana/kit'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { getWallets } from '@wallet-standard/app'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../src/App'
+import { truncateAddress } from '../src/lib/types'
+import { RateLimitedError } from '../worker/errors'
+import { encodeSignedWireTx, FakeDevnetWorld, installFetchShim } from './helpers/fake-devnet-world'
+
+const realSetTimeout = globalThis.setTimeout
+const realPerformanceNow = () => performance.now()
+
+const yieldRealTurn = (): Promise<void> =>
+	new Promise((resolve) => {
+		realSetTimeout(resolve, 1)
+	})
+
+const waitUntil = async (fn: () => void, timeoutMs = 2000): Promise<void> => {
+	const deadline = realPerformanceNow() + timeoutMs
+	let lastError: unknown
+	for (;;) {
+		await act(async () => {
+			await yieldRealTurn()
+		})
+		try {
+			fn()
+			return
+		} catch (err) {
+			lastError = err
+			if (realPerformanceNow() >= deadline) {
+				throw lastError
+			}
+		}
+	}
+}
+
+const advanceAndFlush = async (ms: number): Promise<void> => {
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(ms)
+	})
+	await act(async () => {
+		await yieldRealTurn()
+	})
+}
+
+const renderApp = async () => {
+	const view = render(<App />)
+	await waitUntil(() => {
+		expect(screen.getByText(/Devnet (live|offline)/)).toBeInTheDocument()
+	})
+	return view
+}
+
+const getActiveQuestionAddress = (): Address => {
+	const match = /^\/q\/([1-9A-HJ-NP-Za-km-z]{32,44})$/.exec(window.location.pathname)
+	if (!match) {
+		throw new Error(`Expected /q/<address> pathname, got "${window.location.pathname}"`)
+	}
+	return address(match[1])
+}
+
+const nodeRequire = createRequire(import.meta.url)
+const nodeEvents = nodeRequire('events') as {
+	setMaxListeners: (n: number, ...eventTargets: unknown[]) => void
+}
+
+describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => {
+	let world: FakeDevnetWorld
+	let restoreFetch: () => void
+	const originalAbortSignalAny = AbortSignal.any
+	const originalSetMaxListeners = nodeEvents.setMaxListeners
+	const unregisterWallets: Array<() => void> = []
+
+	beforeEach(async () => {
+		nodeEvents.setMaxListeners = (n: number, ...eventTargets: unknown[]) => {
+			try {
+				originalSetMaxListeners(n, ...eventTargets)
+			} catch {
+				// happy-dom EventTarget/AbortSignal is not a Node EventTarget.
+			}
+		}
+		syncBuiltinESMExports()
+		AbortSignal.any = (signals: Iterable<AbortSignal>): AbortSignal => {
+			const controller = new AbortController()
+			for (const sig of signals) {
+				if (sig.aborted) {
+					controller.abort(sig.reason)
+					return controller.signal
+				}
+				sig.addEventListener('abort', () => controller.abort(sig.reason), { once: true })
+			}
+			return controller.signal
+		}
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+		window.history.replaceState(null, '', '/')
+		window.localStorage.clear()
+		world = await FakeDevnetWorld.create()
+		restoreFetch = installFetchShim(world)
+	})
+
+	afterEach(() => {
+		for (const unregister of unregisterWallets.splice(0)) {
+			unregister()
+		}
+		cleanup()
+		restoreFetch()
+		AbortSignal.any = originalAbortSignalAny
+		nodeEvents.setMaxListeners = originalSetMaxListeners
+		syncBuiltinESMExports()
+		vi.useRealTimers()
+		window.history.replaceState(null, '', '/')
+		window.localStorage.clear()
+	})
+
+	it('1. Landing, health & Route switching updates preset and preview Steps', async () => {
+		await renderApp()
+
+		expect(screen.getByText('Devnet live')).toBeInTheDocument()
+		expect(screen.getByText('Fee 0.00 USDC')).toBeInTheDocument()
+		expect(screen.getByText('Who won the 2026 FIFA World Cup?')).toBeInTheDocument()
+
+		const previewSteps = screen.getByLabelText('Route Steps')
+		expect(within(previewSteps).getByText('Panel')).toBeInTheDocument()
+		expect(within(previewSteps).getByText('Final')).toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole('button', { name: /Reviewed panel/i }))
+		expect(screen.getByText('What was the highest temperature at Paris CDG on April 15, 2026?')).toBeInTheDocument()
+		expect(screen.getByText(`Reviewer ${truncateAddress(world.sponsorSigner.address)}`)).toBeInTheDocument()
+		expect(within(screen.getByLabelText('Route Steps')).getByText('1m Review')).toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole('button', { name: /Trusted attester/i }))
+		expect(screen.getByText('Did our team ship the Friday demo on time?')).toBeInTheDocument()
+		expect(screen.getByText(`Attester ${truncateAddress(world.sponsorSigner.address)}`)).toBeInTheDocument()
+		const attesterSteps = screen.getByLabelText('Route Steps')
+		expect(within(attesterSteps).getByText('Attest')).toBeInTheDocument()
+		expect(within(attesterSteps).getByText('Final')).toBeInTheDocument()
+	})
+
+	it('2. Offline / health error fallback renders Devnet offline and Default Panel without crashing', async () => {
+		world.setHealthFailure('RPC unreachable')
+		await renderApp()
+
+		expect(screen.getByText('Devnet offline')).toBeInTheDocument()
+		expect(screen.getByText('Default Panel')).toBeInTheDocument()
+	})
+
+	it('3. Customize drawer clones preset, edits Outcomes/Rules, validates 3,200-byte limit, and resets defaults', async () => {
+		await renderApp()
+
+		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+		const dialog = screen.getByRole('dialog', { name: /Customize Question/i })
+		expect(dialog).toBeInTheDocument()
+
+		fireEvent.click(within(dialog).getByRole('button', { name: /Edit as custom/i }))
+		expect(within(dialog).getByText(/\/ 3200 bytes/i)).toBeInTheDocument()
+
+		const titleInput = within(dialog).getByLabelText(/Title/i)
+		fireEvent.change(titleInput, { target: { value: 'Custom test Question title?' } })
+
+		fireEvent.click(within(dialog).getByRole('button', { name: /Add Outcome/i }))
+		const outcome6Input = within(dialog).getByLabelText('Outcome 6 name')
+		fireEvent.change(outcome6Input, { target: { value: 'Draw' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Outcome 6' }))
+		expect(within(dialog).queryByLabelText('Outcome 6 name')).not.toBeInTheDocument()
+
+		const rulesInput = within(dialog).getByLabelText(/Rules/i)
+		fireEvent.change(rulesInput, { target: { value: 'x'.repeat(3201) } })
+		expect(within(dialog).getByRole('alert')).toHaveTextContent(/Exceeds 3200-byte limit/i)
+		expect(screen.getByRole('button', { name: /Ask Question/i })).toBeDisabled()
+
+		fireEvent.change(rulesInput, { target: { value: 'Valid concise custom resolution rules.' } })
+		expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+
+		const minConfSlider = within(dialog).getByLabelText(/Minimum confidence/i)
+		fireEvent.change(minConfSlider, { target: { value: '8000' } })
+		expect(within(dialog).getByText('80% (8000 bps)')).toBeInTheDocument()
+
+		fireEvent.click(within(dialog).getByRole('button', { name: '2 min' }))
+		expect(within(dialog).getByLabelText(/Deadline after Ask time/i)).toHaveValue(120)
+
+		fireEvent.click(within(dialog).getByRole('button', { name: /Reset defaults/i }))
+		expect(within(dialog).getByLabelText(/Deadline after Ask time/i)).toHaveValue(604800)
+
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+		expect(screen.getByRole('note')).toHaveTextContent(
+			'Custom questions are saved permanently before the panel can read them — this usually takes about a minute.',
+		)
+
+		fireEvent.click(screen.getByRole('button', { name: /Reviewed panel/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+		const revDialog = screen.getByRole('dialog', { name: /Customize Question/i })
+		fireEvent.click(within(revDialog).getByRole('button', { name: '30s' }))
+		expect(within(revDialog).getByRole('checkbox', { name: /Allow Reviewer to Overrule/i })).toBeChecked()
+		fireEvent.change(within(revDialog).getByLabelText(/Custom Reviewer address/i), {
+			target: { value: 'not-a-solana-address' },
+		})
+		expect(within(revDialog).getByRole('alert')).toHaveTextContent('Must be a valid Solana address.')
+		fireEvent.change(within(revDialog).getByLabelText(/Custom Reviewer address/i), { target: { value: '' } })
+		fireEvent.click(within(revDialog).getByRole('button', { name: 'Done' }))
+
+		fireEvent.click(screen.getByRole('button', { name: /Trusted attester/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+		const attDialog = screen.getByRole('dialog', { name: /Customize Question/i })
+		expect(within(attDialog).getByLabelText(/Custom Attester address/i)).toBeInTheDocument()
+		fireEvent.click(within(attDialog).getByRole('button', { name: 'Done' }))
+	})
+
+	it('4. Custom Specification upload -> gateway wait -> create -> Attempt -> render via /api/spec/:txId', async () => {
+		world.setCustomGatewayDelay(2)
+		await renderApp()
+
+		fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
+		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+		const dialog = screen.getByRole('dialog', { name: /Customize Question/i })
+		fireEvent.change(within(dialog).getByLabelText(/Title/i), {
+			target: { value: 'Did BTC close above $120k?' },
+		})
+		fireEvent.change(within(dialog).getByLabelText('Outcome 1 name'), { target: { value: 'Above 120k' } })
+		fireEvent.change(within(dialog).getByLabelText('Outcome 2 name'), { target: { value: 'At or below 120k' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+
+		await waitUntil(() => {
+			const stage = screen.getByLabelText('Live stage')
+			expect(within(stage).getByText('Saving question permanently')).toBeInTheDocument()
+			expect(within(stage).getByText('Confirming readability')).toBeInTheDocument()
+			expect(within(stage).getByText('Done')).toBeInTheDocument()
+			expect(within(stage).getByText('Running')).toBeInTheDocument()
+		})
+
+		await advanceAndFlush(3000)
+		await waitUntil(() => {
+			const liveStage = screen.getByLabelText('Live Question stage')
+			expect(within(liveStage).getByRole('heading', { name: 'Did BTC close above $120k?' })).toBeInTheDocument()
+		})
+
+		const liveStage = screen.getByLabelText('Live Question stage')
+		expect(within(liveStage).getByText('Above 120k')).toBeInTheDocument()
+		expect(within(liveStage).getByText('At or below 120k')).toBeInTheDocument()
+		expect(within(liveStage).getByText('Pending')).toBeInTheDocument()
+	})
+
+	it('5. Independent panel full lifecycle, pick cards, and Onchain proof details', async () => {
+		await renderApp()
+
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		await waitUntil(() => {
+			const stage = screen.getByLabelText('Live Question stage')
+			expect(within(stage).getByText('#1')).toBeInTheDocument()
+		})
+
+		const questionAddr = getActiveQuestionAddress()
+		const stage = screen.getByLabelText('Live Question stage')
+		expect(within(stage).getByText('Pending')).toBeInTheDocument()
+
+		world.simulateReport(questionAddr, {
+			__kind: 'AttemptResult',
+			requestNumber: 1,
+			picks: [
+				{ __kind: 'Outcome', index: 0, confidence: 8500 },
+				{ __kind: 'Outcome', index: 0, confidence: 5500 },
+			],
+		})
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByText('Counted 1/3 Attempts without an Answer.')).toBeInTheDocument()
+		})
+
+		expect(within(stage).getByText('Pending')).toBeInTheDocument()
+		expect(within(stage).getByText('parallel-decisions')).toBeInTheDocument()
+		expect(within(stage).getByText('exa-decisions')).toBeInTheDocument()
+		expect(within(stage).getByText('Met min')).toBeInTheDocument()
+		expect(within(stage).getByText('Below min')).toBeInTheDocument()
+
+		fireEvent.click(within(stage).getByRole('button', { name: /Request Attempt/i }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('#2')).toBeInTheDocument()
+		})
+
+		world.simulateReport(questionAddr, {
+			__kind: 'AttemptResult',
+			requestNumber: 2,
+			picks: [
+				{ __kind: 'Outcome', index: 0, confidence: 9200 },
+				{ __kind: 'Outcome', index: 0, confidence: 8100 },
+			],
+		})
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+
+		const winnerRow = within(within(stage).getByLabelText('Outcomes'))
+			.getByText('Spain')
+			.closest('.outcome-row') as HTMLElement
+		expect(winnerRow).toHaveClass('winner')
+		expect(within(winnerRow).getByText('Panel')).toBeInTheDocument()
+		expect(within(winnerRow).getByText('92%')).toBeInTheDocument()
+
+		const proofDrawer = within(stage).getByText('Onchain proof').closest('details') as HTMLElement
+		fireEvent.click(within(stage).getByText('Onchain proof'))
+		expect(within(proofDrawer).getByText(questionAddr)).toBeInTheDocument()
+		expect(within(proofDrawer).getByText('HXJPvlLX1IJEHz4l2oMcf6_-cb9iH9ozqyuQ9UmWqhA')).toBeInTheDocument()
+		expect(within(proofDrawer).getByText('Question created')).toBeInTheDocument()
+		expect(within(proofDrawer).getAllByText('Attempt requested').length).toBeGreaterThanOrEqual(2)
+		expect(within(proofDrawer).getAllByText('Attempt result posted').length).toBeGreaterThanOrEqual(2)
+		expect(within(proofDrawer).getByText('Specification JSON')).toBeInTheDocument()
+		expect(within(proofDrawer).getByText('Decoded Question account')).toBeInTheDocument()
+	})
+
+	it('6. Panel edge states: 60s renewal, UncountedRun, SpecificationRejected, and AttemptsExceeded', async () => {
+		await renderApp()
+
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByText('#1')).toBeInTheDocument()
+		})
+
+		const questionAddr = getActiveQuestionAddress()
+		const stage = screen.getByLabelText('Live Question stage')
+
+		world.advanceTime(61n)
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByRole('button', { name: /Renew Attempt request/i })).toBeInTheDocument()
+		})
+
+		fireEvent.click(within(stage).getByRole('button', { name: /Renew Attempt request/i }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('#2')).toBeInTheDocument()
+		})
+
+		world.simulateReport(questionAddr, { __kind: 'UncountedRun', requestNumber: 2 })
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByText('Uncounted run')).toBeInTheDocument()
+		})
+		expect(within(stage).getByText('No Attempt request is open right now.')).toBeInTheDocument()
+
+		for (let i = 1; i <= 3; i++) {
+			fireEvent.click(within(stage).getByRole('button', { name: /Request Attempt/i }))
+			const reqNum = 2 + i
+			await waitUntil(() => {
+				expect(within(stage).getByText(`#${reqNum}`)).toBeInTheDocument()
+			})
+			world.simulateReport(questionAddr, { __kind: 'SpecificationRejected', requestNumber: reqNum })
+			await advanceAndFlush(2500)
+			if (i < 3) {
+				await waitUntil(() => {
+					expect(within(stage).getByText(`Counted ${i}/3 Attempts without an Answer.`)).toBeInTheDocument()
+				})
+				expect(within(stage).getByText(/Attempt #\d+ reported/i)).toBeInTheDocument()
+			}
+		}
+
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+		expect(within(stage).getByText(/Answer: Void/)).toBeInTheDocument()
+		expect(within(stage).getByText(/decided by 3 Attempts without Answer/)).toBeInTheDocument()
+	})
+
+	it('7. Reviewed panel lifecycles: Finalize, Veto, Overrule, and wrong Reviewer', async () => {
+		await renderApp()
+
+		// 7a. Finalize flow
+		fireEvent.click(screen.getByRole('button', { name: /Reviewed panel/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByText('#1')).toBeInTheDocument()
+		})
+
+		const q1 = getActiveQuestionAddress()
+		let stage = screen.getByLabelText('Live Question stage')
+		world.simulateReport(q1, {
+			__kind: 'AttemptResult',
+			requestNumber: 1,
+			picks: [
+				{ __kind: 'Outcome', index: 1, confidence: 8800 },
+				{ __kind: 'Outcome', index: 1, confidence: 7900 },
+			],
+		})
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByText('Answered')).toBeInTheDocument()
+		})
+		expect(within(stage).getByText('1m remaining')).toBeInTheDocument()
+
+		world.advanceTime(30n)
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByText('30s remaining')).toBeInTheDocument()
+		})
+
+		world.advanceTime(30n)
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(within(stage).getByLabelText('Review controls')).getByText('Window ended')).toBeInTheDocument()
+		})
+		expect(within(stage).getByText('Answered · Final')).toBeInTheDocument()
+
+		fireEvent.click(within(stage).getByRole('button', { name: 'Finalize' }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+
+		// 7b. Veto flow
+		fireEvent.click(within(stage).getByRole('button', { name: /Ask another/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByText('#1')).toBeInTheDocument()
+		})
+
+		const q2 = getActiveQuestionAddress()
+		stage = screen.getByLabelText('Live Question stage')
+		world.simulateReport(q2, {
+			__kind: 'AttemptResult',
+			requestNumber: 1,
+			picks: [
+				{ __kind: 'Outcome', index: 0, confidence: 9000 },
+				{ __kind: 'Outcome', index: 0, confidence: 8500 },
+			],
+		})
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByText('Answered')).toBeInTheDocument()
+		})
+
+		fireEvent.click(within(stage).getByRole('button', { name: /Veto \(set Void\)/i }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+		expect(within(stage).getByText(/Answer: Void/)).toBeInTheDocument()
+		expect(within(stage).getByText(/decided by Reviewer/)).toBeInTheDocument()
+
+		// 7c. Overrule flow
+		fireEvent.click(within(stage).getByRole('button', { name: /Ask another/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByText('#1')).toBeInTheDocument()
+		})
+
+		const q3 = getActiveQuestionAddress()
+		stage = screen.getByLabelText('Live Question stage')
+		world.simulateReport(q3, {
+			__kind: 'AttemptResult',
+			requestNumber: 1,
+			picks: [
+				{ __kind: 'Outcome', index: 0, confidence: 9000 },
+				{ __kind: 'Outcome', index: 0, confidence: 8500 },
+			],
+		})
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByText('Answered')).toBeInTheDocument()
+		})
+
+		fireEvent.click(within(stage).getByRole('button', { name: '2: 21°C' }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+		const overruledRow = within(stage).getByText('21°C').closest('.outcome-row') as HTMLElement
+		expect(overruledRow).toHaveClass('winner')
+		expect(within(overruledRow).getByText('Reviewer')).toBeInTheDocument()
+
+		// 7d. Wrong Reviewer disables Veto and Overrule
+		fireEvent.click(within(stage).getByRole('button', { name: /Ask another/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+		const dialog = screen.getByRole('dialog', { name: /Customize Question/i })
+		fireEvent.change(within(dialog).getByLabelText(/Custom Reviewer address/i), {
+			target: { value: world.userWalletSigner.address },
+		})
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByText('#1')).toBeInTheDocument()
+		})
+
+		const q4 = getActiveQuestionAddress()
+		stage = screen.getByLabelText('Live Question stage')
+		world.simulateReport(q4, {
+			__kind: 'AttemptResult',
+			requestNumber: 1,
+			picks: [
+				{ __kind: 'Outcome', index: 0, confidence: 9000 },
+				{ __kind: 'Outcome', index: 0, confidence: 8500 },
+			],
+		})
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByText('Answered')).toBeInTheDocument()
+		})
+
+		expect(within(stage).getByText(/is not the named Reviewer/i)).toBeInTheDocument()
+		expect(within(stage).getByRole('button', { name: /Veto \(set Void\)/i })).toBeDisabled()
+		expect(within(stage).getByRole('button', { name: '0: 18°C or below' })).toBeDisabled()
+	})
+
+	it('8. Trusted attester lifecycles: Outcome, Void, wrong Attester, and DeadlineExceeded', async () => {
+		await renderApp()
+
+		fireEvent.click(screen.getByRole('button', { name: /Trusted attester/i }))
+
+		// 8a. Outcome attest
+		fireEvent.click(screen.getByRole('button', { name: /Create Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByText('Pending')).toBeInTheDocument()
+		})
+
+		let stage = screen.getByLabelText('Live Question stage')
+		fireEvent.click(within(stage).getByRole('button', { name: '1: No' }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+		const winnerRow = within(stage).getByText('No').closest('.outcome-row') as HTMLElement
+		expect(winnerRow).toHaveClass('winner')
+		expect(within(winnerRow).getByText('Attester')).toBeInTheDocument()
+
+		// 8b. Void attest
+		fireEvent.click(within(stage).getByRole('button', { name: /Ask another/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Create Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByRole('button', { name: 'Void' })).toBeEnabled()
+		})
+
+		stage = screen.getByLabelText('Live Question stage')
+		fireEvent.click(within(stage).getByRole('button', { name: 'Void' }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+		expect(within(stage).getByText(/Answer: Void/)).toBeInTheDocument()
+		expect(within(stage).getByText(/decided by Attester/)).toBeInTheDocument()
+
+		// 8c. Wrong Attester disables Attest buttons
+		fireEvent.click(within(stage).getByRole('button', { name: /Ask another/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+		let dialog = screen.getByRole('dialog', { name: /Customize Question/i })
+		fireEvent.change(within(dialog).getByLabelText(/Custom Attester address/i), {
+			target: { value: world.userWalletSigner.address },
+		})
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+		fireEvent.click(screen.getByRole('button', { name: /Create Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByText(/is not the named Attester/i)).toBeInTheDocument()
+		})
+
+		stage = screen.getByLabelText('Live Question stage')
+		expect(within(stage).getByRole('button', { name: '0: Yes' })).toBeDisabled()
+		expect(within(stage).getByRole('button', { name: 'Void' })).toBeDisabled()
+
+		// 8d. DeadlineExceeded while Pending -> Void after deadline
+		fireEvent.click(within(stage).getByRole('button', { name: /Ask another/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+		dialog = screen.getByRole('dialog', { name: /Customize Question/i })
+		fireEvent.change(within(dialog).getByLabelText(/Custom Attester address/i), { target: { value: '' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: '2 min' }))
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+		fireEvent.click(screen.getByRole('button', { name: /Create Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByText('Pending')).toBeInTheDocument()
+		})
+
+		stage = screen.getByLabelText('Live Question stage')
+		world.advanceTime(121n)
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByRole('button', { name: /Void after deadline/i })).toBeInTheDocument()
+		})
+
+		fireEvent.click(within(stage).getByRole('button', { name: /Void after deadline/i }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+		expect(within(stage).getByText(/Answer: Void/)).toBeInTheDocument()
+		expect(within(stage).getByText(/decided by Deadline passed/)).toBeInTheDocument()
+	})
+
+	it('9. Wallet mode, Recent drawer, missing Question, and Worker error alert', async () => {
+		const walletAddress = world.userWalletSigner.address
+		const changeListeners = new Set<(props: { accounts?: readonly unknown[] }) => void>()
+		const mockAccount = {
+			address: walletAddress,
+			publicKey: world.userWalletKeypairBytes.slice(32, 64),
+			chains: ['solana:devnet'] as const,
+			features: ['solana:signAndSendTransaction'] as const,
+		}
+		const mockWallet = {
+			version: '1.0.0' as const,
+			name: 'Mock Wallet',
+			icon: 'data:image/svg+xml;base64,PHN2Zy8+' as const,
+			chains: ['solana:devnet'] as const,
+			accounts: [mockAccount],
+			features: {
+				'standard:connect': {
+					version: '1.0.0' as const,
+					connect: async () => ({ accounts: [mockAccount] }),
+				},
+				'standard:disconnect': {
+					version: '1.0.0' as const,
+					disconnect: async () => {},
+				},
+				'standard:events': {
+					version: '1.0.0' as const,
+					on: (_event: 'change', listener: (props: { accounts?: readonly unknown[] }) => void) => {
+						changeListeners.add(listener)
+						return () => {
+							changeListeners.delete(listener)
+						}
+					},
+				},
+				'solana:signAndSendTransaction': {
+					version: '1.0.0' as const,
+					supportedTransactionVersions: ['legacy'] as const,
+					signAndSendTransaction: async (input: { transaction: Uint8Array }) => {
+						const { signatureBytes } = await encodeSignedWireTx(input.transaction, world.userWalletSigner)
+						return [{ signature: signatureBytes }]
+					},
+				},
+			},
+		}
+
+		unregisterWallets.push(getWallets().register(mockWallet as never))
+
+		await renderApp()
+
+		fireEvent.click(screen.getByRole('button', { name: 'Use my wallet' }))
+		fireEvent.click(screen.getByRole('button', { name: /Connect Mock Wallet/i }))
+		await waitUntil(() => {
+			expect(screen.getByText('2 SOL')).toBeInTheDocument()
+		})
+
+		expect(screen.getByText('50.00 USDC')).toBeInTheDocument()
+		expect(screen.getByRole('button', { name: truncateAddress(walletAddress) })).toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole('button', { name: /Trusted attester/i }))
+		fireEvent.click(screen.getByRole('button', { name: /Create Question/i }))
+		await waitUntil(() => {
+			expect(within(screen.getByLabelText('Live Question stage')).getByRole('button', { name: '0: Yes' })).toBeEnabled()
+		})
+
+		const createdAddr = getActiveQuestionAddress()
+		const stage = screen.getByLabelText('Live Question stage')
+		fireEvent.click(within(stage).getByRole('button', { name: '0: Yes' }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+
+		fireEvent.click(screen.getByRole('button', { name: truncateAddress(walletAddress) }))
+		await waitUntil(() => {
+			expect(screen.getByRole('button', { name: /Connect Mock Wallet/i })).toBeInTheDocument()
+		})
+
+		fireEvent.click(screen.getByRole('button', { name: 'Sponsored' }))
+
+		fireEvent.click(screen.getByRole('button', { name: /Recent \(1\)/i }))
+		const recentDialog = screen.getByRole('dialog', { name: /Recent Questions/i })
+		expect(within(recentDialog).getByText('Did our team ship the Friday demo on time?')).toBeInTheDocument()
+		expect(within(recentDialog).getByText(truncateAddress(createdAddr, 6, 6))).toBeInTheDocument()
+
+		const missingAddr = world.treasurySigner.address
+		fireEvent.change(within(recentDialog).getByLabelText(/Open Question by address/i), {
+			target: { value: missingAddr },
+		})
+		fireEvent.click(within(recentDialog).getByRole('button', { name: 'Open' }))
+		await waitUntil(() => {
+			expect(screen.getByRole('heading', { name: 'Unable to load Question' })).toBeInTheDocument()
+		})
+		expect(screen.getByRole('alert')).toHaveTextContent(`No Opal Question account exists at ${missingAddr}`)
+
+		fireEvent.click(screen.getByRole('button', { name: /Recent \(1\)/i }))
+		const recentDialog2 = screen.getByRole('dialog', { name: /Recent Questions/i })
+		fireEvent.click(within(recentDialog2).getByRole('button', { name: 'Clear' }))
+		expect(within(recentDialog2).getByText('Questions you ask or open on this device will appear here.')).toBeInTheDocument()
+		fireEvent.click(within(recentDialog2).getByRole('button', { name: 'Close' }))
+
+		fireEvent.click(screen.getByRole('button', { name: /Ask another/i }))
+		world.setNextSponsorError(
+			new RateLimitedError({
+				message: 'Too many Questions created from this IP',
+				retryAfterSeconds: 60,
+				scope: 'ip',
+			}),
+		)
+		fireEvent.click(screen.getByRole('button', { name: /Create Question/i }))
+		await waitUntil(() => {
+			expect(screen.getByRole('alert')).toHaveTextContent('Too many Questions created from this IP')
+		})
+	})
+})

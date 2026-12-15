@@ -1,0 +1,9 @@
+# Solana devnet JSON-RPC endpoint (for example, Helius or public devnet RPC).
+DEVNET_RPC_URL=https://api.devnet.solana.com
+
+# Sponsor wallet private key used to pay transaction fees and USDC route Fees for Demo users.
+# Accepts either a JSON byte array (`[1,2,...,64]`) or a base58-encoded 64-byte keypair.
+DEMO_PAYER_PRIVATE_KEY=
+
+# Optional Cloudflare Turnstile secret key. Leave empty locally to skip verification.
+TURNSTILE_SECRET_KEY=
