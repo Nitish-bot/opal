@@ -15,6 +15,9 @@
 	"workers_dev": false,
 	"preview_urls": true,
 	"previews": {
+		// Configure a separate low-balance devnet sponsor keypair and separate RPC API key in
+		// Cloudflare's Preview base config rather than production credentials: preview deployments
+		// run on public workers.dev URLs with Turnstile disabled.
 		"durable_objects": {
 			"bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiterDurableObject" }]
 		},
@@ -22,9 +25,13 @@
 			"ARWEAVE_GATEWAYS": "https://arweave.net,https://ar-io.dev",
 			"MAX_QUESTIONS_PER_HOUR": "10",
 			"MAX_ATTEMPTS_PER_HOUR": "15",
+			"MAX_ATTEMPTS_PER_DAY": "250",
 			"MAX_QUESTIONS_PER_DAY": "120",
+			"MAX_UPLOADS_PER_DAY": "240",
 			"MAX_ACTIONS_PER_HOUR": "30",
 			"MAX_ACTIONS_PER_DAY": "300",
+			"MAX_RPC_PER_MINUTE": "180",
+			"MAX_RPC_PER_DAY": "50000",
 			// Keep empty on previews so workers.dev preview URLs skip Turnstile even once production enables it.
 			"TURNSTILE_SITE_KEY": ""
 		}
@@ -37,9 +44,13 @@
 		"ARWEAVE_GATEWAYS": "https://arweave.net,https://ar-io.dev",
 		"MAX_QUESTIONS_PER_HOUR": "10",
 		"MAX_ATTEMPTS_PER_HOUR": "15",
+		"MAX_ATTEMPTS_PER_DAY": "250",
 		"MAX_QUESTIONS_PER_DAY": "120",
+		"MAX_UPLOADS_PER_DAY": "240",
 		"MAX_ACTIONS_PER_HOUR": "30",
 		"MAX_ACTIONS_PER_DAY": "300",
+		"MAX_RPC_PER_MINUTE": "180",
+		"MAX_RPC_PER_DAY": "50000",
 		// Must be set alongside TURNSTILE_SECRET_KEY so the client widget renders and supplies tokens.
 		"TURNSTILE_SITE_KEY": ""
 	}

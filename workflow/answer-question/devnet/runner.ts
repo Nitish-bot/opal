@@ -57,6 +57,8 @@ await readCheckedWorkflowConfig(options.target, options.config)
 
 const startedAtMs = Date.now()
 const startedAt = new Date(startedAtMs).toISOString()
+let watcherConnected = false
+let watcherError: string | null = null
 let lastEventAt: string | null = null
 let lastRunError: string | null = null
 
@@ -68,10 +70,12 @@ if (healthPort !== undefined) {
 		fetch(request) {
 			const { pathname } = new URL(request.url)
 			if (request.method === 'GET' && pathname === '/health') {
-				const healthy = lastRunError === null
+				const healthy = watcherConnected
 				return Response.json(
 					{
 						status: healthy ? 'ok' : 'error',
+						connected: watcherConnected,
+						watcherError,
 						target: options.target,
 						startedAt,
 						uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
@@ -131,4 +135,8 @@ await watchOpal({
 	rpcUrl: options.rpc,
 	rpcSubscriptionsUrl: getRpcSubscriptionsUrl(options),
 	handlers: [attemptRequests],
+	onStatusChange: (status) => {
+		watcherConnected = status.connected
+		watcherError = status.lastError
+	},
 })

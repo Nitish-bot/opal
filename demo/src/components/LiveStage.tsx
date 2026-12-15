@@ -4,6 +4,7 @@ import { isSlotSelected } from '../../../workflow/answer-question/opal'
 import {
 	Decider,
 	MAX_ATTEMPT_REQUESTS,
+	MAX_COUNTED_ATTEMPTS,
 	type Question,
 	QuestionState,
 	RENEWAL_DELAY,
@@ -57,10 +58,10 @@ type LiveStageProps = {
 const DECIDER_LABELS: Record<Decider, string> = {
 	[Decider.Panel]: 'Panel',
 	[Decider.Reviewer]: 'Reviewer',
-	[Decider.AttemptsExceeded]: '3 Attempts without Answer',
+	[Decider.AttemptsExceeded]: `${MAX_COUNTED_ATTEMPTS} Attempts without Answer`,
 	[Decider.DeadlineExceeded]: 'Deadline passed',
 	[Decider.Attester]: 'Attester',
-	[Decider.RequestsExceeded]: '10 Attempt requests used',
+	[Decider.RequestsExceeded]: `${MAX_ATTEMPT_REQUESTS} Attempt requests used`,
 }
 
 const formatSeconds = (totalSeconds: number): string => {
@@ -588,7 +589,7 @@ export function LiveStage({
 					<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
 						<span>
 							{attempts && attempts.counted > 0
-								? `Counted ${attempts.counted}/3 Attempts without an Answer.`
+								? `Counted ${attempts.counted}/${MAX_COUNTED_ATTEMPTS} Attempts without an Answer.`
 								: 'No Attempt request is open right now.'}
 						</span>
 						<button
@@ -612,13 +613,13 @@ export function LiveStage({
 
 			{latestReport && latestReport.__kind === 'SpecificationRejected' && (
 				<div className="ink-notice error" role="status">
-					Attempt #{latestReport.requestNumber} reported <strong>Specification rejected</strong>.
+					Attempt request #{latestReport.requestNumber} reported <strong>Specification rejected</strong>.
 				</div>
 			)}
 
 			{latestReport && latestReport.__kind === 'UncountedRun' && (
 				<div className="ink-notice warn" role="status">
-					Attempt #{latestReport.requestNumber} closed as an <strong>Uncounted run</strong> (provider or gateway error).
+					Attempt request #{latestReport.requestNumber} closed as an <strong>Uncounted run</strong> (provider or gateway error).
 				</div>
 			)}
 
@@ -763,7 +764,7 @@ export function LiveStage({
 						</div>
 					)}
 
-					{!canActAsReviewer && (
+					{!canActAsReviewer && !isFinal && (
 						<div className="ink-notice">
 							{signingMode === 'wallet' && !connectedWalletAddress
 								? `Connect Reviewer wallet ${truncateAddress(reviewConfig.reviewer)} to Veto or Overrule.`
@@ -891,7 +892,7 @@ export function LiveStage({
 							disabled={actionBusy !== null}
 							onClick={onVoidAfterDeadline}
 						>
-							<span>{actionBusy === 'void-deadline' ? 'Voiding…' : 'Void after deadline'}</span>
+							<span>{actionBusy === 'void-deadline' ? 'Voiding…' : 'Void after Deadline'}</span>
 						</button>
 					</div>
 				</div>

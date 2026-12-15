@@ -28,10 +28,10 @@ export const formatUsdc = (baseUnits: bigint): string => {
 	return `${baseUnits / BASE_UNITS_PER_USDC}.${fraction.replace(new RegExp(`0{1,${USDC_DECIMALS - 2}}$`), '')}`
 }
 
-export const findUsdcAccount = async (owner: Address) => {
+export const findUsdcAccount = async (owner: Address, mint: Address = DEVNET_USDC) => {
 	const [tokenAccount] = await findAssociatedTokenPda({
 		owner,
-		mint: DEVNET_USDC,
+		mint,
 		tokenProgram: TOKEN_PROGRAM_ADDRESS,
 	})
 	return tokenAccount

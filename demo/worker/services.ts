@@ -1,11 +1,13 @@
-import { fetchMaybeToken } from '@solana-program/token'
+import { decodeToken } from '@solana-program/token'
 import {
 	type Address,
 	appendTransactionMessageInstructions,
+	assertAccountsExist,
 	assertIsTransactionWithBlockhashLifetime,
 	createKeyPairSignerFromBytes,
 	createSolanaRpc,
 	createTransactionMessage,
+	fetchEncodedAccounts,
 	getBase58Encoder,
 	getSignatureFromTransaction,
 	type Instruction,
@@ -19,13 +21,13 @@ import {
 	signTransactionMessageWithSigners,
 	SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
 } from '@solana/kit'
-import { fetchSysvarClock } from '@solana/sysvars'
+import { fetchSysvarClock, getSysvarClockDecoder, SYSVAR_CLOCK_ADDRESS } from '@solana/sysvars'
 import { Context, Effect, Layer, Option } from 'effect'
 import {
 	type Config,
-	fetchConfig,
+	decodeConfig,
+	decodeRouteSettings,
 	fetchQuestion,
-	fetchRouteSettings,
 	findConfigPda,
 	MAX_SPECIFICATION_LENGTH,
 	OPAL_ERROR__ASK_TIME_IN_PAST,
@@ -47,7 +49,7 @@ import {
 	TurnstileFailedError,
 	type WorkerError,
 } from './errors'
-import type { ConsumeResult } from './rate-limiter-do'
+import { consumeCoalescedWindow, type ConsumeResult, type RateLimitBucket } from './rate-limiter-do'
 import type { DurableObjectNamespaceBinding, Env } from './types'
 
 const TURBO_UPLOAD_SOLANA_URL = 'https://upload.ardrive.io/v1/tx/solana'
@@ -63,6 +65,7 @@ export interface RateLimitStoreShape {
 		limit: number,
 		windowMs: number,
 		now: number,
+		cost?: number,
 	) => Effect.Effect<ConsumeResult, InternalWorkerError>
 }
 
@@ -95,7 +98,10 @@ export interface SolanaSponsorServiceShape {
 		SponsorUnavailableError
 	>
 	readonly getClusterTime: () => Effect.Effect<bigint, WorkerError>
-	readonly getSponsorBalances: (owner: Address) => Effect.Effect<
+	readonly getSponsorBalances: (
+		owner: Address,
+		feeMint?: Address,
+	) => Effect.Effect<
 		{ readonly solLamports: bigint; readonly usdcMinorUnits: bigint; readonly usdcAtaExists: boolean },
 		WorkerError
 	>
@@ -120,42 +126,37 @@ export class SolanaSponsorService extends Context.Service<SolanaSponsorService, 
 export type WorkerServices = WorkerEnv | RateLimitStore | TurnstileService | ArweaveService | SolanaSponsorService
 
 // Shared fallback store when RATE_LIMITER is unbound across requests in local dev and tests.
-const sharedFallbackMemoryStore = new Map<string, ReadonlyArray<number>>()
+const sharedFallbackMemoryStore = new Map<string, Array<RateLimitBucket>>()
 
 export const makeInMemoryRateLimitStoreLayer = (
-	store: Map<string, ReadonlyArray<number>> = new Map(),
+	store: Map<string, Array<RateLimitBucket>> = new Map(),
 ): Layer.Layer<RateLimitStore> =>
 	Layer.succeed(RateLimitStore, {
-		consumeSlot: (key, limit, windowMs, now) =>
+		consumeSlot: (key, limit, windowMs, now, cost) =>
 			Effect.sync(() => {
-				const cutoff = now - windowMs
-				const recent = (store.get(key) ?? []).filter((ts) => ts > cutoff)
-				if (recent.length >= limit) {
-					const oldest = recent[0] ?? now
-					const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000))
-					store.set(key, recent)
-					return { allowed: false, retryAfterSeconds } as const
-				}
-				store.set(key, [...recent, now])
-				return { allowed: true } as const
+				const { result, buckets } = consumeCoalescedWindow(store.get(key), limit, windowMs, now, cost)
+				store.set(key, buckets)
+				return result
 			}),
 	})
 
-const toInternalError = (thrown: unknown): InternalWorkerError =>
-	new InternalWorkerError({ message: thrown instanceof Error ? thrown.message : String(thrown) })
+export const toInternalError = (thrown: unknown): InternalWorkerError => {
+	console.error('[opal-demo] internal error:', thrown)
+	return new InternalWorkerError({ message: 'Internal server error' })
+}
 
 export const makeDurableObjectRateLimitStoreLayer = (
 	namespace: DurableObjectNamespaceBinding,
 ): Layer.Layer<RateLimitStore> =>
 	Layer.succeed(RateLimitStore, {
-		consumeSlot: (key, limit, windowMs, now) =>
+		consumeSlot: (key, limit, windowMs, now, cost) =>
 			Effect.tryPromise({
 				try: async () => {
 					const stub = namespace.get(namespace.idFromName(key))
 					const response = await stub.fetch('https://rate-limiter/consume', {
 						method: 'POST',
 						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ key, limit, windowMs, now }),
+						body: JSON.stringify({ key, limit, windowMs, now, cost }),
 					})
 					if (!response.ok) {
 						throw new Error(`Rate limiter Durable Object returned ${response.status}`)
@@ -200,10 +201,10 @@ export const makeLiveTurnstileLayer = (env: Env): Layer.Layer<TurnstileService> 
 							headers: { 'content-type': 'application/x-www-form-urlencoded' },
 							body,
 						}),
-					catch: (thrown) =>
-						new TurnstileFailedError({
-							message: thrown instanceof Error ? thrown.message : String(thrown),
-						}),
+					catch: (thrown) => {
+						console.error('[opal-demo] turnstile verification request failed:', thrown)
+						return new TurnstileFailedError({ message: 'Verification service unavailable' })
+					},
 				})
 				if (!response.ok) {
 					return yield* Effect.fail(
@@ -212,16 +213,52 @@ export const makeLiveTurnstileLayer = (env: Env): Layer.Layer<TurnstileService> 
 				}
 				const result = yield* Effect.tryPromise({
 					try: () => response.json() as Promise<{ success?: boolean }>,
-					catch: (thrown) =>
-						new TurnstileFailedError({
-							message: thrown instanceof Error ? thrown.message : String(thrown),
-						}),
+					catch: (thrown) => {
+						console.error('[opal-demo] turnstile response parse failed:', thrown)
+						return new TurnstileFailedError({ message: 'Verification service unavailable' })
+					},
 				})
 				if (!result.success) {
 					return yield* Effect.fail(new TurnstileFailedError({ message: 'Verification challenge failed' }))
 				}
 			}),
 	})
+
+/** Reads a stream up to `maxBytes`, returning `null` if the stream exceeds the byte limit. */
+export const readStreamBounded = async (
+	body: ReadableStream<Uint8Array> | null,
+	maxBytes: number,
+): Promise<Uint8Array | null> => {
+	if (!body) {
+		return new Uint8Array(0)
+	}
+	const reader = body.getReader()
+	const chunks: Uint8Array[] = []
+	let total = 0
+	try {
+		for (;;) {
+			const { done, value } = await reader.read()
+			if (done) break
+			if (value && value.byteLength > 0) {
+				total += value.byteLength
+				if (total > maxBytes) {
+					await reader.cancel().catch(() => {})
+					return null
+				}
+				chunks.push(value)
+			}
+		}
+	} finally {
+		reader.releaseLock()
+	}
+	const out = new Uint8Array(total)
+	let offset = 0
+	for (const chunk of chunks) {
+		out.set(chunk, offset)
+		offset += chunk.byteLength
+	}
+	return out
+}
 
 export const makeLiveArweaveLayer = (): Layer.Layer<ArweaveService> =>
 	Layer.succeed(ArweaveService, {
@@ -236,28 +273,25 @@ export const makeLiveArweaveLayer = (): Layer.Layer<ArweaveService> =>
 							},
 							body: raw as BodyInit,
 						}),
-					catch: (thrown) =>
-						new ArweaveUploadFailedError({
-							message: thrown instanceof Error ? thrown.message : String(thrown),
-						}),
+					catch: (thrown) => {
+						console.error('[opal-demo] arweave upload transport failed:', thrown)
+						return new ArweaveUploadFailedError({ message: 'Arweave upload failed' })
+					},
 				})
 				if (!response.ok) {
 					const errorText = yield* Effect.tryPromise({
 						try: () => response.text(),
 						catch: () => '',
 					}).pipe(Effect.catch(() => Effect.succeed('')))
-					return yield* Effect.fail(
-						new ArweaveUploadFailedError({
-							message: `Turbo upload failed (${response.status}): ${errorText.slice(0, 200)}`,
-						}),
-					)
+					console.error('[opal-demo] arweave upload upstream error:', response.status, errorText.slice(0, 500))
+					return yield* Effect.fail(new ArweaveUploadFailedError({ message: 'Arweave upload failed' }))
 				}
 				const result = yield* Effect.tryPromise({
 					try: () => response.json() as Promise<{ id?: string }>,
-					catch: (thrown) =>
-						new ArweaveUploadFailedError({
-							message: thrown instanceof Error ? thrown.message : String(thrown),
-						}),
+					catch: (thrown) => {
+						console.error('[opal-demo] arweave upload response parse failed:', thrown)
+						return new ArweaveUploadFailedError({ message: 'Arweave upload failed' })
+					},
 				})
 				return result.id ?? fallbackId
 			}),
@@ -270,14 +304,17 @@ export const makeLiveArweaveLayer = (): Layer.Layer<ArweaveService> =>
 					})
 					if (!response.ok) return null
 					const contentLength = response.headers.get('content-length')
-					if (contentLength !== null && Number(contentLength) > MAX_SPECIFICATION_LENGTH) {
+					if (contentLength !== null) {
+						const len = Number(contentLength)
+						if (Number.isFinite(len) && len > MAX_SPECIFICATION_LENGTH) {
+							await response.body?.cancel().catch(() => {})
+							return null
+						}
+					}
+					if (!response.body) {
 						return null
 					}
-					const bytes = new Uint8Array(await response.arrayBuffer())
-					if (bytes.length > MAX_SPECIFICATION_LENGTH) {
-						return null
-					}
-					return bytes
+					return await readStreamBounded(response.body, MAX_SPECIFICATION_LENGTH)
 				},
 				catch: () => null,
 			}).pipe(
@@ -337,7 +374,9 @@ const getRpcEffect = (env: Env) => {
 	return Effect.succeed(createSolanaRpc(rpcUrl))
 }
 
-const extractErrorMessage = (thrown: unknown): string => {
+const redactUrls = (message: string): string => message.replace(/https?:\/\/\S+/gi, '[redacted-url]')
+
+const extractSafeProgramErrorMessage = (thrown: unknown): string => {
 	const candidates = [thrown, thrown instanceof Error ? thrown.cause : undefined]
 	for (const candidate of candidates) {
 		if (
@@ -346,19 +385,22 @@ const extractErrorMessage = (thrown: unknown): string => {
 		) {
 			if (candidate instanceof Error && candidate.message.includes('Error Message:')) {
 				const match = /Error Message:\s*([^\n.]+(?:\.[^\n]*)?)/.exec(candidate.message)
-				if (match) return match[1].trim()
+				if (match) return redactUrls(match[1].trim())
 			}
 			if (candidate instanceof Error) {
-				return candidate.message
+				console.error('[opal-demo] program transaction error:', thrown)
+				return redactUrls(candidate.message).trim() || 'Opal rejected this transaction'
 			}
 		}
 	}
-	return thrown instanceof Error ? thrown.message : String(thrown)
+	console.error('[opal-demo] program transaction error:', thrown)
+	const raw = thrown instanceof Error ? thrown.message : String(thrown)
+	return redactUrls(raw).trim() || 'Opal rejected this transaction'
 }
 
 export const mapTransactionError = (thrown: unknown, instructions: ReadonlyArray<Instruction>): WorkerError => {
 	if (isOpalInstructionError(thrown, instructions, OPAL_ERROR__ASK_TIME_IN_PAST)) {
-		return new AskTimeInPastError({ message: extractErrorMessage(thrown) })
+		return new AskTimeInPastError({ message: extractSafeProgramErrorMessage(thrown) })
 	}
 	if (isOpalInstructionError(thrown, instructions, OPAL_ERROR__NOT_REVIEWER)) {
 		return new NotReviewerError({ message: 'Only the Question Reviewer can Veto or Overrule it' })
@@ -367,9 +409,9 @@ export const mapTransactionError = (thrown: unknown, instructions: ReadonlyArray
 		return new NotAttesterError({ message: 'Only the Question Attester can post its Answer' })
 	}
 	if (isOpalInstructionError(thrown, instructions)) {
-		return new OpalProgramError({ message: extractErrorMessage(thrown) })
+		return new OpalProgramError({ message: extractSafeProgramErrorMessage(thrown) })
 	}
-	return new InternalWorkerError({ message: extractErrorMessage(thrown) })
+	return toInternalError(thrown)
 }
 
 const extractCustomInstructionError = (
@@ -405,10 +447,10 @@ export const makeLiveSolanaSponsorLayer = (env: Env): Layer.Layer<SolanaSponsorS
 				const keypairBytes = yield* parsePrivateKeyBytesEffect(env.DEMO_PAYER_PRIVATE_KEY)
 				const signer = yield* Effect.tryPromise({
 					try: () => createKeyPairSignerFromBytes(keypairBytes),
-					catch: (thrown) =>
-						new SponsorUnavailableError({
-							message: thrown instanceof Error ? thrown.message : String(thrown),
-						}),
+					catch: (thrown) => {
+						console.error('[opal-demo] sponsor keypair init failed:', thrown)
+						return new SponsorUnavailableError({ message: 'Sponsor wallet keypair is invalid' })
+					},
 				})
 				return { signer, keypairBytes }
 			}),
@@ -416,25 +458,41 @@ export const makeLiveSolanaSponsorLayer = (env: Env): Layer.Layer<SolanaSponsorS
 			Effect.gen(function* () {
 				const rpc = yield* getRpcEffect(env)
 				const clock = yield* Effect.tryPromise({
-					try: () => fetchSysvarClock(rpc, { commitment: 'processed' }),
+					try: () => fetchSysvarClock(rpc, { commitment: 'confirmed' }),
 					catch: toInternalError,
 				})
 				return clock.unixTimestamp
 			}),
-		getSponsorBalances: (owner) =>
+		getSponsorBalances: (owner, feeMint) =>
 			Effect.gen(function* () {
 				const rpc = yield* getRpcEffect(env)
 				return yield* Effect.tryPromise({
 					try: async () => {
-						const ata = await findUsdcAta(owner)
-						const [{ value: solLamports }, maybeToken] = await Promise.all([
-							rpc.getBalance(owner, { commitment: 'confirmed' }).send(),
-							fetchMaybeToken(rpc, ata, { commitment: 'confirmed' }),
-						])
+						if (!feeMint) {
+							const { value: solLamports } = await rpc.getBalance(owner, { commitment: 'confirmed' }).send()
+							return {
+								solLamports,
+								usdcMinorUnits: 0n,
+								usdcAtaExists: false,
+							}
+						}
+						const ata = await findUsdcAta(owner, feeMint)
+						const [ownerAccount, ataAccount] = await fetchEncodedAccounts(rpc, [owner, ata], {
+							commitment: 'confirmed',
+						})
+						const solLamports = ownerAccount.exists ? ownerAccount.lamports : 0n
+						if (!ataAccount.exists) {
+							return {
+								solLamports,
+								usdcMinorUnits: 0n,
+								usdcAtaExists: false,
+							}
+						}
+						const decoded = decodeToken(ataAccount)
 						return {
 							solLamports,
-							usdcMinorUnits: maybeToken.exists ? maybeToken.data.amount : 0n,
-							usdcAtaExists: maybeToken.exists,
+							usdcMinorUnits: decoded.data.amount,
+							usdcAtaExists: true,
 						}
 					},
 					catch: toInternalError,
@@ -451,14 +509,19 @@ export const makeLiveSolanaSponsorLayer = (env: Env): Layer.Layer<SolanaSponsorS
 							findRouteSettingsPda(Route.ReviewedPanel),
 							findRouteSettingsPda(Route.TrustedAttester),
 						])
-						const [configAccount, independentSettings, reviewedSettings, trustedSettings, clock] =
-							await Promise.all([
-								fetchConfig(rpc, configAddress, { commitment: 'confirmed' }),
-								fetchRouteSettings(rpc, independentAddr, { commitment: 'confirmed' }),
-								fetchRouteSettings(rpc, reviewedAddr, { commitment: 'confirmed' }),
-								fetchRouteSettings(rpc, trustedAddr, { commitment: 'confirmed' }),
-								fetchSysvarClock(rpc, { commitment: 'confirmed' }),
-							])
+						const accounts = await fetchEncodedAccounts(
+							rpc,
+							[configAddress, independentAddr, reviewedAddr, trustedAddr, SYSVAR_CLOCK_ADDRESS],
+							{ commitment: 'confirmed' },
+						)
+						assertAccountsExist(accounts)
+						const [configEncoded, independentEncoded, reviewedEncoded, trustedEncoded, clockEncoded] =
+							accounts
+						const configAccount = decodeConfig(configEncoded)
+						const independentSettings = decodeRouteSettings(independentEncoded)
+						const reviewedSettings = decodeRouteSettings(reviewedEncoded)
+						const trustedSettings = decodeRouteSettings(trustedEncoded)
+						const clock = getSysvarClockDecoder().decode(clockEncoded.data)
 						return {
 							config: configAccount.data,
 							routeFees: {

@@ -10,29 +10,26 @@ import {
 	type PanelConfigArgs,
 	type RouteConfigArgs,
 } from '../../../workflow/answer-question/opal-client'
-import { DEMO_DEFAULTS, DEVNET_USDC_MINT, type RouteInput } from './opal'
+import { DEMO_DEFAULTS, type RouteInput } from './opal'
+
+const MAX_I64 = (1n << 63n) - 1n
 
 type PanelInput = {
 	attemptInterval: string | number
 	minimumConfidence: number
-	members: number
-	threshold: number
+	members?: number | null
+	threshold?: number | null
 } | null | undefined
 
 const resolvePanelConfig = (panel: PanelInput, defaultPanelMembers: number): PanelConfigArgs => {
-	if (panel && panel.members !== 0) {
-		return {
-			attemptInterval: BigInt(panel.attemptInterval),
-			minimumConfidence: panel.minimumConfidence,
-			members: panel.members,
-			threshold: panel.threshold,
-		}
-	}
+	const members = panel?.members != null && panel.members !== 0 ? panel.members : defaultPanelMembers
+	const memberCount = Math.max(1, countSelectedSlots(members))
+	const threshold = panel?.threshold != null ? panel.threshold : getMajorityThreshold(memberCount)
 	return {
-		attemptInterval: DEMO_DEFAULTS.attemptInterval,
-		minimumConfidence: DEMO_DEFAULTS.minimumConfidence,
-		members: defaultPanelMembers,
-		threshold: getMajorityThreshold(Math.max(1, countSelectedSlots(defaultPanelMembers))),
+		attemptInterval: panel ? BigInt(panel.attemptInterval) : DEMO_DEFAULTS.attemptInterval,
+		minimumConfidence: panel ? panel.minimumConfidence : DEMO_DEFAULTS.minimumConfidence,
+		members,
+		threshold,
 	}
 }
 
@@ -77,6 +74,9 @@ export const validateDeadlineOffset = (
 			`Deadline must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME} seconds after Ask time`,
 		)
 	}
+	if (askTime + deadlineOffsetSeconds > MAX_I64) {
+		throw new Error('Deadline exceeds maximum supported timestamp')
+	}
 	return askTime + deadlineOffsetSeconds
 }
 
@@ -117,7 +117,7 @@ export const buildCreateQuestionInstructions = async (
 			await getCreateAssociatedTokenIdempotentInstructionAsync({
 				payer: params.payer,
 				owner: params.payer.address,
-				mint: DEVNET_USDC_MINT,
+				mint: params.feeMint,
 			}),
 		)
 	}

@@ -1,3 +1,4 @@
+import { isAddress } from '@solana/kit'
 import {
 	countSelectedSlots,
 	getMajorityThreshold,
@@ -89,6 +90,14 @@ export function QuestionCard({
 
 	const effectiveReviewer = stepConfig.reviewerAddress.trim() || defaultActorAddress
 	const effectiveAttester = stepConfig.attesterAddress.trim() || defaultActorAddress
+	const reviewerInvalid =
+		routeKind === 'ReviewedPanel' && (!effectiveReviewer || !isAddress(effectiveReviewer))
+	const attesterInvalid =
+		routeKind === 'TrustedAttester' && (!effectiveAttester || !isAddress(effectiveAttester))
+	const customReviewerInvalid =
+		routeKind === 'ReviewedPanel' && stepConfig.reviewerAddress.trim() !== '' && reviewerInvalid
+	const customAttesterInvalid =
+		routeKind === 'TrustedAttester' && stepConfig.attesterAddress.trim() !== '' && attesterInvalid
 
 	const sponsorUnavailable = signingMode === 'sponsored' && health !== null && !health.sponsor.available
 	const walletNotConnected = signingMode === 'wallet' && !connectedWalletAddress
@@ -125,8 +134,8 @@ export function QuestionCard({
 		sponsorUnavailable ||
 		walletNotConnected ||
 		specValidationError !== null ||
-		(routeKind === 'ReviewedPanel' && !effectiveReviewer) ||
-		(routeKind === 'TrustedAttester' && !effectiveAttester)
+		reviewerInvalid ||
+		attesterInvalid
 
 	return (
 		<section
@@ -192,7 +201,7 @@ export function QuestionCard({
 							</span>
 							<span className="step-summary-tag">Threshold {activeThreshold}</span>
 							<span className="step-summary-tag">
-								Min confidence {formatConfidenceBps(stepConfig.minimumConfidence)}
+								Minimum confidence {formatConfidenceBps(stepConfig.minimumConfidence)}
 							</span>
 							{stepConfig.attemptIntervalSeconds > 0 && (
 								<span className="step-summary-tag">
@@ -267,6 +276,20 @@ export function QuestionCard({
 				<div className="notice-box error" role="alert">
 					<StrokeIcon name="alert" size={18} />
 					<span>{specValidationError}</span>
+				</div>
+			)}
+
+			{customReviewerInvalid && (
+				<div className="notice-box error" role="alert">
+					<StrokeIcon name="alert" size={18} />
+					<span>Reviewer must be a valid Solana address.</span>
+				</div>
+			)}
+
+			{customAttesterInvalid && (
+				<div className="notice-box error" role="alert">
+					<StrokeIcon name="alert" size={18} />
+					<span>Attester must be a valid Solana address.</span>
 				</div>
 			)}
 

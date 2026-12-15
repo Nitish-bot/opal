@@ -177,6 +177,8 @@ export const sha256HexSchema = z
 	.string()
 	.regex(/^[0-9a-f]{64}$/i, 'Must be a 64-character hex SHA-256 digest')
 
+const MAX_I64 = (1n << 63n) - 1n
+
 const nonNegativeIntegerStringOrNumber = z.union([
 	z.number().int().nonnegative(),
 	z.string().regex(/^\d+$/),
@@ -188,14 +190,21 @@ export const panelConfigInputSchema = z.object({
 		return v >= MIN_ATTEMPT_INTERVAL && v <= MAX_ATTEMPT_INTERVAL
 	}, `attemptInterval must be from ${MIN_ATTEMPT_INTERVAL} to ${MAX_ATTEMPT_INTERVAL}`),
 	minimumConfidence: z.number().int().min(MIN_MINIMUM_CONFIDENCE).max(MAX_MINIMUM_CONFIDENCE),
-	members: z.number().int().positive().refine((mask) => {
-		let count = 0
-		for (let i = 0; i < 32; i++) {
-			if (((mask >>> i) & 1) !== 0) count++
-		}
-		return count >= 1 && count <= MAX_PANEL_MEMBERS
-	}, `members must select 1 to ${MAX_PANEL_MEMBERS} slots`),
-	threshold: z.number().int().min(1).max(MAX_PANEL_MEMBERS),
+	members: z
+		.number()
+		.int()
+		.positive()
+		.max(0xffff_ffff)
+		.refine((mask) => {
+			let count = 0
+			for (let i = 0; i < 32; i++) {
+				if (((mask >>> i) & 1) !== 0) count++
+			}
+			return count >= 1 && count <= MAX_PANEL_MEMBERS
+		}, `members must select 1 to ${MAX_PANEL_MEMBERS} slots`)
+		.nullable()
+		.optional(),
+	threshold: z.number().int().min(1).max(MAX_PANEL_MEMBERS).nullable().optional(),
 })
 
 export const routeInputSchema = z.discriminatedUnion('kind', [
@@ -226,23 +235,37 @@ export const uploadSpecRequestSchema = z.object({
 	turnstileToken: z.string().optional(),
 })
 
-export const createQuestionRequestSchema = z.object({
-	specification: z.object({
-		arweaveTxId: arweaveTxIdSchema,
-		length: z.number().int().min(MIN_SPECIFICATION_LENGTH).max(MAX_SPECIFICATION_LENGTH),
-		sha256Hex: sha256HexSchema,
-	}),
-	outcomeCount: z.number().int().min(MIN_OUTCOME_COUNT).max(MAX_OUTCOME_COUNT),
-	askTime: nonNegativeIntegerStringOrNumber.optional(),
-	deadlineOffsetSeconds: nonNegativeIntegerStringOrNumber
-		.refine((value) => {
-			const v = BigInt(value)
-			return v >= MIN_DEADLINE_AFTER_ASK_TIME && v <= MAX_DEADLINE_AFTER_ASK_TIME
-		}, `deadlineOffsetSeconds must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME}`)
-		.optional(),
-	route: routeInputSchema,
-	turnstileToken: z.string().optional(),
-})
+export const createQuestionRequestSchema = z
+	.object({
+		specification: z.object({
+			arweaveTxId: arweaveTxIdSchema,
+			length: z.number().int().min(MIN_SPECIFICATION_LENGTH).max(MAX_SPECIFICATION_LENGTH),
+			sha256Hex: sha256HexSchema,
+		}),
+		outcomeCount: z.number().int().min(MIN_OUTCOME_COUNT).max(MAX_OUTCOME_COUNT),
+		askTime: nonNegativeIntegerStringOrNumber
+			.refine((value) => BigInt(value) <= MAX_I64, 'askTime exceeds i64 maximum')
+			.optional(),
+		deadlineOffsetSeconds: nonNegativeIntegerStringOrNumber
+			.refine((value) => {
+				const v = BigInt(value)
+				return v >= MIN_DEADLINE_AFTER_ASK_TIME && v <= MAX_DEADLINE_AFTER_ASK_TIME
+			}, `deadlineOffsetSeconds must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME}`)
+			.optional(),
+		route: routeInputSchema,
+		turnstileToken: z.string().optional(),
+	})
+	.superRefine((data, ctx) => {
+		if (data.askTime !== undefined && data.deadlineOffsetSeconds !== undefined) {
+			if (BigInt(data.askTime) + BigInt(data.deadlineOffsetSeconds) > MAX_I64) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ['deadlineOffsetSeconds'],
+					message: 'askTime + deadlineOffsetSeconds exceeds i64 maximum',
+				})
+			}
+		}
+	})
 
 export const requestAttemptRequestSchema = z.object({
 	question: solanaAddressSchema,

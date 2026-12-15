@@ -6,7 +6,9 @@
  * Run from `demo/` with Bun:
  *   bun run scripts/upload-presets.ts [--keypair <path>]
  */
-import { join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { generateKeyPair } from '@solana/kit'
 import {
@@ -31,7 +33,7 @@ const { values: options } = parseArgs({
 
 const loadKeypairBytes = async (): Promise<Uint8Array> => {
 	if (options.keypair) {
-		const bytes = new Uint8Array(await Bun.file(options.keypair).json())
+		const bytes = new Uint8Array(JSON.parse(readFileSync(options.keypair, 'utf8')))
 		if (bytes.length !== 64) {
 			throw new Error(`Expected 64-byte Solana keypair, got ${bytes.length} bytes`)
 		}
@@ -69,12 +71,12 @@ const waitUntilServed = async (txId: string, expected: Uint8Array): Promise<stri
 				return gateway
 			}
 		}
-		await Bun.sleep(GATEWAY_POLL_MS)
+		await new Promise((resolve) => setTimeout(resolve, GATEWAY_POLL_MS))
 	}
 	throw new Error(`No gateway served ${txId} within ${GATEWAY_TIMEOUT_MS / 60_000} minutes`)
 }
 
-const manifestPath = join(import.meta.dir, '..', 'src', 'shared', 'presets-manifest.json')
+const manifestPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'shared', 'presets-manifest.json')
 const keypairBytes = await loadKeypairBytes()
 
 const manifest = {} as PresetsManifest
@@ -98,5 +100,5 @@ for (const id of PRESET_IDS) {
 	}
 }
 
-await Bun.write(manifestPath, `${JSON.stringify(manifest, null, '\t')}\n`)
+writeFileSync(manifestPath, `${JSON.stringify(manifest, null, '\t')}\n`)
 console.log(`Updated ${manifestPath}`)

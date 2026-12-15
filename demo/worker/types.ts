@@ -21,7 +21,11 @@ export interface Env {
 	ARWEAVE_GATEWAYS: string
 	MAX_QUESTIONS_PER_HOUR: string
 	MAX_ATTEMPTS_PER_HOUR: string
+	MAX_ATTEMPTS_PER_DAY?: string
 	MAX_QUESTIONS_PER_DAY: string
+	MAX_UPLOADS_PER_DAY?: string
 	MAX_ACTIONS_PER_HOUR?: string
 	MAX_ACTIONS_PER_DAY?: string
+	MAX_RPC_PER_MINUTE?: string
+	MAX_RPC_PER_DAY?: string
 }

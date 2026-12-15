@@ -92,6 +92,7 @@ import {
 	type WorkerError,
 } from '../../worker/errors'
 import { handleRequestWithLayer } from '../../worker/index'
+import type { RateLimitBucket } from '../../worker/rate-limiter-do'
 import {
 	ArweaveService,
 	type ArweaveServiceShape,
@@ -295,7 +296,7 @@ export class LiteSvmWorld {
 	readonly txBySig = new Map<Signature, RecordedTx>()
 	readonly arweaveStore = new Map<string, ArweaveEntry>()
 
-	private readonly rateLimitStore = new Map<string, ReadonlyArray<number>>()
+	private readonly rateLimitStore = new Map<string, Array<RateLimitBucket>>()
 	private healthFailureMessage: string | null = null
 	private nextSponsorError: WorkerError | null = null
 	private turnstileFailureMessage: string | null = null
@@ -936,9 +937,13 @@ export class LiteSvmWorld {
 			ARWEAVE_GATEWAYS: `${PRIMARY_ARWEAVE_GATEWAY},${SECONDARY_ARWEAVE_GATEWAY}`,
 			MAX_QUESTIONS_PER_HOUR: '100',
 			MAX_ATTEMPTS_PER_HOUR: '100',
+			MAX_ATTEMPTS_PER_DAY: '500',
 			MAX_QUESTIONS_PER_DAY: '500',
+			MAX_UPLOADS_PER_DAY: '500',
 			MAX_ACTIONS_PER_HOUR: '100',
 			MAX_ACTIONS_PER_DAY: '500',
+			MAX_RPC_PER_MINUTE: '1000',
+			MAX_RPC_PER_DAY: '50000',
 			...overrides.env,
 		}
 
@@ -983,12 +988,19 @@ export class LiteSvmWorld {
 					keypairBytes: this.sponsorKeypairBytes,
 				}),
 			getClusterTime: () => Effect.sync(() => this.svm.getClock().unixTimestamp),
-			getSponsorBalances: (owner) =>
+			getSponsorBalances: (owner, feeMint) =>
 				Effect.tryPromise({
 					try: async () => {
-						const ata = await findUsdcAta(owner)
-						const ataAccount = this.svm.getAccount(ata)
 						const solLamports = this.svm.getBalance(owner) ?? 0n
+						if (!feeMint) {
+							return {
+								solLamports,
+								usdcMinorUnits: 0n,
+								usdcAtaExists: false,
+							}
+						}
+						const ata = await findUsdcAta(owner, feeMint)
+						const ataAccount = this.svm.getAccount(ata)
 						const usdcMinorUnits = ataAccount.exists ? tokenDecoder.decode(ataAccount.data).amount : 0n
 						return {
 							solLamports,
@@ -1113,21 +1125,30 @@ export const installFetchShim = (world: LiteSvmWorld): (() => void) => {
 					: input.url
 		const url = new URL(rawUrl, 'http://localhost:3000')
 		if (url.pathname.startsWith('/api/')) {
+			const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
+			const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+			if (method !== 'GET' && method !== 'HEAD' && !headers.has('origin')) {
+				headers.set('origin', url.origin)
+			}
 			const request =
 				input instanceof Request
 					? new Request(url.toString(), {
-							method: input.method,
-							headers: input.headers,
+							method,
+							headers,
 							body:
-								input.method === 'GET' || input.method === 'HEAD'
+								method === 'GET' || method === 'HEAD'
 									? undefined
 									: await input.clone().arrayBuffer(),
 						})
 					: new Request(url.toString(), {
 							method: init?.method,
-							headers: init?.headers,
+							headers,
 							body: init?.body,
 						})
+			if (!request.headers.has('origin') && headers.has('origin')) {
+				// happy-dom strips `Origin` as a Fetch forbidden header when constructing `Request`.
+				Object.defineProperty(request, 'headers', { value: headers, configurable: true })
+			}
 			return handleRequestWithLayer(request, layer)
 		}
 		return originalFetch(input, init)

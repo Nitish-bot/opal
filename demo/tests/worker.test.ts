@@ -1,7 +1,7 @@
 import { address, getAddressDecoder, type Signature } from '@solana/kit'
 import { Clock, Effect, Layer } from 'effect'
 import { TestClock } from 'effect/testing'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
 	MAX_DEADLINE_AFTER_ASK_TIME,
 	MAX_SPECIFICATION_LENGTH,
@@ -17,27 +17,48 @@ import type { RateLimiterState, RateLimiterTransaction } from '../worker/rate-li
 import {
 	makeDurableObjectRateLimitStoreLayer,
 	makeInMemoryRateLimitStoreLayer,
+	makeLiveArweaveLayer,
+	makeLiveSolanaSponsorLayer,
+	SolanaSponsorService,
 	type WorkerServices,
 } from '../worker/services'
 import type { DurableObjectNamespaceBinding } from '../worker/types'
-import { LiteSvmWorld, SECONDARY_ARWEAVE_GATEWAY } from './helpers/litesvm-world'
+import { LiteSvmWorld, PRIMARY_ARWEAVE_GATEWAY, SECONDARY_ARWEAVE_GATEWAY } from './helpers/litesvm-world'
 
 const BASE_URL = 'https://demo.opalhq.xyz'
 const TEST_TX_ID = 'a'.repeat(43)
 const otherAddress = () => getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))
 
-const postJson = (path: string, body: unknown, layer: Layer.Layer<WorkerServices>, ip = '198.51.100.1') =>
-	handleRequestWithLayer(
+const postJson = (
+	path: string,
+	body: unknown,
+	layer: Layer.Layer<WorkerServices>,
+	ip = '198.51.100.1',
+	extraHeaders?: Record<string, string | undefined>,
+) => {
+	const headers = new Headers({
+		'content-type': 'application/json',
+		origin: BASE_URL,
+		'CF-Connecting-IP': ip,
+	})
+	if (extraHeaders) {
+		for (const [key, value] of Object.entries(extraHeaders)) {
+			if (value === undefined) {
+				headers.delete(key)
+			} else {
+				headers.set(key, value)
+			}
+		}
+	}
+	return handleRequestWithLayer(
 		new Request(`${BASE_URL}${path}`, {
 			method: 'POST',
-			headers: {
-				'content-type': 'application/json',
-				'CF-Connecting-IP': ip,
-			},
-			body: JSON.stringify(body),
+			headers,
+			body: typeof body === 'string' ? body : JSON.stringify(body),
 		}),
 		layer,
 	)
+}
 
 const getReq = (path: string, layer: Layer.Layer<WorkerServices>) =>
 	handleRequestWithLayer(new Request(`${BASE_URL}${path}`), layer)
@@ -411,18 +432,30 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		expect(badDeadlineHigh.status).toBe(400)
 
 		// Retries real Opal AskTimeInPastError up to 3 times -> 200
+		const baseLayer = world.makeWorkerLayer()
+		let healthReads = 0
 		let clockReads = 0
+		const nextMockClusterTime = () => {
+			clockReads += 1
+			const realTime = world.getClusterTime()
+			return clockReads <= 2 ? realTime - 10n : realTime
+		}
 		const retryLayer = world.makeWorkerLayer({
 			sponsor: {
-				getClusterTime: () => {
-					clockReads += 1
-					const realTime = world.getClusterTime()
-					return Effect.succeed(clockReads <= 2 ? realTime - 10n : realTime)
+				fetchHealthAccounts: () => {
+					healthReads += 1
+					return Effect.gen(function* () {
+						const baseSponsor = yield* SolanaSponsorService
+						const health = yield* baseSponsor.fetchHealthAccounts()
+						return { ...health, clusterTime: nextMockClusterTime() }
+					}).pipe(Effect.provide(baseLayer))
 				},
+				getClusterTime: () => Effect.sync(nextMockClusterTime),
 			},
 		})
 		const retryRes = await postJson('/api/sponsor/create-question', validCreateBody(), retryLayer)
 		expect(retryRes.status).toBe(200)
+		expect(healthReads).toBe(1)
 		expect(clockReads).toBeGreaterThanOrEqual(3)
 
 		// Readiness timeout still returns 200 with question + ready: false + creatorToken (CodeRabbit #9)
@@ -848,5 +881,333 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		const opalRes = await postJson('/api/sponsor/create-question', validCreateBody(), opalLayer)
 		expect(opalRes.status).toBe(200)
 		expect(opalSendCalls).toBe(2)
+	})
+
+	it('/api/rpc enforces Origin, Content-Type, body size, batch size, and weighted per-IP/global rate limits', async () => {
+		const world = await LiteSvmWorld.create()
+		const layer = world.makeWorkerLayer()
+		const rpcReq = { jsonrpc: '2.0', id: 1, method: 'getSlot', params: [] }
+
+		const missingOrigin = await postJson('/api/rpc', rpcReq, layer, '198.51.100.1', { origin: undefined })
+		expect(missingOrigin.status).toBe(403)
+		expect(((await missingOrigin.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+
+		const crossOrigin = await postJson('/api/rpc', rpcReq, layer, '198.51.100.1', {
+			origin: 'https://evil.example',
+		})
+		expect(crossOrigin.status).toBe(403)
+		expect(((await crossOrigin.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+
+		const badContentType = await postJson('/api/rpc', rpcReq, layer, '198.51.100.1', {
+			'content-type': 'text/plain',
+		})
+		expect(badContentType.status).toBe(415)
+		expect(((await badContentType.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+
+		const hugeRpcBody = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSlot', params: ['x'.repeat(256 * 1024)] })
+		const tooLarge = await postJson('/api/rpc', hugeRpcBody, layer)
+		expect(tooLarge.status).toBe(413)
+		expect(((await tooLarge.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+
+		const batch11 = Array.from({ length: 11 }, (_, i) => ({ jsonrpc: '2.0', id: i + 1, method: 'getSlot', params: [] }))
+		const batchTooBig = await postJson('/api/rpc', batch11, layer)
+		expect(batchTooBig.status).toBe(400)
+		expect(((await batchTooBig.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+
+		const rlLayer = world.makeWorkerLayer({
+			env: { MAX_RPC_PER_MINUTE: '5', MAX_RPC_PER_DAY: '7' },
+			rateLimitLayer: makeInMemoryRateLimitStoreLayer(),
+		})
+		const makeBatch = (n: number) =>
+			Array.from({ length: n }, (_, i) => ({ jsonrpc: '2.0', id: i + 1, method: 'getSlot', params: [] }))
+
+		await runWithTestClock(
+			(clockLayer) =>
+				Effect.gen(function* () {
+					const ip1 = '198.51.100.120'
+					const ip2 = '198.51.100.121'
+
+					const r1 = yield* Effect.promise(() => postJson('/api/rpc', makeBatch(3), clockLayer, ip1))
+					expect(r1.status).toBe(200)
+
+					const blockedMin = yield* Effect.promise(() => postJson('/api/rpc', makeBatch(3), clockLayer, ip1))
+					expect(blockedMin.status).toBe(429)
+					expect(((yield* Effect.promise(() => blockedMin.json())) as ApiErrorResponse).error.code).toBe('RATE_LIMITED')
+
+					const r2 = yield* Effect.promise(() => postJson('/api/rpc', makeBatch(2), clockLayer, ip1))
+					expect(r2.status).toBe(200)
+
+					yield* TestClock.adjust('1 minute')
+					const r3 = yield* Effect.promise(() => postJson('/api/rpc', makeBatch(2), clockLayer, ip1))
+					expect(r3.status).toBe(200)
+
+					const blockedDay = yield* Effect.promise(() => postJson('/api/rpc', rpcReq, clockLayer, ip2))
+					expect(blockedDay.status).toBe(429)
+					expect(((yield* Effect.promise(() => blockedDay.json())) as ApiErrorResponse).error.code).toBe('RATE_LIMITED')
+
+					yield* TestClock.adjust('24 hours')
+					const afterDay = yield* Effect.promise(() => postJson('/api/rpc', makeBatch(2), clockLayer, ip2))
+					expect(afterDay.status).toBe(200)
+				}),
+			rlLayer,
+		)
+	})
+
+	it('/api/sponsor/* and /api/upload-spec reject non-JSON Content-Type, cross-origin Origin, and oversized bodies', async () => {
+		const world = await LiteSvmWorld.create()
+		const layer = world.makeWorkerLayer()
+		const spec = PRESETS['world-cup-2026'].specification
+		const txAddr = otherAddress()
+
+		const endpoints: ReadonlyArray<[string, unknown]> = [
+			['/api/upload-spec', { specification: spec }],
+			['/api/sponsor/create-question', validCreateBody()],
+			['/api/sponsor/request-attempt', { question: txAddr }],
+			['/api/sponsor/veto', { question: txAddr, creatorToken: 'tok' }],
+			['/api/sponsor/overrule', { question: txAddr, outcome: 0, creatorToken: 'tok' }],
+			['/api/sponsor/attest', { question: txAddr, answer: { kind: 'Void' }, creatorToken: 'tok' }],
+			['/api/sponsor/finalize', { question: txAddr }],
+			['/api/sponsor/void-after-deadline', { question: txAddr }],
+		]
+
+		for (const [path, body] of endpoints) {
+			const badType = await postJson(path, body, layer, '198.51.100.1', { 'content-type': 'text/plain' })
+			expect(badType.status).toBe(415)
+			expect(((await badType.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+
+			const badOrigin = await postJson(path, body, layer, '198.51.100.1', { origin: 'https://evil.example' })
+			expect(badOrigin.status).toBe(403)
+			expect(((await badOrigin.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+		}
+
+		const over32KiB = await postJson(
+			'/api/sponsor/create-question',
+			JSON.stringify({ pad: 'x'.repeat(32 * 1024) }),
+			layer,
+		)
+		expect(over32KiB.status).toBe(413)
+		expect(((await over32KiB.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+
+		const over256KiB = await postJson(
+			'/api/upload-spec',
+			JSON.stringify({ pad: 'x'.repeat(256 * 1024) }),
+			layer,
+		)
+		expect(over256KiB.status).toBe(413)
+		expect(((await over256KiB.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+	})
+
+	it('enforces global daily caps MAX_ATTEMPTS_PER_DAY and MAX_UPLOADS_PER_DAY with TestClock', async () => {
+		const world = await LiteSvmWorld.create()
+		const createRes = await postJson('/api/sponsor/create-question', validCreateBody(), world.makeWorkerLayer())
+		expect(createRes.status).toBe(200)
+		const { question } = (await createRes.json()) as { question: string }
+
+		const attemptLayer = world.makeWorkerLayer({
+			env: { MAX_ATTEMPTS_PER_HOUR: '1', MAX_ATTEMPTS_PER_DAY: '2' },
+			rateLimitLayer: makeInMemoryRateLimitStoreLayer(),
+		})
+		await runWithTestClock(
+			(clockLayer) =>
+				Effect.gen(function* () {
+					const ip1 = '198.51.100.130'
+					const ip2 = '198.51.100.131'
+
+					expect((yield* Effect.promise(() => postJson('/api/sponsor/request-attempt', { question }, clockLayer, ip1))).status).toBe(200)
+					expect((yield* Effect.promise(() => postJson('/api/sponsor/request-attempt', { question }, clockLayer, ip1))).status).toBe(429)
+
+					world.advanceTime(61n)
+					yield* TestClock.adjust('1 hour')
+					expect((yield* Effect.promise(() => postJson('/api/sponsor/request-attempt', { question }, clockLayer, ip1))).status).toBe(200)
+
+					const dailyBlocked = yield* Effect.promise(() =>
+						postJson('/api/sponsor/request-attempt', { question }, clockLayer, ip2),
+					)
+					expect(dailyBlocked.status).toBe(429)
+					expect(((yield* Effect.promise(() => dailyBlocked.json())) as ApiErrorResponse).error.code).toBe('RATE_LIMITED')
+
+					world.advanceTime(61n)
+					yield* TestClock.adjust('24 hours')
+					expect((yield* Effect.promise(() => postJson('/api/sponsor/request-attempt', { question }, clockLayer, ip2))).status).toBe(200)
+				}),
+			attemptLayer,
+		)
+
+		const spec = PRESETS['world-cup-2026'].specification
+		const uploadLayer = world.makeWorkerLayer({
+			env: { MAX_QUESTIONS_PER_HOUR: '1', MAX_UPLOADS_PER_DAY: '21' },
+			rateLimitLayer: makeInMemoryRateLimitStoreLayer(),
+		})
+		await runWithTestClock(
+			(clockLayer) =>
+				Effect.gen(function* () {
+					const ip1 = '198.51.100.140'
+					const ip2 = '198.51.100.141'
+
+					for (let i = 0; i < 20; i++) {
+						expect((yield* Effect.promise(() => postJson('/api/upload-spec', { specification: spec }, clockLayer, ip1))).status).toBe(200)
+					}
+					expect((yield* Effect.promise(() => postJson('/api/upload-spec', { specification: spec }, clockLayer, ip1))).status).toBe(429)
+
+					yield* TestClock.adjust('1 hour')
+					expect((yield* Effect.promise(() => postJson('/api/upload-spec', { specification: spec }, clockLayer, ip1))).status).toBe(200)
+
+					const dailyBlocked = yield* Effect.promise(() =>
+						postJson('/api/upload-spec', { specification: spec }, clockLayer, ip2),
+					)
+					expect(dailyBlocked.status).toBe(429)
+					expect(((yield* Effect.promise(() => dailyBlocked.json())) as ApiErrorResponse).error.code).toBe('RATE_LIMITED')
+
+					yield* TestClock.adjust('24 hours')
+					expect((yield* Effect.promise(() => postJson('/api/upload-spec', { specification: spec }, clockLayer, ip2))).status).toBe(200)
+				}),
+			uploadLayer,
+		)
+	})
+
+	it('GET /api/spec/:txId cancels unbounded streams exceeding MAX_SPECIFICATION_LENGTH early and returns 502', async () => {
+		const world = await LiteSvmWorld.create()
+		const liveArweaveWorkerLayer = Layer.mergeAll(
+			world.makeWorkerLayer({ env: { ARWEAVE_GATEWAYS: PRIMARY_ARWEAVE_GATEWAY } }),
+			makeLiveArweaveLayer(),
+		)
+
+		const originalFetch = globalThis.fetch
+		let pullCount = 0
+		let cancelled = false
+		globalThis.fetch = async () => {
+			const stream = new ReadableStream<Uint8Array>({
+				pull(controller) {
+					pullCount += 1
+					controller.enqueue(new Uint8Array(1024).fill(0x61))
+				},
+				cancel() {
+					cancelled = true
+				},
+			})
+			return new Response(stream, { status: 200 })
+		}
+
+		try {
+			const res = await getReq(`/api/spec/${TEST_TX_ID}`, liveArweaveWorkerLayer)
+			expect(res.status).toBe(502)
+			expect(((await res.json()) as ApiErrorResponse).error.code).toBe('GATEWAY_UNAVAILABLE')
+			expect(cancelled).toBe(true)
+			expect(pullCount).toBeLessThanOrEqual(6)
+		} finally {
+			globalThis.fetch = originalFetch
+		}
+	})
+
+	it('sanitizes internal 500 errors and unhandled defects without leaking upstream URLs or API keys', async () => {
+		const world = await LiteSvmWorld.create()
+		const secretRpcUrl = 'https://devnet.helius-rpc.com/?api-key=TOP_SECRET_KEY'
+		const liveSponsorLayer = Layer.mergeAll(
+			world.makeWorkerLayer({ env: { DEVNET_RPC_URL: secretRpcUrl } }),
+			makeLiveSolanaSponsorLayer({
+				DEVNET_RPC_URL: secretRpcUrl,
+				DEMO_PAYER_PRIVATE_KEY: 'unused',
+				ARWEAVE_GATEWAYS: PRIMARY_ARWEAVE_GATEWAY,
+				MAX_QUESTIONS_PER_HOUR: '100',
+				MAX_ATTEMPTS_PER_HOUR: '100',
+				MAX_QUESTIONS_PER_DAY: '500',
+			}),
+		)
+		const defectLayer = world.makeWorkerLayer({
+			sponsor: {
+				fetchHealthAccounts: () => Effect.die(new Error(`boom ${secretRpcUrl}`)),
+			},
+		})
+
+		const originalFetch = globalThis.fetch
+		const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+		globalThis.fetch = async () => {
+			throw new Error(`fetch failed calling ${secretRpcUrl}`)
+		}
+
+		try {
+			const res = await getReq('/api/health', liveSponsorLayer)
+			expect(res.status).toBe(500)
+			const rawText = await res.text()
+			expect(rawText).not.toContain('TOP_SECRET_KEY')
+			expect(JSON.parse(rawText) as ApiErrorResponse).toEqual({
+				error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+			})
+
+			const defectRes = await getReq('/api/health', defectLayer)
+			expect(defectRes.status).toBe(500)
+			const defectText = await defectRes.text()
+			expect(defectText).not.toContain('TOP_SECRET_KEY')
+			expect(JSON.parse(defectText) as ApiErrorResponse).toEqual({
+				error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+			})
+		} finally {
+			consoleErrorSpy.mockRestore()
+			globalThis.fetch = originalFetch
+		}
+	})
+
+	it('validates panel.members bitmask bounds and i64 askTime/deadline bounds', async () => {
+		const world = await LiteSvmWorld.create()
+		const layer = world.makeWorkerLayer()
+
+		// null members -> 200
+		const nullMembersRes = await postJson(
+			'/api/sponsor/create-question',
+			validCreateBody({
+				route: {
+					kind: 'IndependentPanel',
+					panel: { attemptInterval: 0, minimumConfidence: 6700, members: null, threshold: null },
+				},
+			}),
+			layer,
+		)
+		expect(nullMembersRes.status).toBe(200)
+
+		// slot 31 (0x80000000 = 2147483648) passes schema validation (Opal rejects inactive slot 31 with OPAL_ERROR, not BAD_REQUEST)
+		const slot31Res = await postJson(
+			'/api/sponsor/create-question',
+			validCreateBody({
+				route: {
+					kind: 'IndependentPanel',
+					panel: { attemptInterval: 0, minimumConfidence: 6700, members: 2147483648, threshold: 1 },
+				},
+			}),
+			layer,
+		)
+		expect(slot31Res.status).toBe(400)
+		expect(((await slot31Res.json()) as ApiErrorResponse).error.code).toBe('OPAL_ERROR')
+
+		// > 0xffffffff -> 400 BAD_REQUEST
+		const overU32Res = await postJson(
+			'/api/sponsor/create-question',
+			validCreateBody({
+				route: {
+					kind: 'IndependentPanel',
+					panel: { attemptInterval: 0, minimumConfidence: 6700, members: 0x1_0000_0000, threshold: 1 },
+				},
+			}),
+			layer,
+		)
+		expect(overU32Res.status).toBe(400)
+		expect(((await overU32Res.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+
+		// askTime > MAX_I64 -> 400 BAD_REQUEST
+		const askOverMaxI64 = await postJson(
+			'/api/sponsor/create-question',
+			validCreateBody({ askTime: '9223372036854775808' }),
+			layer,
+		)
+		expect(askOverMaxI64.status).toBe(400)
+		expect(((await askOverMaxI64.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+
+		// askTime + deadlineOffsetSeconds > MAX_I64 -> 400 BAD_REQUEST
+		const deadlineSumOverMaxI64 = await postJson(
+			'/api/sponsor/create-question',
+			validCreateBody({ askTime: '9223372036854775800', deadlineOffsetSeconds: 120 }),
+			layer,
+		)
+		expect(deadlineSumOverMaxI64.status).toBe(400)
+		expect(((await deadlineSumOverMaxI64.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
 	})
 })

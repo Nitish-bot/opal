@@ -1,10 +1,13 @@
 import { isAddress } from '@solana/kit'
+import { useEffect, useState } from 'react'
 import {
 	getMajorityThreshold,
 	isSlotSelected,
 } from '../../../workflow/answer-question/opal'
 import {
 	MAX_ATTEMPT_INTERVAL,
+	MAX_DEADLINE_AFTER_ASK_TIME,
+	MAX_MINIMUM_CONFIDENCE,
 	MAX_OUTCOME_COUNT,
 	MAX_PANEL_MEMBERS,
 	MAX_REVIEW_WINDOW,
@@ -23,7 +26,7 @@ import {
 	truncateAddress,
 } from '../lib/types'
 import { useDialogFocus } from '../lib/useDialogFocus'
-import { formatConfidenceBps } from '../shared/opal'
+import { DEMO_DEFAULTS, formatConfidenceBps } from '../shared/opal'
 import {
 	draftToSpecification,
 	PRESETS,
@@ -48,6 +51,14 @@ type CustomizeDrawerProps = {
 	onResetDefaults: () => void
 }
 
+const clampInt = (raw: string, min: number, max: number, fallback: number): number => {
+	const trimmed = raw.trim()
+	if (trimmed === '') return fallback
+	const n = Number(trimmed)
+	if (!Number.isFinite(n)) return fallback
+	return Math.max(min, Math.min(max, Math.trunc(n)))
+}
+
 export function CustomizeDrawer({
 	open,
 	onClose,
@@ -63,6 +74,26 @@ export function CustomizeDrawer({
 	onResetDefaults,
 }: CustomizeDrawerProps) {
 	const panelRef = useDialogFocus(open, onClose)
+	const [attemptIntervalText, setAttemptIntervalText] = useState(() =>
+		String(stepConfig.attemptIntervalSeconds),
+	)
+	const [reviewWindowText, setReviewWindowText] = useState(() =>
+		String(stepConfig.reviewWindowSeconds),
+	)
+	const [deadlineText, setDeadlineText] = useState(() =>
+		String(stepConfig.deadlineOffsetSeconds),
+	)
+
+	useEffect(() => {
+		setAttemptIntervalText(String(stepConfig.attemptIntervalSeconds))
+		setReviewWindowText(String(stepConfig.reviewWindowSeconds))
+		setDeadlineText(String(stepConfig.deadlineOffsetSeconds))
+	}, [
+		open,
+		stepConfig.attemptIntervalSeconds,
+		stepConfig.reviewWindowSeconds,
+		stepConfig.deadlineOffsetSeconds,
+	])
 
 	if (!open) return null
 
@@ -81,7 +112,8 @@ export function CustomizeDrawer({
 
 	const toggleMemberSlot = (slot: number) => {
 		const currentlyOn = isSlotSelected(currentMask, slot)
-		let nextMask = currentlyOn ? currentMask & ~(1 << slot) : currentMask | (1 << slot)
+		const bit = (1 << slot) >>> 0
+		const nextMask = (currentlyOn ? currentMask & ~bit : currentMask | bit) >>> 0
 		const nextCount = panelMembers.filter((m) => isSlotSelected(nextMask, m.slot)).length
 		if (nextCount < 1 || nextCount > MAX_PANEL_MEMBERS) return
 		const nextMin = getMajorityThreshold(nextCount)
@@ -382,7 +414,7 @@ export function CustomizeDrawer({
 									id="min-confidence-range"
 									type="range"
 									min={MIN_MINIMUM_CONFIDENCE}
-									max={10000}
+									max={MAX_MINIMUM_CONFIDENCE}
 									step={100}
 									value={stepConfig.minimumConfidence}
 									onChange={(event) =>
@@ -406,9 +438,10 @@ export function CustomizeDrawer({
 											type="button"
 											className="chip-btn"
 											aria-pressed={stepConfig.attemptIntervalSeconds === val}
-											onClick={() =>
+											onClick={() => {
+												setAttemptIntervalText(String(val))
 												onChangeStepConfig({ ...stepConfig, attemptIntervalSeconds: val })
-											}
+											}}
 										>
 											{val === 0 ? '0s' : val === 60 ? '60s' : '12h'}
 										</button>
@@ -420,13 +453,32 @@ export function CustomizeDrawer({
 										style={{ width: '8rem' }}
 										min={Number(MIN_ATTEMPT_INTERVAL)}
 										max={Number(MAX_ATTEMPT_INTERVAL)}
-										value={stepConfig.attemptIntervalSeconds}
+										step={1}
+										value={attemptIntervalText}
 										onChange={(event) => {
-											const parsed = Math.max(
+											const raw = event.target.value
+											setAttemptIntervalText(raw)
+											if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+												onChangeStepConfig({
+													...stepConfig,
+													attemptIntervalSeconds: clampInt(
+														raw,
+														Number(MIN_ATTEMPT_INTERVAL),
+														Number(MAX_ATTEMPT_INTERVAL),
+														Number(DEMO_DEFAULTS.attemptInterval),
+													),
+												})
+											}
+										}}
+										onBlur={() => {
+											const normalized = clampInt(
+												attemptIntervalText,
 												Number(MIN_ATTEMPT_INTERVAL),
-												Math.min(Number(MAX_ATTEMPT_INTERVAL), Number(event.target.value) || 0),
+												Number(MAX_ATTEMPT_INTERVAL),
+												Number(DEMO_DEFAULTS.attemptInterval),
 											)
-											onChangeStepConfig({ ...stepConfig, attemptIntervalSeconds: parsed })
+											setAttemptIntervalText(String(normalized))
+											onChangeStepConfig({ ...stepConfig, attemptIntervalSeconds: normalized })
 										}}
 									/>
 								</div>
@@ -449,9 +501,10 @@ export function CustomizeDrawer({
 											type="button"
 											className="chip-btn"
 											aria-pressed={stepConfig.reviewWindowSeconds === val}
-											onClick={() =>
+											onClick={() => {
+												setReviewWindowText(String(val))
 												onChangeStepConfig({ ...stepConfig, reviewWindowSeconds: val })
-											}
+											}}
 										>
 											{val < 60 ? `${val}s` : `${val / 60}m`}
 										</button>
@@ -463,13 +516,32 @@ export function CustomizeDrawer({
 										style={{ width: '8rem' }}
 										min={Number(MIN_REVIEW_WINDOW)}
 										max={Number(MAX_REVIEW_WINDOW)}
-										value={stepConfig.reviewWindowSeconds}
+										step={1}
+										value={reviewWindowText}
 										onChange={(event) => {
-											const parsed = Math.max(
+											const raw = event.target.value
+											setReviewWindowText(raw)
+											if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+												onChangeStepConfig({
+													...stepConfig,
+													reviewWindowSeconds: clampInt(
+														raw,
+														Number(MIN_REVIEW_WINDOW),
+														Number(MAX_REVIEW_WINDOW),
+														Number(DEMO_DEFAULTS.reviewWindow),
+													),
+												})
+											}
+										}}
+										onBlur={() => {
+											const normalized = clampInt(
+												reviewWindowText,
 												Number(MIN_REVIEW_WINDOW),
-												Math.min(Number(MAX_REVIEW_WINDOW), Number(event.target.value) || 0),
+												Number(MAX_REVIEW_WINDOW),
+												Number(DEMO_DEFAULTS.reviewWindow),
 											)
-											onChangeStepConfig({ ...stepConfig, reviewWindowSeconds: parsed })
+											setReviewWindowText(String(normalized))
+											onChangeStepConfig({ ...stepConfig, reviewWindowSeconds: normalized })
 										}}
 									/>
 								</div>
@@ -553,7 +625,7 @@ export function CustomizeDrawer({
 					<div className="field-group">
 						<label className="field-label" htmlFor="deadline-input">
 							<span>Deadline after Ask time</span>
-							<span className="field-hint">Use 2 min to test Void after deadline</span>
+							<span className="field-hint">Use 2 min to test Void after Deadline</span>
 						</label>
 						<div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
 							{[
@@ -566,9 +638,10 @@ export function CustomizeDrawer({
 									type="button"
 									className="chip-btn"
 									aria-pressed={stepConfig.deadlineOffsetSeconds === preset.value}
-									onClick={() =>
+									onClick={() => {
+										setDeadlineText(String(preset.value))
 										onChangeStepConfig({ ...stepConfig, deadlineOffsetSeconds: preset.value })
-									}
+									}}
 								>
 									{preset.label}
 								</button>
@@ -579,13 +652,33 @@ export function CustomizeDrawer({
 								className="text-input mono"
 								style={{ width: '9rem' }}
 								min={Number(MIN_DEADLINE_AFTER_ASK_TIME)}
-								value={stepConfig.deadlineOffsetSeconds}
+								max={Number(MAX_DEADLINE_AFTER_ASK_TIME)}
+								step={1}
+								value={deadlineText}
 								onChange={(event) => {
-									const parsed = Math.max(
+									const raw = event.target.value
+									setDeadlineText(raw)
+									if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+										onChangeStepConfig({
+											...stepConfig,
+											deadlineOffsetSeconds: clampInt(
+												raw,
+												Number(MIN_DEADLINE_AFTER_ASK_TIME),
+												Number(MAX_DEADLINE_AFTER_ASK_TIME),
+												DEFAULT_DEADLINE_SECONDS,
+											),
+										})
+									}
+								}}
+								onBlur={() => {
+									const normalized = clampInt(
+										deadlineText,
 										Number(MIN_DEADLINE_AFTER_ASK_TIME),
-										Number(event.target.value) || DEFAULT_DEADLINE_SECONDS,
+										Number(MAX_DEADLINE_AFTER_ASK_TIME),
+										DEFAULT_DEADLINE_SECONDS,
 									)
-									onChangeStepConfig({ ...stepConfig, deadlineOffsetSeconds: parsed })
+									setDeadlineText(String(normalized))
+									onChangeStepConfig({ ...stepConfig, deadlineOffsetSeconds: normalized })
 								}}
 							/>
 						</div>
@@ -593,7 +686,16 @@ export function CustomizeDrawer({
 				</div>
 
 				<div className="drawer-footer">
-					<button type="button" className="pill-btn compact" onClick={onResetDefaults}>
+					<button
+						type="button"
+						className="pill-btn compact"
+						onClick={() => {
+							onResetDefaults()
+							setAttemptIntervalText(String(Number(DEMO_DEFAULTS.attemptInterval)))
+							setReviewWindowText(String(Number(DEMO_DEFAULTS.reviewWindow)))
+							setDeadlineText(String(DEFAULT_DEADLINE_SECONDS))
+						}}
+					>
 						Reset defaults
 					</button>
 					<button type="button" className="pill-btn primary compact" onClick={onClose}>

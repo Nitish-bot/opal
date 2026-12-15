@@ -157,6 +157,10 @@ export function App() {
 	const latestSnapshotRef = useRef<PolledQuestionSnapshot | null>(null)
 	const balanceGenerationRef = useRef(0)
 	const activeAccountAddressRef = useRef<string | null>(null)
+	const savedRecentForAddressRef = useRef<string | null>(null)
+	const actionSeqRef = useRef(0)
+	const healthFeeMintRef = useRef<ReturnType<typeof toSolanaAddress> | undefined>(undefined)
+	healthFeeMintRef.current = health?.feeMint ? toSolanaAddress(health.feeMint) : undefined
 
 	const navigateTo = useCallback((path: string) => {
 		if (window.location.pathname !== path) {
@@ -216,7 +220,7 @@ export function App() {
 		if (!addr || activeAccountAddressRef.current !== addr) return
 		const generation = ++balanceGenerationRef.current
 		try {
-			const balances = await readWalletBalances(toSolanaAddress(addr))
+			const balances = await readWalletBalances(toSolanaAddress(addr), healthFeeMintRef.current)
 			if (generation !== balanceGenerationRef.current) return
 			if (activeAccountAddressRef.current !== addr) return
 			setWalletBalances(balances)
@@ -291,7 +295,8 @@ export function App() {
 					setLoadError(`No Opal Question account exists at ${questionAddr} on Solana devnet.`)
 				} else {
 					setLoadError(null)
-					if (next.spec?.status === 'ready') {
+					if (next.spec?.status === 'ready' && savedRecentForAddressRef.current !== questionAddr) {
+						savedRecentForAddressRef.current = questionAddr
 						setRecentQuestions(
 							saveRecentQuestion({
 								address: questionAddr,
@@ -317,6 +322,9 @@ export function App() {
 		const generation = ++pollGenerationRef.current
 		latestSnapshotRef.current = null
 		pollRequestSeqRef.current++
+		savedRecentForAddressRef.current = null
+		actionSeqRef.current++
+		setActionBusy(null)
 		txCacheRef.current = new Map()
 		specCacheRef.current = null
 		setSnapshot(null)
@@ -379,20 +387,27 @@ export function App() {
 	}
 
 	const buildRouteInput = (): RouteInput => {
-		const membersMask = stepConfig.panelMembersMask ?? health?.defaultPanelMembers ?? 0
-		const memberCount = Math.max(1, countSelectedSlots(membersMask))
-		const minThreshold = getMajorityThreshold(memberCount)
-		const threshold = Math.min(memberCount, Math.max(minThreshold, stepConfig.threshold ?? minThreshold))
-
-		const panelConfig =
-			membersMask > 0
-				? {
-						attemptInterval: stepConfig.attemptIntervalSeconds,
-						minimumConfidence: stepConfig.minimumConfidence,
-						members: membersMask,
-						threshold,
-					}
-				: null
+		const rawMask = stepConfig.panelMembersMask ?? health?.defaultPanelMembers ?? null
+		const panelConfig = (() => {
+			if (rawMask !== null && (rawMask >>> 0) > 0) {
+				const membersMask = rawMask >>> 0
+				const memberCount = Math.max(1, countSelectedSlots(membersMask))
+				const minThreshold = getMajorityThreshold(memberCount)
+				const threshold = Math.min(memberCount, Math.max(minThreshold, stepConfig.threshold ?? minThreshold))
+				return {
+					attemptInterval: Math.trunc(stepConfig.attemptIntervalSeconds),
+					minimumConfidence: Math.trunc(stepConfig.minimumConfidence),
+					members: membersMask,
+					threshold,
+				}
+			}
+			return {
+				attemptInterval: Math.trunc(stepConfig.attemptIntervalSeconds),
+				minimumConfidence: Math.trunc(stepConfig.minimumConfidence),
+				members: null,
+				threshold: null,
+			}
+		})()
 
 		const defaultActor =
 			signingMode === 'sponsored'
@@ -412,7 +427,7 @@ export function App() {
 				panel: panelConfig,
 				reviewer: toSolanaAddress(reviewerRaw),
 				reviewerCanOverrule: stepConfig.reviewerCanOverrule,
-				reviewWindow: stepConfig.reviewWindowSeconds,
+				reviewWindow: Math.trunc(stepConfig.reviewWindowSeconds),
 			}
 		}
 		const attesterRaw = stepConfig.attesterAddress.trim() || defaultActor
@@ -461,6 +476,11 @@ export function App() {
 		setCreationIsCustom(needsUpload)
 
 		try {
+			if (signingMode === 'wallet' && (!connectedWallet || !connectedAccount)) {
+				throw new Error('Connect a Solana devnet wallet first')
+			}
+			const route = buildRouteInput()
+
 			let specRef: { arweaveTxId: string; length: number; sha256Hex: string }
 			if (!needsUpload && manifestEntry?.arweaveTxId) {
 				specRef = {
@@ -477,7 +497,7 @@ export function App() {
 			}
 
 			setCreationPhase('creating')
-			const route = buildRouteInput()
+			const deadlineOffsetSeconds = Math.trunc(stepConfig.deadlineOffsetSeconds)
 			let createdQuestionAddress: string
 			let createdReady = true
 			let createdAskTime: bigint
@@ -487,7 +507,7 @@ export function App() {
 				const created = await sponsorCreateQuestion({
 					specification: specRef,
 					outcomeCount: spec.outcomes.length,
-					deadlineOffsetSeconds: stepConfig.deadlineOffsetSeconds,
+					deadlineOffsetSeconds,
 					route,
 					turnstileToken,
 				})
@@ -503,7 +523,7 @@ export function App() {
 				const created = await createQuestionWithWallet(connectedWallet, connectedAccount, {
 					specification: specRef,
 					outcomeCount: spec.outcomes.length,
-					deadlineOffsetSeconds: BigInt(stepConfig.deadlineOffsetSeconds),
+					deadlineOffsetSeconds: BigInt(deadlineOffsetSeconds),
 					route,
 				})
 				createdQuestionAddress = created.question
@@ -529,9 +549,11 @@ export function App() {
 						await waitForClusterTime(createdAskTime)
 						askTimeReady = true
 					} catch {
-						setActionError(
-							'Question was created, but waiting for cluster clock to reach Ask time failed. Request the Attempt once Ask time arrives.',
-						)
+						if (window.location.pathname === `/q/${createdQuestionAddress}`) {
+							setActionError(
+								'Question was created, but waiting for cluster clock to reach Ask time failed. Request the Attempt once Ask time arrives.',
+							)
+						}
 					}
 				}
 				if (askTimeReady) {
@@ -544,11 +566,13 @@ export function App() {
 							await requestAttemptWithWallet(connectedWallet, connectedAccount, createdQuestionAddress)
 						}
 					} catch (attemptErr) {
-						setActionError(
-							attemptErr instanceof Error
-								? attemptErr.message
-								: 'Question was created, but requesting the first Attempt failed.',
-						)
+						if (window.location.pathname === `/q/${createdQuestionAddress}`) {
+							setActionError(
+								attemptErr instanceof Error
+									? attemptErr.message
+									: 'Question was created, but requesting the first Attempt failed.',
+							)
+						}
 					}
 				}
 			}
@@ -570,6 +594,7 @@ export function App() {
 		if (!activeAddress) return
 		const targetAddress = activeAddress
 		const generation = pollGenerationRef.current
+		const actionSeq = ++actionSeqRef.current
 		setActionBusy(key)
 		setActionError(null)
 		try {
@@ -579,9 +604,13 @@ export function App() {
 				await refreshBalances(connectedAccount.address)
 			}
 		} catch (thrown) {
-			setActionError(thrown instanceof Error ? thrown.message : 'Action failed')
+			if (generation === pollGenerationRef.current) {
+				setActionError(thrown instanceof Error ? thrown.message : 'Action failed')
+			}
 		} finally {
-			setActionBusy(null)
+			if (actionSeq === actionSeqRef.current) {
+				setActionBusy(null)
+			}
 		}
 	}
 
@@ -637,7 +666,7 @@ export function App() {
 					<div className="workbench-header">
 						<h1>Programmable resolution on Solana</h1>
 						<p>
-							Pick a Route, ask a preset or custom Question on devnet, and watch the Panel, Review, and Attest Steps settle onchain.
+							Pick a Route, ask a preset or custom Question on devnet, and watch the Panel, Review, and Attest Steps resolve onchain.
 						</p>
 					</div>
 

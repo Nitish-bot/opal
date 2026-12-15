@@ -205,9 +205,11 @@ export const disconnectSolanaWallet = async (wallet: StandardWallet): Promise<vo
 	await feature.disconnect()
 }
 
-export const readWalletBalances = async (ownerAddress: Address): Promise<WalletBalances> => {
+export const readWalletBalances = async (ownerAddress: Address, feeMint?: Address): Promise<WalletBalances> => {
 	const rpc = getDemoRpc()
-	const ata = await findUsdcAta(ownerAddress)
+	const resolvedFeeMint =
+		feeMint ?? (await fetchConfig(rpc, (await findConfigPda())[0], { commitment: 'confirmed' })).data.params.feeMint
+	const ata = await findUsdcAta(ownerAddress, resolvedFeeMint)
 	const [{ value: solLamports }, maybeToken] = await Promise.all([
 		rpc.getBalance(ownerAddress, { commitment: 'confirmed' }).send(),
 		fetchMaybeToken(rpc, ata, { commitment: 'confirmed' }),
@@ -221,6 +223,8 @@ export const readWalletBalances = async (ownerAddress: Address): Promise<WalletB
 	}
 }
 
+// Codama's generated error messages are stripped in production bundles (NODE_ENV === 'production'),
+// so the Demo wallet client keeps readable copy here.
 const OPAL_ERROR_COPY: Partial<Record<OpalError, string>> = {
 	[OPAL_ERROR__BEFORE_ASK_TIME]: "The Question's Ask time hasn't arrived yet",
 	[OPAL_ERROR__AT_OR_AFTER_DEADLINE]: "The Question's Deadline has passed",
@@ -393,7 +397,7 @@ const sendAndConfirmWithWallet = async (
 
 const getClusterTime = async (abortSignal?: AbortSignal): Promise<bigint> => {
 	const rpc = getDemoRpc()
-	return (await fetchSysvarClock(rpc, { commitment: 'processed', abortSignal })).unixTimestamp
+	return (await fetchSysvarClock(rpc, { commitment: 'confirmed', abortSignal })).unixTimestamp
 }
 
 export const waitForClusterTime = async (targetTime: bigint, timeoutMs = CLUSTER_TIME_TIMEOUT_MS): Promise<void> => {
@@ -472,11 +476,11 @@ export const createQuestionWithWallet = async (
 
 	const [configAddress] = await findConfigPda()
 	const routeSettingsAddress = await findRouteSettingsPda(Route[params.route.kind])
-	const [{ data: config }, { data: routeSettings }, balances] = await Promise.all([
+	const [{ data: config }, { data: routeSettings }] = await Promise.all([
 		fetchConfig(rpc, configAddress, { commitment: 'confirmed' }),
 		fetchRouteSettings(rpc, routeSettingsAddress, { commitment: 'confirmed' }),
-		readWalletBalances(owner),
 	])
+	const balances = await readWalletBalances(owner, config.params.feeMint)
 
 	if (balances.solLamports < 5_000_000n) {
 		throw new Error('Wallet needs devnet SOL for transaction fees and Question account rent')
@@ -488,7 +492,7 @@ export const createQuestionWithWallet = async (
 		)
 	}
 
-	const payerTokenAccount = await findUsdcAta(owner)
+	const payerTokenAccount = await findUsdcAta(owner, config.params.feeMint)
 	const arweaveTransactionId = decodeArweaveTxId(params.specification.arweaveTxId)
 	const sha256Bytes = hexToBytes(params.specification.sha256Hex)
 	const id = generateUniqueQuestionId()

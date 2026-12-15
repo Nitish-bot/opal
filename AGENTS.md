@@ -10,6 +10,10 @@ When a change alters a decision, update the ticket's spec if it has one, and `RE
 
 The website for opalhq.xyz lives in `site/`. Its words are in `site/GLOSSARY.md`, and its rules are in `site/AGENTS.md`. For website work, read those rather than the rest of this file. Program work doesn't touch `site/`, except under the rule above.
 
+## Demo
+
+The **Demo** app (`demo.opalhq.xyz`) lives in `demo/`; see `demo/README.md` for local development and deployment. It uses the program's words from the root `GLOSSARY.md` and the **Demo** term from `site/GLOSSARY.md`. Effect v4 is scoped to `demo/worker/` and `demo/tests/`, and `demo/package.json` pins exact dependency versions without `^` or `~`.
+
 ## Project knowledge
 
 Keep what you learn about this project in the repo, not in an agent's private memory, so every agent works from the same facts and their changes are reviewed: a rule or decision in this file, `site/AGENTS.md`, `README.md` or a glossary, and open work or a bug in a GitHub issue. Agent memory is only for how a person likes to work across projects.
@@ -32,6 +36,9 @@ Generate the workflow's bindings and run CRE's simulator only through the packag
 
 ## Testing
 
-Write only integration and end-to-end tests, never unit tests. One suite in `workflow/answer-question/tests/` tests the program and the workflow, in Bun: the programs `anchor build` compiled run on LiteSVM, and the workflow's `main.ts` runs in CRE's test runtime against that chain, reporting through Chainlink's mock forwarder. Write the program's tests there too, in TypeScript, rather than in Rust as the Solana skill says. Test through the public surface: the program's instructions and the accounts and events they produce, or the workflow run from an Attempt request event to the report landing. Don't test internal functions on their own.
+Write only integration and end-to-end tests, never unit tests. Two suites test the repository through public surfaces, never internal functions on their own:
+
+- `workflow/answer-question/tests/` (Bun): tests the Opal program and the CRE workflow on LiteSVM, with `main.ts` running in CRE's test runtime and reporting through Chainlink's mock forwarder. Write the program's tests here in TypeScript, rather than in Rust as the Solana skill says, testing the program's instructions, accounts, and events or a workflow run from an Attempt request event to the report landing.
+- `demo/tests/` (Vitest): tests the Demo Worker and React UI end-to-end on LiteSVM through HTTP `worker.fetch` and the rendered UI across every **Route** and **Step**.
 
 Test only what matters: refusals, security checks, and state that Integrators or the workflow rely on. Skip trivial cases, like a setting being changeable. Keep tests and their helpers short: a new case is a row in an existing table, or a Route in `ROUTES`, before it is a new test.

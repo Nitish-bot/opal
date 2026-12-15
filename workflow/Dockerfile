@@ -3,7 +3,7 @@
 # Multi-arch build:
 #   docker buildx build --platform linux/arm64,linux/amd64 -f workflow/Dockerfile -t opal-cre-runner .
 
-FROM golang:1.25-bookworm AS builder
+FROM golang:1.27-bookworm AS builder
 
 ENV GOTOOLCHAIN=auto
 WORKDIR /src
@@ -18,23 +18,25 @@ FROM oven/bun:1.3.14-slim
 
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends ca-certificates curl \
-	&& rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
-
-COPY --from=builder /out/cre /app/cre-cli/cre
-COPY anchor/idls/opal.json /app/anchor/idls/opal.json
-COPY workflow/project.yaml workflow/secrets.yaml /app/workflow/
-COPY workflow/contracts /app/workflow/contracts
-COPY workflow/answer-question/package.json workflow/answer-question/bun.lock /app/workflow/answer-question/
+	&& rm -rf /var/lib/apt/lists/* \
+	&& mkdir -p /app/workflow/answer-question /home/bun/.cre \
+	&& chown -R bun:bun /app /home/bun/.cre
 
 WORKDIR /app/workflow/answer-question
-RUN bun install --frozen-lockfile
 
-COPY workflow/answer-question/*.ts workflow/answer-question/*.json workflow/answer-question/*.yaml /app/workflow/answer-question/
-COPY workflow/answer-question/devnet /app/workflow/answer-question/devnet
-COPY workflow/answer-question/generated /app/workflow/answer-question/generated
-COPY workflow/answer-question/opal-client /app/workflow/answer-question/opal-client
+COPY --chown=bun:bun workflow/answer-question/package.json workflow/answer-question/bun.lock /app/workflow/answer-question/
+RUN bun install --frozen-lockfile && chown -R bun:bun /app/workflow/answer-question/node_modules
+
+COPY --from=builder --chown=bun:bun /out/cre /app/cre-cli/cre
+COPY --chown=bun:bun anchor/idls/opal.json /app/anchor/idls/opal.json
+COPY --chown=bun:bun workflow/project.yaml workflow/secrets.yaml /app/workflow/
+COPY --chown=bun:bun workflow/contracts /app/workflow/contracts
+COPY --chown=bun:bun workflow/answer-question/*.ts workflow/answer-question/*.json workflow/answer-question/*.yaml /app/workflow/answer-question/
+COPY --chown=bun:bun workflow/answer-question/devnet /app/workflow/answer-question/devnet
+COPY --chown=bun:bun workflow/answer-question/generated /app/workflow/answer-question/generated
+COPY --chown=bun:bun workflow/answer-question/opal-client /app/workflow/answer-question/opal-client
+
+USER bun
 
 ENV HEALTH_PORT=8080
 EXPOSE 8080

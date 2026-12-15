@@ -20,8 +20,8 @@ export default defineConfig({
 		alias: [
 			{ find: /^@solana\/kit$/, replacement: nodeModules('@solana/kit') },
 			{ find: /^@solana\/program-client-core$/, replacement: nodeModules('@solana/program-client-core') },
-			{ find: /^@solana\/addresses$/, replacement: nodeModules('@solana/kit/node_modules/@solana/addresses') },
-			{ find: /^@solana\/codecs$/, replacement: nodeModules('@solana/kit/node_modules/@solana/codecs') },
+			{ find: /^@solana\/addresses$/, replacement: nodeModules('@solana/addresses') },
+			{ find: /^@solana\/codecs$/, replacement: nodeModules('@solana/codecs') },
 			{ find: /^@solana\/sysvars$/, replacement: nodeModules('@solana/sysvars') },
 			{ find: /^@solana-program\/token$/, replacement: nodeModules('@solana-program/token') },
 			{ find: /^@noble\/hashes\/(.*)$/, replacement: `${nodeModules('@noble/hashes')}/$1` },

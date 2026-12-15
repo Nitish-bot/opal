@@ -31,10 +31,13 @@ export type EventHandler<Event> = {
 	run(event: Event, location: EventLocation): Promise<void>
 }
 
+export type WatcherStatus = { connected: boolean; lastError: string | null }
+
 export type WatcherOptions = {
 	rpcUrl: string
 	rpcSubscriptionsUrl: string
 	handlers: Array<EventHandler<unknown>>
+	onStatusChange?: (status: WatcherStatus) => void
 }
 
 // An event older than this can still be worth running.
@@ -74,7 +77,12 @@ const retryRpc = async <T>(description: string, send: () => Promise<T>): Promise
 type FoundEvent = { handler: EventHandler<unknown>; event: unknown; eventIndex: number }
 
 /** Watches Opal until the process ends, reconnecting whenever the subscription ends. */
-export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: WatcherOptions): Promise<never> => {
+export const watchOpal = async ({
+	rpcUrl,
+	rpcSubscriptionsUrl,
+	handlers,
+	onStatusChange,
+}: WatcherOptions): Promise<never> => {
 	const rpc = createSolanaRpc(rpcUrl)
 	const rpcSubscriptions = createSolanaRpcSubscriptions(rpcSubscriptionsUrl)
 
@@ -211,6 +219,7 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 			const catchUpAndAnnounce = async () => {
 				await catchUp()
 				caughtUp = true
+				onStatusChange?.({ connected: true, lastError: null })
 				// The host only: the rest of the URL may hold an API key.
 				console.log(`Watching Opal's logs at ${new URL(rpcSubscriptionsUrl).host}`)
 			}
@@ -224,8 +233,11 @@ export const watchOpal = async ({ rpcUrl, rpcSubscriptionsUrl, handlers }: Watch
 		try {
 			await watch()
 			console.error("The subscription to Opal's logs ended; reconnecting")
+			onStatusChange?.({ connected: false, lastError: "The subscription to Opal's logs ended" })
 		} catch (thrownObject) {
-			console.error("Watching Opal's logs failed; reconnecting:", describeError(thrownObject))
+			const message = describeError(thrownObject)
+			console.error("Watching Opal's logs failed; reconnecting:", message)
+			onStatusChange?.({ connected: false, lastError: message })
 		}
 		await sleep(RECONNECT_DELAY_MILLISECONDS)
 	}

@@ -43,33 +43,33 @@ import {
 	OpalProgramError,
 	type WorkerError,
 } from './errors'
-import { SolanaSponsorService, WorkerEnv } from './services'
+import { SolanaSponsorService, toInternalError, WorkerEnv } from './services'
 
 const MIN_SPONSOR_SOL_LAMPORTS = 20_000_000n // 0.02 SOL
-const ASK_NOW_MARGIN_SECONDS = 2n
+const ASK_NOW_MARGIN_SECONDS = 3n
 const ASK_NOW_TRIES = 3
-const CLOCK_POLL_MS = 250
+const CLOCK_POLL_MS = 1_000
+const CLOCK_MAX_POLLS = 5
 const CLOCK_READ_TRIES = 3
-const CLUSTER_TIME_TIMEOUT_MS = 30_000
-const CONFIRM_POLL_MS = 500
-const CONFIRM_TIMEOUT_MS = 45_000
+const CLUSTER_TIME_TIMEOUT_MS = 5_000
+const CONFIRM_POLL_MS = 1_500
+const CONFIRM_MAX_POLLS = 20
+const CONFIRM_TIMEOUT_MS = 35_000
 
-const toInternalError = (thrown: unknown): InternalWorkerError =>
-	new InternalWorkerError({ message: thrown instanceof Error ? thrown.message : String(thrown) })
-
-const requireFundedSponsor = Effect.gen(function* () {
-	const sponsor = yield* SolanaSponsorService
-	const { signer, keypairBytes } = yield* sponsor.getSponsorSigner()
-	const balances = yield* sponsor.getSponsorBalances(signer.address)
-	if (balances.solLamports < MIN_SPONSOR_SOL_LAMPORTS) {
-		return yield* Effect.fail(
-			new InsufficientSponsorBalanceError({
-				message: `Sponsor wallet SOL balance is too low (${Number(balances.solLamports) / 1e9} SOL)`,
-			}),
-		)
-	}
-	return { sponsor, payer: signer, keypairBytes, balances }
-})
+const requireFundedSponsor = (feeMint?: Address) =>
+	Effect.gen(function* () {
+		const sponsor = yield* SolanaSponsorService
+		const { signer, keypairBytes } = yield* sponsor.getSponsorSigner()
+		const balances = yield* sponsor.getSponsorBalances(signer.address, feeMint)
+		if (balances.solLamports < MIN_SPONSOR_SOL_LAMPORTS) {
+			return yield* Effect.fail(
+				new InsufficientSponsorBalanceError({
+					message: `Sponsor wallet SOL balance is too low (${Number(balances.solLamports) / 1e9} SOL)`,
+				}),
+			)
+		}
+		return { sponsor, payer: signer, keypairBytes, balances }
+	})
 
 export const confirmSignatureEffect = (
 	signature: Signature,
@@ -78,7 +78,7 @@ export const confirmSignatureEffect = (
 	Effect.gen(function* () {
 		const sponsor = yield* SolanaSponsorService
 		const poll = Effect.gen(function* () {
-			for (;;) {
+			for (let i = 0; i < CONFIRM_MAX_POLLS; i++) {
 				const status = yield* sponsor.getSignatureStatus(signature)
 				if (status === 'confirmed' || status === 'finalized') {
 					return
@@ -100,8 +100,16 @@ export const confirmSignatureEffect = (
 						}),
 					)
 				}
-				yield* Effect.sleep(CONFIRM_POLL_MS)
+				if (i + 1 < CONFIRM_MAX_POLLS) {
+					yield* Effect.sleep(CONFIRM_POLL_MS)
+				}
 			}
+			return yield* Effect.fail(
+				new InternalWorkerError({
+					status: 504,
+					message: `Timed out waiting for transaction ${signature} confirmation`,
+				}),
+			)
 		})
 		return yield* Effect.timeoutOrElse(poll, {
 			duration: CONFIRM_TIMEOUT_MS,
@@ -134,7 +142,7 @@ export const waitForClusterTimeEffect = (
 		const sponsor = yield* SolanaSponsorService
 		const poll = Effect.gen(function* () {
 			let failedReads = 0
-			for (;;) {
+			for (let i = 0; i < CLOCK_MAX_POLLS; i++) {
 				const res = yield* Effect.result(sponsor.getClusterTime())
 				if (Result.isSuccess(res)) {
 					if (res.success >= targetTime) {
@@ -147,8 +155,16 @@ export const waitForClusterTimeEffect = (
 						return yield* Effect.fail(res.failure)
 					}
 				}
-				yield* Effect.sleep(CLOCK_POLL_MS)
+				if (i + 1 < CLOCK_MAX_POLLS) {
+					yield* Effect.sleep(CLOCK_POLL_MS)
+				}
 			}
+			return yield* Effect.fail(
+				new InternalWorkerError({
+					status: 504,
+					message: `Timed out waiting for cluster time ${targetTime}`,
+				}),
+			)
 		})
 		return yield* Effect.timeoutOrElse(poll, {
 			duration: timeoutMs,
@@ -205,8 +221,9 @@ export const createQuestionEffect = (
 	SolanaSponsorService
 > =>
 	Effect.gen(function* () {
-		const { sponsor, payer, keypairBytes, balances } = yield* requireFundedSponsor
-		const { config, routeFees } = yield* sponsor.fetchHealthAccounts()
+		const sponsor = yield* SolanaSponsorService
+		const { config, routeFees, clusterTime: initialClusterTime } = yield* sponsor.fetchHealthAccounts()
+		const { payer, keypairBytes, balances } = yield* requireFundedSponsor(config.params.feeMint)
 		const routeFee = routeFees[params.route.kind]
 
 		if (balances.usdcMinorUnits < routeFee) {
@@ -237,7 +254,7 @@ export const createQuestionEffect = (
 				Promise.all([
 					findConfigPda(),
 					findRouteSettingsPda(Route[params.route.kind]),
-					findUsdcAta(payer.address),
+					findUsdcAta(payer.address, config.params.feeMint),
 					findQuestionPda({ creator: payer.address, id }),
 				]),
 			catch: toInternalError,
@@ -291,8 +308,10 @@ export const createQuestionEffect = (
 			}
 		}
 
+		let attemptIndex = 0
 		const attempt = Effect.gen(function* () {
-			const askTime = (yield* sponsor.getClusterTime()) + ASK_NOW_MARGIN_SECONDS
+			const baseTime = attemptIndex++ === 0 ? initialClusterTime : yield* sponsor.getClusterTime()
+			const askTime = baseTime + ASK_NOW_MARGIN_SECONDS
 			const deadline = yield* validateDeadlineOffsetEffect(askTime, deadlineOffset)
 			const instructions = yield* buildInstructions(askTime, deadline)
 			const signature = yield* sendAndConfirmEffect(payer, instructions)
@@ -321,7 +340,7 @@ export const requestAttemptEffect = (
 	questionAddress: string,
 ): Effect.Effect<{ readonly signature: Signature; readonly events: DecodedOpalEvent[] }, WorkerError, SolanaSponsorService> =>
 	Effect.gen(function* () {
-		const { sponsor, payer } = yield* requireFundedSponsor
+		const { sponsor, payer } = yield* requireFundedSponsor()
 		const ix = getRequestAttemptInstruction({ question: address(questionAddress) })
 		const signature = yield* sendAndConfirmEffect(payer, [ix])
 		const logs = yield* sponsor.getTransactionLogs(signature).pipe(Effect.catch(() => Effect.succeed([] as const)))
@@ -349,7 +368,7 @@ export const vetoEffect = (
 	questionAddress: string,
 ): Effect.Effect<{ readonly signature: Signature }, WorkerError, SolanaSponsorService> =>
 	Effect.gen(function* () {
-		const { payer } = yield* requireFundedSponsor
+		const { payer } = yield* requireFundedSponsor()
 		const questionAddr = address(questionAddress)
 		yield* requireReviewerQuestion(questionAddr, payer.address)
 		const ix = getVetoInstruction({ reviewer: payer, question: questionAddr })
@@ -362,7 +381,7 @@ export const overruleEffect = (
 	outcome: number,
 ): Effect.Effect<{ readonly signature: Signature }, WorkerError, SolanaSponsorService> =>
 	Effect.gen(function* () {
-		const { payer } = yield* requireFundedSponsor
+		const { payer } = yield* requireFundedSponsor()
 		const questionAddr = address(questionAddress)
 		yield* requireReviewerQuestion(questionAddr, payer.address)
 		const ix = getOverruleInstruction({ reviewer: payer, question: questionAddr, outcome })
@@ -375,7 +394,7 @@ export const attestEffect = (
 	answerInput: { kind: 'Outcome'; index: number } | { kind: 'Void' },
 ): Effect.Effect<{ readonly signature: Signature }, WorkerError, SolanaSponsorService> =>
 	Effect.gen(function* () {
-		const { sponsor, payer } = yield* requireFundedSponsor
+		const { sponsor, payer } = yield* requireFundedSponsor()
 		const questionAddr = address(questionAddress)
 		const question = yield* sponsor.fetchQuestion(questionAddr)
 		if (question.route.__kind !== 'TrustedAttester') {
@@ -399,7 +418,7 @@ export const finalizeEffect = (
 	questionAddress: string,
 ): Effect.Effect<{ readonly signature: Signature }, WorkerError, SolanaSponsorService> =>
 	Effect.gen(function* () {
-		const { payer } = yield* requireFundedSponsor
+		const { payer } = yield* requireFundedSponsor()
 		const ix = getFinalizeInstruction({ question: address(questionAddress) })
 		const signature = yield* sendAndConfirmEffect(payer, [ix])
 		return { signature }
@@ -409,7 +428,7 @@ export const voidAfterDeadlineEffect = (
 	questionAddress: string,
 ): Effect.Effect<{ readonly signature: Signature }, WorkerError, SolanaSponsorService> =>
 	Effect.gen(function* () {
-		const { payer } = yield* requireFundedSponsor
+		const { payer } = yield* requireFundedSponsor()
 		const ix = getVoidAfterDeadlineInstruction({ question: address(questionAddress) })
 		const signature = yield* sendAndConfirmEffect(payer, [ix])
 		return { signature }
@@ -436,7 +455,7 @@ export const readHealthEffect = () =>
 		const sponsorResult = yield* Effect.result(
 			Effect.gen(function* () {
 				const { signer } = yield* sponsorService.getSponsorSigner()
-				const balances = yield* sponsorService.getSponsorBalances(signer.address)
+				const balances = yield* sponsorService.getSponsorBalances(signer.address, config.params.feeMint)
 				return {
 					available: balances.solLamports >= MIN_SPONSOR_SOL_LAMPORTS,
 					address: signer.address as string,

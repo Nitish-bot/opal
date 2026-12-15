@@ -5,10 +5,10 @@ import { type Address, address, getBase58Decoder } from '@solana/kit'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { getWallets } from '@wallet-standard/app'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getQuestionDecoder } from '../../workflow/answer-question/opal-client'
+import { getQuestionDecoder, MAX_DEADLINE_AFTER_ASK_TIME } from '../../workflow/answer-question/opal-client'
 import { App } from '../src/App'
 import { CREATOR_TOKEN_KEY_PREFIX } from '../src/lib/history'
-import { truncateAddress } from '../src/lib/types'
+import { DEFAULT_DEADLINE_SECONDS, truncateAddress } from '../src/lib/types'
 import { RateLimitedError } from '../worker/errors'
 import { encodeSignedWireTx, installFetchShim, LiteSvmWorld } from './helpers/litesvm-world'
 
@@ -235,8 +235,27 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		fireEvent.change(minConfSlider, { target: { value: '8000' } })
 		expect(within(dialog).getByText('80% (8000 bps)')).toBeInTheDocument()
 
+		const attemptInput = within(dialog).getByLabelText(/Attempt interval \(seconds\)/i)
+		fireEvent.change(attemptInput, { target: { value: '125.9' } })
+		fireEvent.blur(attemptInput)
+		expect(attemptInput).toHaveValue(125)
+
+		const deadlineInput = within(dialog).getByLabelText(/Deadline after Ask time/i)
+		fireEvent.change(deadlineInput, { target: { value: '125.9' } })
+		fireEvent.blur(deadlineInput)
+		expect(deadlineInput).toHaveValue(125)
+
+		fireEvent.change(deadlineInput, { target: { value: String(MAX_DEADLINE_AFTER_ASK_TIME + 100n) } })
+		fireEvent.blur(deadlineInput)
+		expect(deadlineInput).toHaveValue(Number(MAX_DEADLINE_AFTER_ASK_TIME))
+
+		fireEvent.change(deadlineInput, { target: { value: '' } })
+		expect((deadlineInput as HTMLInputElement).value).toBe('')
+		fireEvent.blur(deadlineInput)
+		expect(deadlineInput).toHaveValue(DEFAULT_DEADLINE_SECONDS)
+
 		fireEvent.click(within(dialog).getByRole('button', { name: '2 min' }))
-		expect(within(dialog).getByLabelText(/Deadline after Ask time/i)).toHaveValue(120)
+		expect(deadlineInput).toHaveValue(120)
 
 		fireEvent.click(within(dialog).getByRole('button', { name: /Reset defaults/i }))
 		expect(within(dialog).getByLabelText(/Deadline after Ask time/i)).toHaveValue(604800)
@@ -258,8 +277,16 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 			target: { value: 'not-a-solana-address' },
 		})
 		expect(within(revDialog).getByRole('alert')).toHaveTextContent('Must be a valid Solana address.')
-		fireEvent.change(within(revDialog).getByLabelText(/Custom Reviewer address/i), { target: { value: '' } })
 		fireEvent.click(within(revDialog).getByRole('button', { name: 'Done' }))
+
+		expect(screen.getByRole('alert')).toHaveTextContent('Reviewer must be a valid Solana address.')
+		expect(screen.getByRole('button', { name: /Ask Question/i })).toBeDisabled()
+
+		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+		const revDialogClear = screen.getByRole('dialog', { name: /Customize Question/i })
+		fireEvent.change(within(revDialogClear).getByLabelText(/Custom Reviewer address/i), { target: { value: '' } })
+		fireEvent.click(within(revDialogClear).getByRole('button', { name: 'Done' }))
+		expect(screen.getByRole('button', { name: /Ask Question/i })).toBeEnabled()
 
 		fireEvent.click(screen.getByRole('button', { name: /Trusted attester/i }))
 		expect(screen.getByRole('note')).toHaveTextContent(
@@ -442,7 +469,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 				await waitUntil(() => {
 					expect(within(stage).getByText(`Counted ${i}/3 Attempts without an Answer.`)).toBeInTheDocument()
 				})
-				expect(within(stage).getByText(/Attempt #\d+ reported/i)).toBeInTheDocument()
+				expect(within(stage).getByText(/Attempt request #\d+ reported/i)).toBeInTheDocument()
 			}
 		}
 
@@ -798,6 +825,10 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		await waitUntil(() => {
 			expect(within(stage).getByRole('button', { name: 'Finalize' })).toBeEnabled()
 		})
+		expect(
+			within(stage).queryByText(/Creator session token for this sponsored Question is not on this device/i),
+		).not.toBeInTheDocument()
+		expect(within(stage).queryByText(/is not the named Reviewer/i)).not.toBeInTheDocument()
 		fireEvent.click(within(stage).getByRole('button', { name: 'Finalize' }))
 		await waitUntil(() => {
 			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
@@ -894,7 +925,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		}
 	})
 
-	it('12. Use my wallet works with DEMO_DEFAULTS when /api/health is offline (0s attempt interval)', async () => {
+	it('12. Use my wallet works with DEMO_DEFAULTS and preserves custom Step configuration when /api/health is offline', async () => {
 		world.setHealthFailure('RPC unreachable')
 		registerMockWallet(world, unregisterWallets)
 
@@ -906,6 +937,13 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		await waitUntil(() => {
 			expect(screen.getByText('2 SOL')).toBeInTheDocument()
 		})
+
+		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+		const dialog = screen.getByRole('dialog', { name: /Customize Question/i })
+		expect(within(dialog).getByLabelText(/Attempt interval \(seconds\)/i)).toHaveValue(0)
+		fireEvent.change(within(dialog).getByLabelText(/Minimum confidence/i), { target: { value: '8000' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: '60s' }))
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
 
 		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
 		await waitUntil(() => {
@@ -920,7 +958,8 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 			const decoded = getQuestionDecoder().decode(acc.data)
 			expect(decoded.route.__kind).toBe('IndependentPanel')
 			if (decoded.route.__kind === 'IndependentPanel' && decoded.route.panel.__option === 'Some') {
-				expect(decoded.route.panel.value.attemptInterval).toBe(0n)
+				expect(decoded.route.panel.value.minimumConfidence).toBe(8000)
+				expect(decoded.route.panel.value.attemptInterval).toBe(60n)
 			}
 		}
 	})
@@ -943,6 +982,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 			resolveClockGate = resolve
 		})
 		let gatedFirstClockRead = false
+		let failRemaining = 0
 
 		globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
@@ -950,21 +990,31 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 			if (
 				url.includes('/api/rpc') &&
 				window.location.pathname.startsWith('/q/') &&
-				bodyText.includes('SysvarC1ock11111111111111111111111111111111') &&
-				bodyText.includes('"processed"')
+				bodyText.includes('SysvarC1ock11111111111111111111111111111111')
 			) {
 				if (!gatedFirstClockRead) {
 					gatedFirstClockRead = true
 					await clockGate
+					return new Response(
+						JSON.stringify({
+							jsonrpc: '2.0',
+							id: 1,
+							error: { code: -32000, message: 'Cluster clock read failed' },
+						}),
+						{ status: 200, headers: { 'content-type': 'application/json' } },
+					)
 				}
-				return new Response(
-					JSON.stringify({
-						jsonrpc: '2.0',
-						id: 1,
-						error: { code: -32000, message: 'Cluster clock read failed' },
-					}),
-					{ status: 200, headers: { 'content-type': 'application/json' } },
-				)
+				if (failRemaining > 0) {
+					failRemaining -= 1
+					return new Response(
+						JSON.stringify({
+							jsonrpc: '2.0',
+							id: 1,
+							error: { code: -32000, message: 'Cluster clock read failed' },
+						}),
+						{ status: 200, headers: { 'content-type': 'application/json' } },
+					)
+				}
 			}
 			return baseFetch(input, init)
 		}
@@ -981,6 +1031,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 			})
 
 			const createdAddr = getActiveQuestionAddress()
+			failRemaining = 2
 			resolveClockGate()
 
 			for (let i = 0; i < 3; i++) {

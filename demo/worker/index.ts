@@ -26,12 +26,20 @@ import {
 import {
 	enforceCreateQuestionRateLimit,
 	enforceRequestAttemptRateLimit,
+	enforceRpcRateLimit,
 	enforceSponsorActionRateLimit,
 	enforceTurnstile,
 	enforceUploadRateLimit,
 } from './rate-limit'
 import { RateLimiterDurableObject } from './rate-limiter-do'
-import { makeLiveWorkerLayer, SolanaSponsorService, WorkerEnv, type WorkerServices } from './services'
+import {
+	makeLiveWorkerLayer,
+	RateLimitStore,
+	readStreamBounded,
+	SolanaSponsorService,
+	WorkerEnv,
+	type WorkerServices,
+} from './services'
 import {
 	attestEffect,
 	createQuestionEffect,
@@ -62,8 +70,67 @@ const ALLOWED_RPC_METHODS = new Set([
 	'getMinimumBalanceForRentExemption',
 ])
 
+const MAX_RPC_BATCH_SIZE = 10
+const MAX_RPC_BODY_BYTES = 256 * 1024
+const MAX_UPLOAD_BODY_BYTES = 256 * 1024
+const MAX_API_BODY_BYTES = 32 * 1024
+
+const textDecoder = new TextDecoder()
+
+const readVerifiedJsonBodyEffect = (
+	request: Request,
+	url: URL,
+	options: { maxBytes: number; requireOrigin: boolean },
+): Effect.Effect<unknown, BadRequestError> =>
+	Effect.gen(function* () {
+		const mediaType = (request.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
+		if (mediaType !== 'application/json') {
+			return yield* Effect.fail(
+				new BadRequestError({ status: 415, message: 'Content-Type must be application/json' }),
+			)
+		}
+
+		const origin = request.headers.get('origin')
+		if (options.requireOrigin && !origin) {
+			return yield* Effect.fail(
+				new BadRequestError({ status: 403, message: 'Same-origin Origin header is required' }),
+			)
+		}
+		if (origin !== null && origin !== url.origin) {
+			return yield* Effect.fail(
+				new BadRequestError({ status: 403, message: 'Cross-origin requests are not allowed' }),
+			)
+		}
+
+		const contentLengthHeader = request.headers.get('content-length')
+		if (contentLengthHeader !== null) {
+			const len = Number(contentLengthHeader)
+			if (Number.isFinite(len) && len > options.maxBytes) {
+				return yield* Effect.fail(
+					new BadRequestError({ status: 413, message: `Request body exceeds ${options.maxBytes} bytes` }),
+				)
+			}
+		}
+
+		const bytes = yield* Effect.tryPromise({
+			try: () => readStreamBounded(request.body, options.maxBytes),
+			catch: () => new BadRequestError({ message: 'Request body must be valid JSON' }),
+		})
+		if (bytes === null) {
+			return yield* Effect.fail(
+				new BadRequestError({ status: 413, message: `Request body exceeds ${options.maxBytes} bytes` }),
+			)
+		}
+
+		return yield* Effect.try({
+			try: () => JSON.parse(textDecoder.decode(bytes)) as unknown,
+			catch: () => new BadRequestError({ message: 'Request body must be valid JSON' }),
+		})
+	})
+
 const parseJsonBodyEffect = <T>(
 	request: Request,
+	url: URL,
 	schema: {
 		safeParse: (
 			v: unknown,
@@ -71,12 +138,10 @@ const parseJsonBodyEffect = <T>(
 			| { success: true; data: T }
 			| { success: false; error: { issues: Array<{ path: (string | number)[]; message: string }> } }
 	},
+	maxBytes: number,
 ): Effect.Effect<T, BadRequestError> =>
 	Effect.gen(function* () {
-		const raw = yield* Effect.tryPromise({
-			try: () => request.json(),
-			catch: () => new BadRequestError({ message: 'Request body must be valid JSON' }),
-		})
+		const raw = yield* readVerifiedJsonBodyEffect(request, url, { maxBytes, requireOrigin: false })
 		const result = schema.safeParse(raw)
 		if (!result.success) {
 			const message = result.error.issues
@@ -89,15 +154,21 @@ const parseJsonBodyEffect = <T>(
 
 const handleRpcProxyEffect = (
 	request: Request,
-): Effect.Effect<Response, WorkerError, SolanaSponsorService> =>
+	url: URL,
+): Effect.Effect<Response, WorkerError, WorkerEnv | RateLimitStore | SolanaSponsorService> =>
 	Effect.gen(function* () {
-		const payload = yield* Effect.tryPromise({
-			try: () => request.json(),
-			catch: () => new BadRequestError({ message: 'RPC body must be valid JSON' }),
+		const payload = yield* readVerifiedJsonBodyEffect(request, url, {
+			maxBytes: MAX_RPC_BODY_BYTES,
+			requireOrigin: true,
 		})
 		const items = Array.isArray(payload) ? payload : [payload]
 		if (items.length === 0) {
 			return yield* Effect.fail(new BadRequestError({ message: 'Empty JSON-RPC batch' }))
+		}
+		if (items.length > MAX_RPC_BATCH_SIZE) {
+			return yield* Effect.fail(
+				new BadRequestError({ message: `JSON-RPC batch size cannot exceed ${MAX_RPC_BATCH_SIZE}` }),
+			)
 		}
 		for (const item of items) {
 			if (
@@ -116,6 +187,8 @@ const handleRpcProxyEffect = (
 				)
 			}
 		}
+
+		yield* enforceRpcRateLimit(request, items.length)
 
 		const sponsor = yield* SolanaSponsorService
 		const { status, body } = yield* sponsor.proxyRpc(payload)
@@ -156,11 +229,11 @@ export const handleApiRequestEffect = (
 		}
 
 		if (request.method === 'POST' && pathname === '/api/rpc') {
-			return yield* handleRpcProxyEffect(request)
+			return yield* handleRpcProxyEffect(request, url)
 		}
 
 		if (request.method === 'POST' && pathname === '/api/upload-spec') {
-			const body = yield* parseJsonBodyEffect(request, uploadSpecRequestSchema)
+			const body = yield* parseJsonBodyEffect(request, url, uploadSpecRequestSchema, MAX_UPLOAD_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* enforceUploadRateLimit(request)
 
@@ -207,21 +280,21 @@ export const handleApiRequestEffect = (
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/create-question') {
-			const body = yield* parseJsonBodyEffect(request, createQuestionRequestSchema)
+			const body = yield* parseJsonBodyEffect(request, url, createQuestionRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* enforceCreateQuestionRateLimit(request)
 			return jsonResponse(yield* createQuestionEffect(body))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/request-attempt') {
-			const body = yield* parseJsonBodyEffect(request, requestAttemptRequestSchema)
+			const body = yield* parseJsonBodyEffect(request, url, requestAttemptRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* enforceRequestAttemptRateLimit(request)
 			return jsonResponse(yield* requestAttemptEffect(body.question))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/veto') {
-			const body = yield* parseJsonBodyEffect(request, vetoRequestSchema)
+			const body = yield* parseJsonBodyEffect(request, url, vetoRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* requireValidCreatorToken(body.question, body.creatorToken)
 			yield* enforceSponsorActionRateLimit(request)
@@ -229,7 +302,7 @@ export const handleApiRequestEffect = (
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/overrule') {
-			const body = yield* parseJsonBodyEffect(request, overruleRequestSchema)
+			const body = yield* parseJsonBodyEffect(request, url, overruleRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* requireValidCreatorToken(body.question, body.creatorToken)
 			yield* enforceSponsorActionRateLimit(request)
@@ -237,7 +310,7 @@ export const handleApiRequestEffect = (
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/attest') {
-			const body = yield* parseJsonBodyEffect(request, attestRequestSchema)
+			const body = yield* parseJsonBodyEffect(request, url, attestRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* requireValidCreatorToken(body.question, body.creatorToken)
 			yield* enforceSponsorActionRateLimit(request)
@@ -245,14 +318,14 @@ export const handleApiRequestEffect = (
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/finalize') {
-			const body = yield* parseJsonBodyEffect(request, questionActionRequestSchema)
+			const body = yield* parseJsonBodyEffect(request, url, questionActionRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* enforceSponsorActionRateLimit(request)
 			return jsonResponse(yield* finalizeEffect(body.question))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/void-after-deadline') {
-			const body = yield* parseJsonBodyEffect(request, questionActionRequestSchema)
+			const body = yield* parseJsonBodyEffect(request, url, questionActionRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* enforceSponsorActionRateLimit(request)
 			return jsonResponse(yield* voidAfterDeadlineEffect(body.question))
@@ -280,10 +353,10 @@ export const handleRequestWithLayer = (
 		if (env.ASSETS) {
 			return yield* Effect.tryPromise({
 				try: () => env.ASSETS!.fetch(request),
-				catch: (thrown) =>
-					new InternalWorkerError({
-						message: thrown instanceof Error ? thrown.message : String(thrown),
-					}),
+				catch: (thrown) => {
+					console.error('[opal-demo] assets fetch error:', thrown)
+					return new InternalWorkerError({ message: 'Internal server error' })
+				},
 			})
 		}
 		return new Response('Not Found', { status: 404 })
@@ -292,8 +365,10 @@ export const handleRequestWithLayer = (
 		Effect.catch((error) => Effect.succeed(workerErrorToResponse(error))),
 		Effect.catchCause((cause) => {
 			const squashed = Cause.squash(cause)
-			const message = squashed instanceof Error ? squashed.message : String(squashed)
-			return Effect.succeed(workerErrorToResponse(new InternalWorkerError({ message })))
+			console.error('[opal-demo] unhandled worker cause:', squashed)
+			return Effect.succeed(
+				workerErrorToResponse(new InternalWorkerError({ message: 'Internal server error' })),
+			)
 		}),
 	)
 

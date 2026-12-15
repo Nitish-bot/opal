@@ -3,8 +3,10 @@ name: Demo CD
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "site/**"
+    paths:
+      - "demo/**"
+      - "workflow/answer-question/**"
+      - ".github/workflows/demo-cd.yml"
 
 # A newer push waits for the deploy before it rather than interrupting it.
 concurrency:

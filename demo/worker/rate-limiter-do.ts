@@ -3,11 +3,94 @@ type ConsumeRequest = {
 	limit: number
 	windowMs: number
 	now: number
+	cost?: number
 }
+
+export type RateLimitBucket = [bucketTs: number, count: number]
 
 export type ConsumeResult =
 	| { readonly allowed: true }
 	| { readonly allowed: false; readonly retryAfterSeconds: number }
+
+const normalizeCost = (cost: number | undefined): number =>
+	typeof cost === 'number' && Number.isFinite(cost) ? Math.max(1, Math.trunc(cost)) : 1
+
+/**
+ * Evaluates and updates a sliding-window rate limit using coalesced `[bucketTs, count]` tuples.
+ */
+export const consumeCoalescedWindow = (
+	stored: unknown,
+	limit: number,
+	windowMs: number,
+	now: number,
+	cost?: number,
+): { readonly result: ConsumeResult; readonly buckets: Array<RateLimitBucket> } => {
+	const normalizedCost = normalizeCost(cost)
+	const bucketMs = limit > 1000 ? Math.max(1000, Math.floor(windowMs / 1000)) : 1
+	const cutoff = now - windowMs
+	const buckets: Array<RateLimitBucket> = []
+
+	if (Array.isArray(stored)) {
+		for (const entry of stored) {
+			if (typeof entry === 'number' && Number.isFinite(entry)) {
+				if (entry > cutoff) {
+					buckets.push([entry, 1])
+				}
+			} else if (
+				Array.isArray(entry) &&
+				entry.length >= 2 &&
+				typeof entry[0] === 'number' &&
+				Number.isFinite(entry[0]) &&
+				typeof entry[1] === 'number' &&
+				Number.isFinite(entry[1]) &&
+				entry[1] > 0 &&
+				entry[0] > cutoff
+			) {
+				buckets.push([entry[0], entry[1]])
+			}
+		}
+	}
+
+	buckets.sort((a, b) => a[0] - b[0])
+
+	let used = 0
+	for (const [, count] of buckets) {
+		used += count
+	}
+
+	if (used + normalizedCost > limit) {
+		let freed = 0
+		let releaseTs = now
+		for (const [ts, count] of buckets) {
+			freed += count
+			if (used - freed + normalizedCost <= limit) {
+				releaseTs = ts
+				break
+			}
+		}
+		const retryAfterSeconds = Math.max(1, Math.ceil((releaseTs + windowMs - now) / 1000))
+		return {
+			result: { allowed: false, retryAfterSeconds },
+			buckets,
+		}
+	}
+
+	const bucketTs = Math.floor(now / bucketMs) * bucketMs
+	const last = buckets[buckets.length - 1]
+	if (last && last[0] === bucketTs) {
+		buckets[buckets.length - 1] = [bucketTs, last[1] + normalizedCost]
+	} else {
+		buckets.push([bucketTs, normalizedCost])
+		if (last && last[0] > bucketTs) {
+			buckets.sort((a, b) => a[0] - b[0])
+		}
+	}
+
+	return {
+		result: { allowed: true },
+		buckets,
+	}
+}
 
 export interface RateLimiterTransaction {
 	get<T = unknown>(key: string): Promise<T | undefined>
@@ -33,24 +116,13 @@ export class RateLimiterDurableObject {
 			return new Response('Not Found', { status: 404 })
 		}
 
-		const { key, limit, windowMs, now } = (await request.json()) as ConsumeRequest
+		const { key, limit, windowMs, now, cost } = (await request.json()) as ConsumeRequest
 		const result = await this.state.blockConcurrencyWhile(() =>
 			this.state.storage.transaction(async (txn) => {
-				const cutoff = now - windowMs
-				const stored = await txn.get<ReadonlyArray<number>>(key)
-				const recent = Array.isArray(stored)
-					? stored.filter((ts): ts is number => typeof ts === 'number' && ts > cutoff)
-					: []
-
-				if (recent.length >= limit) {
-					const oldest = recent[0] ?? now
-					const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000))
-					await txn.put(key, recent)
-					return { allowed: false, retryAfterSeconds } satisfies ConsumeResult
-				}
-
-				await txn.put(key, [...recent, now])
-				return { allowed: true } satisfies ConsumeResult
+				const stored = await txn.get<unknown>(key)
+				const { result, buckets } = consumeCoalescedWindow(stored, limit, windowMs, now, cost)
+				await txn.put(key, buckets)
+				return result
 			}),
 		)
 

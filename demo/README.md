@@ -55,9 +55,9 @@ bun run scripts/upload-presets.ts
 
 ## Deploying the Demo to Cloudflare Workers
 
-Merges to `main` outside `site/` automatically build and deploy the Demo to `demo.opalhq.xyz` via `.github/workflows/demo-cd.yml`. Pull requests from authors with push access also receive isolated Cloudflare Worker Previews via `.github/workflows/demo-preview.yml`, linked in the PR's preview comment. Both workflows require the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+Merges to `main` touching `demo/`, `workflow/answer-question/` or `.github/workflows/demo-cd.yml` automatically build and deploy the Demo to `demo.opalhq.xyz` via `.github/workflows/demo-cd.yml`. Pull requests from authors with push access also receive isolated Cloudflare Worker Previews via `.github/workflows/demo-preview.yml`, linked in the PR's preview comment. Both workflows require the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
 
-Worker Previews (`wrangler.jsonc`'s `previews` block) automatically get an isolated `RATE_LIMITER` Durable Object namespace and keep `TURNSTILE_SITE_KEY` empty so preview URLs on `workers.dev` skip Turnstile. Configure preview secrets (`DEVNET_RPC_URL` and `DEMO_PAYER_PRIVATE_KEY`, omitting `TURNSTILE_SECRET_KEY`) once in Cloudflare's Preview base config (`npx wrangler preview base-config` or the Cloudflare dashboard) so PR previews can sponsor devnet **Questions**.
+Worker Previews (`wrangler.jsonc`'s `previews` block) automatically get an isolated `RATE_LIMITER` Durable Object namespace and keep `TURNSTILE_SITE_KEY` empty so preview URLs on `workers.dev` skip Turnstile. Configure preview secrets (`DEVNET_RPC_URL` and `DEMO_PAYER_PRIVATE_KEY`, omitting `TURNSTILE_SECRET_KEY`) once in Cloudflare's Preview base config (`npx wrangler preview base-config` or the Cloudflare dashboard) so PR previews can sponsor devnet **Questions**. Do not reuse production `DEVNET_RPC_URL` or `DEMO_PAYER_PRIVATE_KEY` in Cloudflare's Preview base config: because previews disable Turnstile and get fresh per-PR rate limits on public `workers.dev` URLs, use a separate low-balance devnet sponsor keypair and a separate RPC API key.
 
 For production on `demo.opalhq.xyz`, configure the public `TURNSTILE_SITE_KEY` in `wrangler.jsonc` before setting `TURNSTILE_SECRET_KEY`, since setting only `TURNSTILE_SECRET_KEY` causes browser requests without a token to fail with `403`. Set the production Worker secrets once from `demo/` (they persist across CI deploys):
 
@@ -124,4 +124,4 @@ docker run -d \
 curl -fsS http://127.0.0.1:8080/health
 ```
 
-The `/health` endpoint returns `200` when healthy and `503` when the latest run failed, with JSON containing `status`, `target`, `startedAt`, `uptimeSeconds`, `lastEventAt` and `lastRunError`.
+The `/health` endpoint returns `200` while watching devnet (`connected: true`) and `503` while disconnected or reconnecting, with JSON containing `status`, `connected`, `watcherError`, `target`, `startedAt`, `uptimeSeconds`, `lastEventAt` and `lastRunError`.

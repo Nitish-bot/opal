@@ -37,6 +37,7 @@ import {
 	signTransactionMessageWithSigners,
 } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
+import { MOCK_FORWARDER_PROGRAM } from '../../workflow/answer-question/devnet/addresses'
 import {
 	Decider,
 	fetchConfig,
@@ -55,7 +56,6 @@ import { handleRequestWithLayer } from '../worker/index'
 import { makeLiveWorkerLayer } from '../worker/services'
 import type { Env } from '../worker/types'
 
-const MOCK_FORWARDER_PROGRAM = address('7kuEAA3mSC1Tz8gQjnvH7bKFda9xSPRRin9SZbH49cNK')
 const SYSTEM_PROGRAM = address('11111111111111111111111111111111')
 const MIN_E2E_SOL_LAMPORTS = 80_000_000n // 0.08 SOL
 const FORWARDER_METADATA_LENGTH = 45
@@ -306,7 +306,10 @@ const sendWithoutConfirming = sendTransactionWithoutConfirmingFactory({ rpc })
 const callWorker = async <T>(path: string, body?: unknown): Promise<T> => {
 	const req = new Request(`https://demo.opalhq.xyz${path}`, {
 		method: body === undefined ? 'GET' : 'POST',
-		headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+		headers:
+			body === undefined
+				? undefined
+				: { 'content-type': 'application/json', origin: 'https://demo.opalhq.xyz' },
 		body: body === undefined ? undefined : JSON.stringify(body),
 	})
 	const res = await handleRequestWithLayer(req, workerLayer)
@@ -367,7 +370,29 @@ const waitForConfirmedClusterTime = async (
 	const deadline = Date.now() + timeoutMs
 	let printed = false
 	while (Date.now() < deadline) {
-		const clock = await fetchSysvarClock(rpc, { commitment: 'confirmed' })
+		const remainingBeforeRead = deadline - Date.now()
+		if (remainingBeforeRead <= 0) break
+
+		const controller = new AbortController()
+		let timeoutId: ReturnType<typeof setTimeout> | undefined
+		const clock = await Promise.race([
+			fetchSysvarClock(rpc, { commitment: 'confirmed', abortSignal: controller.signal }),
+			new Promise<never>((_, reject) => {
+				timeoutId = setTimeout(() => {
+					controller.abort()
+					reject(
+						new Error(
+							`Timed out after ${timeoutMs}ms waiting for ${label} (target cluster time ${targetTime})`,
+						),
+					)
+				}, remainingBeforeRead)
+			}),
+		]).finally(() => {
+			if (timeoutId !== undefined) {
+				clearTimeout(timeoutId)
+			}
+		})
+
 		if (clock.unixTimestamp >= targetTime) {
 			return
 		}

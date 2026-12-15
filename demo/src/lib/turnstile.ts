@@ -127,33 +127,42 @@ export const getTurnstileToken = async (siteKey: string | null | undefined): Pro
 			reject(new Error('Verification challenge timed out'))
 		}, 30_000)
 
-		widgetId = api.render(container, {
-			sitekey: trimmed,
-			execution: 'execute',
-			appearance: 'interaction-only',
-			callback: (token: string) => {
-				if (settled) return
-				settled = true
-				window.clearTimeout(timeout)
-				cleanup()
-				resolve(token)
-			},
-			'error-callback': (code?: string) => {
-				if (settled) return
-				settled = true
-				window.clearTimeout(timeout)
-				cleanup()
-				reject(new Error(`Verification challenge failed${code ? ` (${code})` : ''}`))
-			},
-			'expired-callback': () => {
-				if (settled) return
-				settled = true
-				window.clearTimeout(timeout)
-				cleanup()
-				reject(new Error('Verification challenge expired'))
-			},
-		})
+		try {
+			widgetId = api.render(container, {
+				sitekey: trimmed,
+				execution: 'execute',
+				appearance: 'interaction-only',
+				callback: (token: string) => {
+					if (settled) return
+					settled = true
+					window.clearTimeout(timeout)
+					cleanup()
+					resolve(token)
+				},
+				'error-callback': (code?: string) => {
+					if (settled) return
+					settled = true
+					window.clearTimeout(timeout)
+					cleanup()
+					reject(new Error(`Verification challenge failed${code ? ` (${code})` : ''}`))
+				},
+				'expired-callback': () => {
+					if (settled) return
+					settled = true
+					window.clearTimeout(timeout)
+					cleanup()
+					reject(new Error('Verification challenge expired'))
+				},
+			})
 
-		api.execute(widgetId)
+			api.execute(widgetId)
+		} catch (thrown) {
+			if (!settled) {
+				settled = true
+				window.clearTimeout(timeout)
+				cleanup()
+				reject(thrown instanceof Error ? thrown : new Error('Verification challenge failed'))
+			}
+		}
 	})
 }

@@ -268,7 +268,7 @@ The runner watches Opal through `devnet/watcher.ts`, which takes one handler per
 
 `--target` and `--config` run the workflow with another target in `workflow.yaml` and `project.yaml`, and another config.
 
-`--health-port` or `HEALTH_PORT` (a port from 1 to 65535) starts an HTTP server on `0.0.0.0` serving `GET /health` with JSON status. It returns HTTP `200` with `status: "ok"` when healthy, and HTTP `503` with `status: "error"` when the latest run failed (`lastRunError` is non-null).
+`--health-port` or `HEALTH_PORT` (a port from 1 to 65535) starts an HTTP server on `0.0.0.0` serving `GET /health` with JSON status. It returns HTTP `200` with `status: "ok"` once the watcher is connected and caught up (`connected: true`), and HTTP `503` with `status: "error"` while disconnected or reconnecting, returning `status`, `connected`, `watcherError`, `target`, `startedAt`, `uptimeSeconds`, `lastEventAt` and `lastRunError` (a failed Attempt keeps `connected: true` and HTTP `200`, reporting the failure in `lastRunError`).
 
 To run the runner in Docker, build from the repository root using `workflow/Dockerfile` and its ignore file `workflow/Dockerfile.dockerignore`, which compiles `cre-cli/` in its Go builder stage:
 
@@ -282,4 +282,4 @@ For a multi-arch image (`linux/arm64` and `linux/amd64`):
 docker buildx build --platform linux/arm64,linux/amd64 -f workflow/Dockerfile -t opal-cre-runner .
 ```
 
-The container defaults `HEALTH_PORT` to `8080`, exposes port `8080`, checks `http://127.0.0.1:${HEALTH_PORT:-8080}/health` in its `HEALTHCHECK`, and runs `bun devnet/runner.ts`. Pass the variables from `workflow/.env` at runtime, for example with `docker run --env-file workflow/.env -p 8080:8080 opal-cre-runner`. Host authentication from `bun run cre login` doesn't carry into the container on its own, so either pass `CRE_API_KEY` in the container environment (such as in `--env-file`) or mount the host CLI credentials directory (for example `-v "$HOME/.cre:/root/.cre:ro"`).
+The container defaults `HEALTH_PORT` to `8080`, exposes port `8080`, checks `http://127.0.0.1:${HEALTH_PORT:-8080}/health` in its `HEALTHCHECK`, and runs `bun devnet/runner.ts`. Pass the variables from `workflow/.env` at runtime, for example with `docker run --env-file workflow/.env -p 127.0.0.1:8080:8080 opal-cre-runner`. Host authentication from `bun run cre login` doesn't carry into the container on its own, so either pass `CRE_API_KEY` in the container environment (such as in `--env-file`) or mount the host CLI credentials directory (for example `-v "$HOME/.cre:/home/bun/.cre:ro"`).
