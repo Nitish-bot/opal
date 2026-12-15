@@ -41,6 +41,7 @@ type LiveStageProps = {
 	health: HealthResponse | null
 	signingMode: SigningMode
 	connectedWalletAddress: string | null
+	hasCreatorToken: boolean
 	actionBusy: string | null
 	actionError: string | null
 	onAskAnother: () => void
@@ -89,6 +90,7 @@ export function LiveStage({
 	health,
 	signingMode,
 	connectedWalletAddress,
+	hasCreatorToken,
 	actionBusy,
 	actionError,
 	onAskAnother,
@@ -141,21 +143,25 @@ export function LiveStage({
 
 	// ── 1. Creating progress view ──────────────────────────────────────────
 	if (creationPhase !== 'idle') {
-		const steps: Array<{ id: CreationPhase; label: string }> = creationIsCustom
-			? [
-					{ id: 'uploading', label: 'Saving question permanently' },
-					{ id: 'waiting-gateway', label: 'Confirming readability' },
-					{ id: 'creating', label: 'Creating on Solana' },
-					...(routeKind !== 'TrustedAttester'
-						? [{ id: 'requesting-attempt' as const, label: 'Requesting first Attempt' }]
-						: []),
-				]
-			: [
-					{ id: 'creating', label: 'Creating on Solana' },
-					...(routeKind !== 'TrustedAttester'
-						? [{ id: 'requesting-attempt' as const, label: 'Requesting first Attempt' }]
-						: []),
-				]
+		const showWaitingAskTime =
+			creationPhase === 'waiting-ask-time' ||
+			(routeKind !== 'TrustedAttester' && signingMode === 'wallet')
+
+		const steps: Array<{ id: CreationPhase; label: string }> = [
+			...(creationIsCustom
+				? [
+						{ id: 'uploading' as const, label: 'Saving Question permanently' },
+						{ id: 'waiting-gateway' as const, label: 'Confirming readability' },
+					]
+				: []),
+			{ id: 'creating' as const, label: 'Creating on Solana' },
+			...(showWaitingAskTime
+				? [{ id: 'waiting-ask-time' as const, label: 'Waiting for Ask time' }]
+				: []),
+			...(routeKind !== 'TrustedAttester'
+				? [{ id: 'requesting-attempt' as const, label: 'Requesting first Attempt' }]
+				: []),
+		]
 
 		const currentIndex = steps.findIndex((step) => step.id === creationPhase)
 
@@ -346,15 +352,32 @@ export function LiveStage({
 		openRequestAge >= Number(RENEWAL_DELAY) &&
 		liveClusterTime < Number(question.deadline)
 
+	const lastCountedAt =
+		attempts && isSome(attempts.lastCountedAt) ? Number(attempts.lastCountedAt.value) : null
+	const nextAttemptAt =
+		lastCountedAt !== null && panelConfig ? lastCountedAt + Number(panelConfig.attemptInterval) : null
+	const attemptIntervalReady = nextAttemptAt === null || liveClusterTime >= nextAttemptAt
+
 	const canRequestNextAttempt =
 		question.state === QuestionState.Pending &&
 		question.route.__kind !== 'TrustedAttester' &&
 		openRequestAt === null &&
 		liveClusterTime >= Number(question.askTime) &&
-		liveClusterTime < Number(question.deadline)
+		liveClusterTime < Number(question.deadline) &&
+		attemptIntervalReady
+
+	const showAttemptIntervalNotice =
+		question.state === QuestionState.Pending &&
+		question.route.__kind !== 'TrustedAttester' &&
+		openRequestAt === null &&
+		liveClusterTime >= Number(question.askTime) &&
+		liveClusterTime < Number(question.deadline) &&
+		!attemptIntervalReady
 
 	const isPastDeadlinePending =
 		question.state === QuestionState.Pending && liveClusterTime >= Number(question.deadline)
+
+	const missingSponsorCreatorToken = signingMode === 'sponsored' && !hasCreatorToken
 
 	// Review Step state
 	const reviewConfig = question.route.__kind === 'ReviewedPanel' ? question.route.review : null
@@ -363,17 +386,21 @@ export function LiveStage({
 		finalAt !== null ? Math.max(0, finalAt - liveClusterTime) : 0
 	const reviewProgressRatio =
 		reviewTotalWindow > 0 ? Math.min(1, Math.max(0, reviewRemainingSeconds / reviewTotalWindow)) : 0
-	const canActAsReviewer =
+	const isReviewerSigner =
 		reviewConfig !== null &&
 		activeSignerAddress !== null &&
 		reviewConfig.reviewer === activeSignerAddress
+	const canActAsReviewer = isReviewerSigner && !missingSponsorCreatorToken
 
 	// Attest Step state
 	const attestConfig = question.route.__kind === 'TrustedAttester' ? question.route.attest : null
-	const canActAsAttester =
+	const isAttesterSigner =
 		attestConfig !== null &&
 		activeSignerAddress !== null &&
-		attestConfig.attester === activeSignerAddress &&
+		attestConfig.attester === activeSignerAddress
+	const canActAsAttester =
+		isAttesterSigner &&
+		!missingSponsorCreatorToken &&
 		question.state === QuestionState.Pending &&
 		liveClusterTime >= Number(question.askTime) &&
 		liveClusterTime < Number(question.deadline)
@@ -494,6 +521,12 @@ export function LiveStage({
 				</div>
 			</div>
 
+			{loadError && (
+				<div className="ink-notice warn" role="status">
+					Unable to refresh Question ({loadError}). Showing last confirmed state.
+				</div>
+			)}
+
 			{snapshot?.spec?.status === 'error' && (
 				<div className="ink-notice warn" role="status">
 					Specification could not be loaded from Arweave yet ({snapshot.spec.message}). Showing onchain Outcome indices.
@@ -565,6 +598,12 @@ export function LiveStage({
 							<span>{actionBusy === 'attempt' ? 'Requesting…' : 'Request Attempt'}</span>
 						</button>
 					</div>
+				</div>
+			)}
+
+			{showAttemptIntervalNotice && nextAttemptAt !== null && (
+				<div className="ink-notice">
+					Next Attempt can be requested in {formatSeconds(nextAttemptAt - liveClusterTime)}.
 				</div>
 			)}
 
@@ -725,7 +764,9 @@ export function LiveStage({
 						<div className="ink-notice">
 							{signingMode === 'wallet' && !connectedWalletAddress
 								? `Connect Reviewer wallet ${truncateAddress(reviewConfig.reviewer)} to Veto or Overrule.`
-								: `Active signer (${activeSignerAddress ? truncateAddress(activeSignerAddress) : 'none'}) is not the named Reviewer (${truncateAddress(reviewConfig.reviewer)}). Switch to Use my wallet and connect that Reviewer wallet to act.`}
+								: isReviewerSigner && missingSponsorCreatorToken
+									? 'Creator session token for this sponsored Question is not on this device. Switch to Use my wallet with the named Reviewer wallet to act.'
+									: `Active signer (${activeSignerAddress ? truncateAddress(activeSignerAddress) : 'none'}) is not the named Reviewer (${truncateAddress(reviewConfig.reviewer)}). Switch to Use my wallet and connect that Reviewer wallet to act.`}
 						</div>
 					)}
 
@@ -799,7 +840,9 @@ export function LiveStage({
 								? `Connect Attester wallet ${truncateAddress(attestConfig.attester)} to post an Answer.`
 								: liveClusterTime < Number(question.askTime)
 									? 'Waiting for Ask time to arrive before Attesting…'
-									: `Active signer (${activeSignerAddress ? truncateAddress(activeSignerAddress) : 'none'}) is not the named Attester (${truncateAddress(attestConfig.attester)}). Switch to Use my wallet and connect that Attester wallet to post an Answer.`}
+									: isAttesterSigner && missingSponsorCreatorToken
+										? 'Creator session token for this sponsored Question is not on this device. Switch to Use my wallet with the named Attester wallet to act.'
+										: `Active signer (${activeSignerAddress ? truncateAddress(activeSignerAddress) : 'none'}) is not the named Attester (${truncateAddress(attestConfig.attester)}). Switch to Use my wallet and connect that Attester wallet to post an Answer.`}
 						</div>
 					)}
 

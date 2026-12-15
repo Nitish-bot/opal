@@ -17,10 +17,11 @@ Create `demo/.dev.vars` with the local Worker environment variables:
 ```
 DEVNET_RPC_URL=https://devnet.helius-rpc.com/?api-key=<key>
 DEMO_PAYER_PRIVATE_KEY=<solana-keypair-json-or-base58>
-TURNSTILE_SECRET_KEY=<turnstile-secret-key>
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 ```
 
-Use Cloudflare's Turnstile test secret key (`1x0000000000000000000000000000000AA`) locally when testing without a live Turnstile widget.
+Those Turnstile values are Cloudflare's dummy test key pair for local development. Omit `TURNSTILE_SECRET_KEY` (and `TURNSTILE_SITE_KEY`) to skip Turnstile checks locally. Setting `TURNSTILE_SECRET_KEY` without `TURNSTILE_SITE_KEY` causes browser requests without a token to fail with `403`.
 
 Run the local Worker dev server, tests and production build from `demo/`:
 
@@ -30,7 +31,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs the Effect v4 Worker tests and the fast in-process UI end-to-end suite across every **Route** and **Step** (**Question** creation, **Attempt** requests, **Panel** results, **Review** and **Attest**).
+`npm test` runs the Effect v4 Worker tests and the fast in-process UI end-to-end suite across every **Route** and **Step** (**Question** creation, **Attempt** requests, **Attempt** results, **Review** and **Attest**).
 
 To run the manual live devnet check against `demo/.dev.vars`:
 
@@ -38,7 +39,7 @@ To run the manual live devnet check against `demo/.dev.vars`:
 npm run test:devnet
 ```
 
-Pass `--live-runner` to verify live devnet **Attempt** execution through the running CRE runner:
+Pass `--live-runner` to verify a live devnet **Attempt** run through the running CRE runner:
 
 ```
 npm run test:devnet -- --live-runner
@@ -54,7 +55,7 @@ bun run scripts/upload-presets.ts
 
 ## Deploying the Demo to Cloudflare Workers
 
-Set the Worker secrets from `demo/`:
+Configure the public `TURNSTILE_SITE_KEY` in `wrangler.jsonc` before setting `TURNSTILE_SECRET_KEY` in production, since setting only `TURNSTILE_SECRET_KEY` causes browser requests without a token to fail with `403`. Set the Worker secrets from `demo/`:
 
 ```
 npx wrangler secret put DEVNET_RPC_URL
@@ -62,7 +63,7 @@ npx wrangler secret put DEMO_PAYER_PRIVATE_KEY
 npx wrangler secret put TURNSTILE_SECRET_KEY
 ```
 
-Bind `RATE_LIMIT_KV` in `wrangler.jsonc` when deploying with KV-backed rate limiting, or leave it unbound to run without KV rate limits.
+Uncomment the `RATE_LIMITER` Durable Object binding (`RateLimiterDurableObject`) and its `migrations` block in `wrangler.jsonc` when deploying with Durable Object-backed rate limiting, or leave them commented out to fall back to the isolate's in-memory store.
 
 Fund the sponsored `DEMO_PAYER_PRIVATE_KEY` wallet on Solana devnet with both devnet SOL (for transaction and account rent costs) and Circle devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, via `faucet.circle.com`) to pay each **Route**'s **Fee**. Do not use Opal's Admin wallet as the Demo payer: the Admin's USDC account is the treasury, and `create_question` refuses a payer whose USDC account is the treasury.
 
@@ -75,16 +76,22 @@ npx wrangler deploy
 
 ## Deploying the CRE Runner on Oracle Cloud Always Free
 
-Until the workflow runs on a Chainlink CRE DON, a long-running CRE runner container watches Solana devnet for `AttemptRequested` events and executes each **Attempt** offchain.
+Until the workflow runs on a Chainlink CRE DON, a long-running CRE runner container watches Solana devnet for `AttemptRequested` events and runs each **Attempt** offchain.
 
 Provision an Always Free Ampere A1 ARM64 (`VM.Standard.A1.Flex`) compute instance in Oracle Cloud Infrastructure (for example, 2 OCPUs and 12 GB RAM on Ubuntu). Free-tier accounts often hit out-of-capacity errors on Ampere A1 shapes; upgrading the account to Pay-As-You-Go unlocks instant capacity while remaining at $0/month as long as usage stays within the Always Free bounds (up to 4 Ampere A1 OCPUs and 24 GB RAM total).
 
-Install Docker on the VM, clone the repository with its `cre-cli` submodule, and build the multi-arch container image from the repository root:
+Install Docker with Buildx on the VM, clone the repository with its `cre-cli` submodule, and build the container image from the repository root (`workflow/Dockerfile.dockerignore` keeps `demo`, `site`, `anchor/target`, and `.env` files out of the build context):
 
 ```
 git clone --recurse-submodules https://github.com/jewl-labs/opal.git
 cd opal
-docker build -f workflow/Dockerfile -t opal-cre-runner .
+docker buildx build -f workflow/Dockerfile -t opal-cre-runner --load .
+```
+
+For a multi-arch build (`linux/arm64` and `linux/amd64`):
+
+```
+docker buildx build --platform linux/arm64,linux/amd64 -f workflow/Dockerfile -t opal-cre-runner .
 ```
 
 Create an env file outside the repository (for example `/etc/opal-runner.env` with `chmod 600`) containing the required runtime variables:
@@ -107,10 +114,10 @@ docker run -d \
   opal-cre-runner
 ```
 
-`workflow/Dockerfile` sets `HEALTH_PORT=8080` by default and runs `bun devnet/runner.ts` directly so the container neither recompiles `cre-cli` at startup nor looks for `workflow/.env`. Verify the runner is healthy:
+`workflow/Dockerfile` sets `HEALTH_PORT=8080` by default (controlled by `HEALTH_PORT` or `--health-port`) and runs `bun devnet/runner.ts` directly so the container neither recompiles `cre-cli` at startup nor looks for `workflow/.env`. Verify the runner is healthy:
 
 ```
 curl -fsS http://127.0.0.1:8080/health
 ```
 
-The endpoint returns `200 OK` JSON with `status`, `target`, `startedAt`, `uptimeSeconds`, `lastEventAt` and `lastRunError`.
+The `/health` endpoint returns `200` when healthy and `503` when the latest run failed, with JSON containing `status`, `target`, `startedAt`, `uptimeSeconds`, `lastEventAt` and `lastRunError`.

@@ -2,8 +2,7 @@ import {
 	countSelectedSlots,
 	getMajorityThreshold,
 } from '../../../workflow/answer-question/opal'
-import { MAX_SPECIFICATION_LENGTH } from '../../../workflow/answer-question/opal-client'
-import { parseSpecification, type Specification } from '../../../workflow/answer-question/specification'
+import type { Specification } from '../../../workflow/answer-question/specification'
 import type { HealthResponse } from '../lib/api'
 import {
 	type CreationPhase,
@@ -13,7 +12,14 @@ import {
 	truncateAddress,
 } from '../lib/types'
 import { formatConfidenceBps } from '../shared/opal'
-import { PRESETS, type PresetId, ROUTE_PRESETS, type RouteKind } from '../shared/presets'
+import {
+	draftToSpecification,
+	PRESETS,
+	type PresetId,
+	ROUTE_PRESETS,
+	type RouteKind,
+	validateAndSerializeSpecification,
+} from '../shared/presets'
 import { StrokeIcon } from './StrokeIcon'
 
 type QuestionCardProps = {
@@ -61,28 +67,14 @@ export function QuestionCard({
 
 	const activeSpec: Specification =
 		selectedPreset === 'custom'
-			? {
-					version: 1,
-					title: customDraft.title,
-					outcomes: customDraft.outcomes.map((o) =>
-						o.description && o.description.trim() !== ''
-							? { name: o.name, description: o.description }
-							: { name: o.name },
-					),
-					rules: customDraft.rules,
-				}
+			? draftToSpecification(customDraft)
 			: PRESETS[selectedPreset].specification
 
 	let specValidationError: string | null = null
 	if (selectedPreset === 'custom') {
-		const encoded = new TextEncoder().encode(JSON.stringify(activeSpec))
-		if (encoded.length > MAX_SPECIFICATION_LENGTH) {
-			specValidationError = `Specification is ${encoded.length} bytes (max ${MAX_SPECIFICATION_LENGTH} bytes)`
-		} else {
-			const check = parseSpecification(encoded)
-			if (!check.success) {
-				specValidationError = check.error
-			}
+		const check = validateAndSerializeSpecification(activeSpec)
+		if (!check.success) {
+			specValidationError = check.error
 		}
 	}
 
@@ -112,11 +104,13 @@ export function QuestionCard({
 		if (isBusy) {
 			switch (creationPhase) {
 				case 'uploading':
-					return 'Saving question…'
+					return 'Saving Question…'
 				case 'waiting-gateway':
 					return 'Confirming readability…'
 				case 'creating':
 					return 'Creating on Solana…'
+				case 'waiting-ask-time':
+					return 'Waiting for Ask time…'
 				case 'requesting-attempt':
 					return 'Requesting first Attempt…'
 				default:
@@ -233,11 +227,11 @@ export function QuestionCard({
 				</div>
 			</div>
 
-			{selectedPreset === 'custom' && isPanelRoute && (
+			{selectedPreset === 'custom' && (
 				<div className="notice-box" role="note">
 					<StrokeIcon name="clock" size={18} />
 					<span>
-						Custom questions are saved permanently before the panel can read them — this usually takes about a minute.
+						Custom Questions are saved permanently before they can be read — this usually takes about a minute.
 					</span>
 				</div>
 			)}

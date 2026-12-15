@@ -1,6 +1,4 @@
 import { Cause, Effect, type Layer } from 'effect'
-import { MAX_SPECIFICATION_LENGTH } from '../../workflow/answer-question/opal-client'
-import { parseSpecification } from '../../workflow/answer-question/specification'
 import {
 	ARWEAVE_TX_ID_REGEX,
 	attestRequestSchema,
@@ -9,24 +7,30 @@ import {
 	questionActionRequestSchema,
 	requestAttemptRequestSchema,
 	uploadSpecRequestSchema,
+	vetoRequestSchema,
 } from '../src/shared/opal'
-import { serializeSpecification } from '../src/shared/presets'
+import { validateAndSerializeSpecification } from '../src/shared/presets'
 import { checkArweaveGatewayEffect, fetchArweaveSpecEffect, parseArweaveGateways, uploadSpecEffect } from './arweave'
+import { verifyCreatorToken } from './creator-token'
 import {
 	BadRequestError,
+	CreatorTokenInvalidError,
 	ForbiddenRpcMethodError,
 	InternalWorkerError,
 	jsonResponse,
 	SpecificationInvalidError,
+	type SponsorUnavailableError,
 	type WorkerError,
 	workerErrorToResponse,
 } from './errors'
 import {
 	enforceCreateQuestionRateLimit,
 	enforceRequestAttemptRateLimit,
+	enforceSponsorActionRateLimit,
 	enforceTurnstile,
 	enforceUploadRateLimit,
 } from './rate-limit'
+import { RateLimiterDurableObject } from './rate-limiter-do'
 import { makeLiveWorkerLayer, SolanaSponsorService, WorkerEnv, type WorkerServices } from './services'
 import {
 	attestEffect,
@@ -124,6 +128,22 @@ const handleRpcProxyEffect = (
 		})
 	})
 
+const requireValidCreatorToken = (
+	questionAddress: string,
+	creatorToken: string | undefined,
+): Effect.Effect<void, CreatorTokenInvalidError | SponsorUnavailableError, SolanaSponsorService> =>
+	Effect.gen(function* () {
+		const sponsor = yield* SolanaSponsorService
+		const { keypairBytes } = yield* sponsor.getSponsorSigner()
+		if (!creatorToken || !verifyCreatorToken(questionAddress, creatorToken, keypairBytes)) {
+			return yield* Effect.fail(
+				new CreatorTokenInvalidError({
+					message: 'Missing or invalid creator token for this Demo Question',
+				}),
+			)
+		}
+	})
+
 export const handleApiRequestEffect = (
 	request: Request,
 	url: URL,
@@ -144,22 +164,13 @@ export const handleApiRequestEffect = (
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* enforceUploadRateLimit(request)
 
-			const rawBytes = new TextEncoder().encode(JSON.stringify(body.specification))
-			const check = parseSpecification(rawBytes)
-			if (!check.success) {
-				return yield* Effect.fail(new SpecificationInvalidError({ message: check.error }))
+			const result = validateAndSerializeSpecification(body.specification)
+			if (!result.success) {
+				return yield* Effect.fail(new SpecificationInvalidError({ message: result.error }))
 			}
-			if (rawBytes.length > MAX_SPECIFICATION_LENGTH) {
-				return yield* Effect.fail(
-					new SpecificationInvalidError({
-						message: `Specification is ${rawBytes.length} bytes, over Opal's ${MAX_SPECIFICATION_LENGTH}-byte limit`,
-					}),
-				)
-			}
-			const canonicalBytes = serializeSpecification(check.specification)
 			const sponsor = yield* SolanaSponsorService
 			const { keypairBytes } = yield* sponsor.getSponsorSigner()
-			return jsonResponse(yield* uploadSpecEffect(canonicalBytes, keypairBytes))
+			return jsonResponse(yield* uploadSpecEffect(result.bytes, keypairBytes))
 		}
 
 		if (request.method === 'GET' && pathname.startsWith('/api/gateway-check/')) {
@@ -210,27 +221,40 @@ export const handleApiRequestEffect = (
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/veto') {
-			const body = yield* parseJsonBodyEffect(request, questionActionRequestSchema)
+			const body = yield* parseJsonBodyEffect(request, vetoRequestSchema)
+			yield* enforceTurnstile(body.turnstileToken, request)
+			yield* enforceSponsorActionRateLimit(request)
+			yield* requireValidCreatorToken(body.question, body.creatorToken)
 			return jsonResponse(yield* vetoEffect(body.question))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/overrule') {
 			const body = yield* parseJsonBodyEffect(request, overruleRequestSchema)
+			yield* enforceTurnstile(body.turnstileToken, request)
+			yield* enforceSponsorActionRateLimit(request)
+			yield* requireValidCreatorToken(body.question, body.creatorToken)
 			return jsonResponse(yield* overruleEffect(body.question, body.outcome))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/attest') {
 			const body = yield* parseJsonBodyEffect(request, attestRequestSchema)
+			yield* enforceTurnstile(body.turnstileToken, request)
+			yield* enforceSponsorActionRateLimit(request)
+			yield* requireValidCreatorToken(body.question, body.creatorToken)
 			return jsonResponse(yield* attestEffect(body.question, body.answer))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/finalize') {
 			const body = yield* parseJsonBodyEffect(request, questionActionRequestSchema)
+			yield* enforceTurnstile(body.turnstileToken, request)
+			yield* enforceSponsorActionRateLimit(request)
 			return jsonResponse(yield* finalizeEffect(body.question))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/void-after-deadline') {
 			const body = yield* parseJsonBodyEffect(request, questionActionRequestSchema)
+			yield* enforceTurnstile(body.turnstileToken, request)
+			yield* enforceSponsorActionRateLimit(request)
 			return jsonResponse(yield* voidAfterDeadlineEffect(body.question))
 		}
 
@@ -275,6 +299,8 @@ export const handleRequestWithLayer = (
 
 	return Effect.runPromise(program)
 }
+
+export { RateLimiterDurableObject }
 
 export default {
 	fetch(request: Request, env: Env): Promise<Response> {

@@ -4,10 +4,7 @@ import {
 	countSelectedSlots,
 	getMajorityThreshold,
 } from '../../workflow/answer-question/opal'
-import {
-	DEFAULT_MINIMUM_CONFIDENCE,
-	QuestionState,
-} from '../../workflow/answer-question/opal-client'
+import { DEFAULT_MINIMUM_CONFIDENCE } from '../../workflow/answer-question/opal-client'
 import type { Specification } from '../../workflow/answer-question/specification'
 import { CustomizeDrawer } from './components/CustomizeDrawer'
 import { LiveStage } from './components/LiveStage'
@@ -30,8 +27,10 @@ import {
 } from './lib/api'
 import {
 	clearRecentQuestions,
+	loadCreatorToken,
 	loadRecentQuestions,
 	type RecentQuestionEntry,
+	saveCreatorToken,
 	saveRecentQuestion,
 } from './lib/history'
 import {
@@ -64,16 +63,18 @@ import {
 	subscribeWalletChanges,
 	vetoWithWallet,
 	voidAfterDeadlineWithWallet,
+	waitForClusterTime,
 	type WalletBalances,
 } from './lib/wallet'
 import { DEMO_DEFAULTS, type RouteInput } from './shared/opal'
 import {
+	draftToSpecification,
 	PRESETS,
 	type PresetId,
 	type PresetsManifest,
 	ROUTE_PRESETS,
 	type RouteKind,
-	serializeSpecification,
+	validateAndSerializeSpecification,
 } from './shared/presets'
 import presetsManifestJson from './shared/presets-manifest.json'
 
@@ -134,6 +135,7 @@ export function App() {
 	const [recentQuestions, setRecentQuestions] = useState<Array<RecentQuestionEntry>>(() =>
 		loadRecentQuestions(),
 	)
+	const [creatorTokens, setCreatorTokens] = useState<Record<string, string>>({})
 
 	const [activeAddress, setActiveAddress] = useState<string | null>(() =>
 		parseAddressFromPathname(window.location.pathname),
@@ -150,6 +152,10 @@ export function App() {
 
 	const txCacheRef = useRef<Map<string, QuestionTxEntry>>(new Map())
 	const specCacheRef = useRef<ResolvedSpecificationState | null>(null)
+	const pollGenerationRef = useRef(0)
+	const balanceGenerationRef = useRef(0)
+	const activeAccountAddressRef = useRef<string | null>(null)
+	activeAccountAddressRef.current = connectedAccount?.address ?? null
 
 	const navigateTo = useCallback((path: string) => {
 		if (window.location.pathname !== path) {
@@ -195,12 +201,20 @@ export function App() {
 	}, [])
 
 	const refreshBalances = useCallback(async (addr: string | null) => {
+		const generation = ++balanceGenerationRef.current
 		if (!addr) {
+			activeAccountAddressRef.current = null
 			setWalletBalances(null)
 			return
 		}
+		if (activeAccountAddressRef.current !== addr) {
+			setWalletBalances(null)
+		}
+		activeAccountAddressRef.current = addr
 		try {
 			const balances = await readWalletBalances(toSolanaAddress(addr))
+			if (generation !== balanceGenerationRef.current) return
+			if (activeAccountAddressRef.current !== addr) return
 			setWalletBalances(balances)
 		} catch {
 			// Ignore transient balance read error.
@@ -211,13 +225,16 @@ export function App() {
 		if (!connectedWallet) return
 		return subscribeWalletChanges(connectedWallet, (accounts) => {
 			if (accounts.length === 0) {
+				balanceGenerationRef.current++
+				activeAccountAddressRef.current = null
 				setConnectedAccount(null)
 				setConnectedWallet(null)
 				setWalletBalances(null)
 				return
 			}
+			setWalletBalances(null)
 			setConnectedAccount(accounts[0])
-			refreshBalances(accounts[0].address)
+			void refreshBalances(accounts[0].address)
 		})
 	}, [connectedWallet, refreshBalances])
 
@@ -230,6 +247,7 @@ export function App() {
 			if (accounts.length === 0) {
 				throw new Error(`No devnet account authorized in ${wallet.name}`)
 			}
+			setWalletBalances(null)
 			setConnectedWallet(wallet)
 			setConnectedAccount(accounts[0])
 			await refreshBalances(accounts[0].address)
@@ -248,45 +266,55 @@ export function App() {
 				// Ignore disconnect cleanup error.
 			}
 		}
+		balanceGenerationRef.current++
+		activeAccountAddressRef.current = null
 		setConnectedWallet(null)
 		setConnectedAccount(null)
 		setWalletBalances(null)
 		setWalletError(null)
 	}
 
-	const pollOnce = useCallback(async (questionAddr: string) => {
-		try {
-			const next = await fetchQuestionSnapshot(
-				questionAddr,
-				txCacheRef.current,
-				specCacheRef.current,
-			)
-			if (next.spec && next.spec.status === 'ready') {
-				specCacheRef.current = next.spec
-			}
-			setSnapshot(next)
-			setSnapshotFetchedAt(Date.now())
-			if (!next.question) {
-				setLoadError(`No Opal Question account exists at ${questionAddr} on Solana devnet.`)
-			} else {
-				setLoadError(null)
-				if (next.spec?.status === 'ready') {
-					setRecentQuestions(
-						saveRecentQuestion({
-							address: questionAddr,
-							title: next.spec.specification.title,
-							routeKind: next.question.route.__kind,
-							createdAt: Date.now(),
-						}),
-					)
+	const pollOnce = useCallback(
+		async (questionAddr: string, generation: number): Promise<PolledQuestionSnapshot | null> => {
+			try {
+				const next = await fetchQuestionSnapshot(
+					questionAddr,
+					txCacheRef.current,
+					specCacheRef.current,
+				)
+				if (generation !== pollGenerationRef.current) return null
+				if (next.spec && next.spec.status === 'ready') {
+					specCacheRef.current = next.spec
 				}
+				setSnapshot(next)
+				setSnapshotFetchedAt(next.clusterTimeObservedAt)
+				if (!next.question) {
+					setLoadError(`No Opal Question account exists at ${questionAddr} on Solana devnet.`)
+				} else {
+					setLoadError(null)
+					if (next.spec?.status === 'ready') {
+						setRecentQuestions(
+							saveRecentQuestion({
+								address: questionAddr,
+								title: next.spec.specification.title,
+								routeKind: next.question.route.__kind,
+								createdAt: Date.now(),
+							}),
+						)
+					}
+				}
+				return next
+			} catch (thrown) {
+				if (generation !== pollGenerationRef.current) return null
+				setLoadError(thrown instanceof Error ? thrown.message : 'Failed to read Question from devnet')
+				return null
 			}
-		} catch (thrown) {
-			setLoadError(thrown instanceof Error ? thrown.message : 'Failed to read Question from devnet')
-		}
-	}, [])
+		},
+		[],
+	)
 
 	useEffect(() => {
+		const generation = ++pollGenerationRef.current
 		txCacheRef.current = new Map()
 		specCacheRef.current = null
 		setSnapshot(null)
@@ -297,24 +325,21 @@ export function App() {
 		let timerId: number | undefined
 
 		const run = async () => {
-			if (cancelled) return
-			await pollOnce(activeAddress)
-			if (cancelled) return
-			timerId = window.setTimeout(() => {
-				setSnapshot((current) => {
-					const active = isQuestionPollingActive(current?.question ?? null)
-					if (active && !cancelled) {
-						void run()
-					}
-					return current
-				})
-			}, POLL_INTERVAL_MS)
+			if (cancelled || generation !== pollGenerationRef.current) return
+			const next = await pollOnce(activeAddress, generation)
+			if (cancelled || generation !== pollGenerationRef.current) return
+			if (isQuestionPollingActive(next?.question ?? null)) {
+				timerId = window.setTimeout(() => {
+					void run()
+				}, POLL_INTERVAL_MS)
+			}
 		}
 
 		void run()
 
 		return () => {
 			cancelled = true
+			pollGenerationRef.current++
 			if (timerId !== undefined) window.clearTimeout(timerId)
 		}
 	}, [activeAddress, pollOnce])
@@ -413,16 +438,7 @@ export function App() {
 
 		const spec: Specification =
 			selectedPreset === 'custom'
-				? {
-						version: 1,
-						title: customDraft.title,
-						outcomes: customDraft.outcomes.map((o) =>
-							o.description && o.description.trim() !== ''
-								? { name: o.name, description: o.description }
-								: { name: o.name },
-						),
-						rules: customDraft.rules,
-					}
+				? draftToSpecification(customDraft)
 				: PRESETS[selectedPreset].specification
 
 		const manifestEntry = selectedPreset !== 'custom' ? manifest[selectedPreset] : null
@@ -438,14 +454,18 @@ export function App() {
 					sha256Hex: manifestEntry.sha256Hex,
 				}
 			} else {
-				// Validate canonically before uploading.
-				serializeSpecification(spec)
-				specRef = await uploadAndAwaitGateway(spec)
+				const validation = validateAndSerializeSpecification(spec)
+				if (!validation.success) {
+					throw new Error(validation.error)
+				}
+				specRef = await uploadAndAwaitGateway(validation.specification)
 			}
 
 			setCreationPhase('creating')
 			const route = buildRouteInput()
 			let createdQuestionAddress: string
+			let createdReady = true
+			let createdAskTime: bigint
 
 			if (signingMode === 'sponsored') {
 				const turnstileToken = await getTurnstileToken(health?.turnstileSiteKey)
@@ -457,6 +477,10 @@ export function App() {
 					turnstileToken,
 				})
 				createdQuestionAddress = created.question
+				createdReady = created.ready ?? true
+				createdAskTime = BigInt(created.askTime)
+				saveCreatorToken(created.question, created.creatorToken)
+				setCreatorTokens((prev) => ({ ...prev, [created.question]: created.creatorToken }))
 			} else {
 				if (!connectedWallet || !connectedAccount) {
 					throw new Error('Connect a Solana devnet wallet first')
@@ -468,6 +492,8 @@ export function App() {
 					route,
 				})
 				createdQuestionAddress = created.question
+				createdReady = false
+				createdAskTime = BigInt(created.askTime)
 			}
 
 			setRecentQuestions(
@@ -481,24 +507,40 @@ export function App() {
 			navigateTo(`/q/${createdQuestionAddress}`)
 
 			if (routeKind !== 'TrustedAttester') {
-				setCreationPhase('requesting-attempt')
-				try {
-					if (signingMode === 'sponsored') {
-						const attemptTurnstile = await getTurnstileToken(health?.turnstileSiteKey)
-						await sponsorRequestAttempt(createdQuestionAddress, attemptTurnstile)
-					} else if (connectedWallet && connectedAccount) {
-						await requestAttemptWithWallet(connectedWallet, connectedAccount, createdQuestionAddress)
+				let askTimeReady = createdReady
+				if (!askTimeReady) {
+					setCreationPhase('waiting-ask-time')
+					try {
+						await waitForClusterTime(createdAskTime)
+						askTimeReady = true
+					} catch {
+						setActionError(
+							'Question was created, but waiting for cluster clock to reach Ask time failed. Request the Attempt once Ask time arrives.',
+						)
 					}
-				} catch (attemptErr) {
-					setActionError(
-						attemptErr instanceof Error
-							? attemptErr.message
-							: 'Question was created, but requesting the first Attempt failed.',
-					)
+				}
+				if (askTimeReady) {
+					setCreationPhase('requesting-attempt')
+					try {
+						if (signingMode === 'sponsored') {
+							const attemptTurnstile = await getTurnstileToken(health?.turnstileSiteKey)
+							await sponsorRequestAttempt(createdQuestionAddress, attemptTurnstile)
+						} else if (connectedWallet && connectedAccount) {
+							await requestAttemptWithWallet(connectedWallet, connectedAccount, createdQuestionAddress)
+						}
+					} catch (attemptErr) {
+						setActionError(
+							attemptErr instanceof Error
+								? attemptErr.message
+								: 'Question was created, but requesting the first Attempt failed.',
+						)
+					}
 				}
 			}
 
-			await pollOnce(createdQuestionAddress)
+			if (window.location.pathname === `/q/${createdQuestionAddress}`) {
+				await pollOnce(createdQuestionAddress, pollGenerationRef.current)
+			}
 			if (signingMode === 'wallet' && connectedAccount) {
 				await refreshBalances(connectedAccount.address)
 			}
@@ -511,11 +553,13 @@ export function App() {
 
 	const runStageAction = async (key: string, fn: () => Promise<unknown>) => {
 		if (!activeAddress) return
+		const targetAddress = activeAddress
+		const generation = pollGenerationRef.current
 		setActionBusy(key)
 		setActionError(null)
 		try {
 			await fn()
-			await pollOnce(activeAddress)
+			await pollOnce(targetAddress, generation)
 			if (signingMode === 'wallet' && connectedAccount) {
 				await refreshBalances(connectedAccount.address)
 			}
@@ -533,12 +577,27 @@ export function App() {
 		return { wallet: connectedWallet, account: connectedAccount }
 	}
 
+	const requireCreatorToken = (questionAddr: string): string => {
+		const token = creatorTokens[questionAddr] ?? loadCreatorToken(questionAddr)
+		if (!token) {
+			throw new Error(
+				'Creator session token for this sponsored Question is not on this device. Switch to Use my wallet with the named wallet to act.',
+			)
+		}
+		return token
+	}
+
+	const activeCreatorToken = activeAddress
+		? (creatorTokens[activeAddress] ?? loadCreatorToken(activeAddress))
+		: null
+
 	const defaultSignerAddress =
 		signingMode === 'sponsored' ? health?.sponsor.address ?? null : connectedAccount?.address ?? null
 
 	return (
 		<>
-			<TopBar
+			<div className="app-shell" inert={customizeOpen || recentOpen || undefined}>
+				<TopBar
 				health={health}
 				healthError={healthError}
 				routeKind={routeKind}
@@ -601,11 +660,12 @@ export function App() {
 					creationIsCustom={creationIsCustom}
 					activeAddress={activeAddress}
 					snapshot={snapshot}
-					snapshotFetchedAt={snapshotFetchedAt}
+					snapshotFetchedAt={snapshot?.clusterTimeObservedAt ?? snapshotFetchedAt}
 					loadError={loadError}
 					health={health}
 					signingMode={signingMode}
 					connectedWalletAddress={connectedAccount?.address ?? null}
+					hasCreatorToken={Boolean(activeCreatorToken)}
 					actionBusy={actionBusy}
 					actionError={actionError}
 					onAskAnother={() => navigateTo('/')}
@@ -625,7 +685,9 @@ export function App() {
 						runStageAction('veto', async () => {
 							if (!activeAddress) return
 							if (signingMode === 'sponsored') {
-								await sponsorVeto(activeAddress)
+								const creatorToken = requireCreatorToken(activeAddress)
+								const turnstileToken = await getTurnstileToken(health?.turnstileSiteKey)
+								await sponsorVeto(activeAddress, { creatorToken, turnstileToken })
 							} else {
 								const { wallet, account } = requireWalletSigner()
 								await vetoWithWallet(wallet, account, activeAddress)
@@ -636,7 +698,9 @@ export function App() {
 						runStageAction(`overrule-${outcomeIndex}`, async () => {
 							if (!activeAddress) return
 							if (signingMode === 'sponsored') {
-								await sponsorOverrule(activeAddress, outcomeIndex)
+								const creatorToken = requireCreatorToken(activeAddress)
+								const turnstileToken = await getTurnstileToken(health?.turnstileSiteKey)
+								await sponsorOverrule(activeAddress, outcomeIndex, { creatorToken, turnstileToken })
 							} else {
 								const { wallet, account } = requireWalletSigner()
 								await overruleWithWallet(wallet, account, activeAddress, outcomeIndex)
@@ -649,7 +713,9 @@ export function App() {
 							async () => {
 								if (!activeAddress) return
 								if (signingMode === 'sponsored') {
-									await sponsorAttest(activeAddress, answer)
+									const creatorToken = requireCreatorToken(activeAddress)
+									const turnstileToken = await getTurnstileToken(health?.turnstileSiteKey)
+									await sponsorAttest(activeAddress, answer, { creatorToken, turnstileToken })
 								} else {
 									const { wallet, account } = requireWalletSigner()
 									await attestWithWallet(wallet, account, activeAddress, answer)
@@ -661,7 +727,8 @@ export function App() {
 						runStageAction('finalize', async () => {
 							if (!activeAddress) return
 							if (signingMode === 'sponsored') {
-								await sponsorFinalize(activeAddress)
+								const turnstileToken = await getTurnstileToken(health?.turnstileSiteKey)
+								await sponsorFinalize(activeAddress, turnstileToken)
 							} else {
 								const { wallet, account } = requireWalletSigner()
 								await finalizeWithWallet(wallet, account, activeAddress)
@@ -672,7 +739,8 @@ export function App() {
 						runStageAction('void-deadline', async () => {
 							if (!activeAddress) return
 							if (signingMode === 'sponsored') {
-								await sponsorVoidAfterDeadline(activeAddress)
+								const turnstileToken = await getTurnstileToken(health?.turnstileSiteKey)
+								await sponsorVoidAfterDeadline(activeAddress, turnstileToken)
 							} else {
 								const { wallet, account } = requireWalletSigner()
 								await voidAfterDeadlineWithWallet(wallet, account, activeAddress)
@@ -681,6 +749,7 @@ export function App() {
 					}
 				/>
 			</main>
+			</div>
 
 			<CustomizeDrawer
 				open={customizeOpen}
@@ -705,6 +774,7 @@ export function App() {
 				onClearHistory={() => {
 					clearRecentQuestions()
 					setRecentQuestions([])
+					setCreatorTokens({})
 				}}
 			/>
 		</>

@@ -37,36 +37,32 @@ const loadTurnstileScript = (): Promise<TurnstileApi> => {
 	}
 	loadPromise = new Promise<TurnstileApi>((resolve, reject) => {
 		const existing = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_SCRIPT_SRC}"]`)
+		const el = existing ?? document.createElement('script')
 		const onReady = () => {
 			if (window.turnstile) {
 				resolve(window.turnstile)
 			} else {
+				el.remove()
 				loadPromise = null
 				reject(new Error('Turnstile loaded without global API'))
 			}
 		}
-		if (existing) {
-			existing.addEventListener('load', onReady, { once: true })
-			existing.addEventListener(
-				'error',
-				() => {
-					loadPromise = null
-					reject(new Error('Failed to load Turnstile script'))
-				},
-				{ once: true },
-			)
-			return
-		}
-		const script = document.createElement('script')
-		script.src = TURNSTILE_SCRIPT_SRC
-		script.async = true
-		script.defer = true
-		script.onload = onReady
-		script.onerror = () => {
+		const onError = () => {
+			el.remove()
 			loadPromise = null
 			reject(new Error('Failed to load Turnstile script'))
 		}
-		document.head.appendChild(script)
+		if (existing) {
+			existing.addEventListener('load', onReady, { once: true })
+			existing.addEventListener('error', onError, { once: true })
+			return
+		}
+		el.src = TURNSTILE_SCRIPT_SRC
+		el.async = true
+		el.defer = true
+		el.onload = onReady
+		el.onerror = onError
+		document.head.appendChild(el)
 	})
 	return loadPromise
 }

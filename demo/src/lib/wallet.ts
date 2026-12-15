@@ -1,8 +1,4 @@
-import {
-	fetchMaybeToken,
-	getCreateAssociatedTokenIdempotentInstructionAsync,
-	TOKEN_PROGRAM_ADDRESS,
-} from '@solana-program/token'
+import { fetchMaybeToken } from '@solana-program/token'
 import {
 	type Address,
 	address,
@@ -14,6 +10,7 @@ import {
 	createTransactionMessage,
 	getBase58Decoder,
 	getBase64Decoder,
+	getSolanaErrorFromTransactionError,
 	getTransactionEncoder,
 	type Instruction,
 	isSolanaError,
@@ -23,6 +20,7 @@ import {
 	type Signature,
 	SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
 	SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+	unwrapSimulationError,
 } from '@solana/kit'
 import { fetchSysvarClock } from '@solana/sysvars'
 import {
@@ -40,15 +38,11 @@ import {
 	findConfigPda,
 	findQuestionPda,
 	getAttestInstruction,
-	getCreateQuestionInstructionAsync,
 	getFinalizeInstruction,
 	getOverruleInstruction,
 	getRequestAttemptInstruction,
 	getVetoInstruction,
 	getVoidAfterDeadlineInstruction,
-	isOpalError,
-	MAX_DEADLINE_AFTER_ASK_TIME,
-	MIN_DEADLINE_AFTER_ASK_TIME,
 	OPAL_ERROR__ANSWER_FINAL,
 	OPAL_ERROR__ASK_TIME_IN_PAST,
 	OPAL_ERROR__AT_OR_AFTER_DEADLINE,
@@ -76,13 +70,18 @@ import {
 	OPAL_ERROR__REVIEW_WINDOW_OPEN,
 	type OpalError,
 	Route,
-	type RouteConfigArgs,
 } from '../../../workflow/answer-question/opal-client'
+import {
+	buildCreateQuestionInstructions,
+	generateUniqueQuestionId,
+	isOpalInstructionError,
+	toRouteConfigArgs,
+	validateDeadlineOffset,
+} from '../shared/create-question'
 import {
 	decodeArweaveTxId,
 	decodeOpalEventsFromLogs,
 	type DecodedOpalEvent,
-	DEVNET_USDC_MINT,
 	findRouteSettingsPda,
 	findUsdcAta,
 	formatUsdc,
@@ -92,10 +91,11 @@ import {
 
 export const SOLANA_DEVNET_CHAIN = 'solana:devnet' as const
 
-const ASK_NOW_MARGIN_SECONDS = 2n
+const WALLET_ASK_NOW_MARGIN_SECONDS = 20n
 const ASK_NOW_TRIES = 3
 const CLOCK_POLL_MS = 250
 const CLOCK_READ_TRIES = 3
+const CLUSTER_TIME_TIMEOUT_MS = 30_000
 const CONFIRM_POLL_MS = 500
 const CONFIRM_TIMEOUT_MS = 60_000
 
@@ -251,29 +251,19 @@ const OPAL_ERROR_COPY: Partial<Record<OpalError, string>> = {
 
 const KNOWN_OPAL_CODES = Object.keys(OPAL_ERROR_COPY).map(Number) as Array<OpalError>
 
-const isCustomProgramError = (thrown: unknown, instruction: Instruction, code: OpalError): boolean => {
-	const candidates = [thrown, thrown instanceof Error ? thrown.cause : undefined]
-	return candidates.some((candidate) => isOpalError(candidate, { instructions: [instruction] }, code))
-}
-
 const translateWalletError = (thrown: unknown, instructions: ReadonlyArray<Instruction>): Error => {
-	for (const ix of instructions) {
-		for (const code of KNOWN_OPAL_CODES) {
-			if (isCustomProgramError(thrown, ix, code)) {
-				return new Error(OPAL_ERROR_COPY[code] ?? `Opal error ${code}`)
-			}
+	const cause = unwrapSimulationError(thrown)
+	for (const code of KNOWN_OPAL_CODES) {
+		if (isOpalInstructionError(thrown, instructions, code)) {
+			return new Error(OPAL_ERROR_COPY[code] ?? `Opal error ${code}`, { cause })
 		}
-		if (
-			[thrown, thrown instanceof Error ? thrown.cause : undefined].some((err) =>
-				isOpalError(err, { instructions: [ix] }),
-			)
-		) {
-			if (thrown instanceof Error && thrown.message.includes('Error Message:')) {
-				const match = /Error Message:\s*([^\n]+)/.exec(thrown.message)
-				if (match) return new Error(match[1].trim())
-			}
-			return new Error(thrown instanceof Error ? thrown.message : 'Opal rejected this instruction')
+	}
+	if (isOpalInstructionError(thrown, instructions)) {
+		if (thrown instanceof Error && thrown.message.includes('Error Message:')) {
+			const match = /Error Message:\s*([^\n]+)/.exec(thrown.message)
+			if (match) return new Error(match[1].trim(), { cause })
 		}
+		return new Error(thrown instanceof Error ? thrown.message : 'Opal rejected this instruction', { cause })
 	}
 
 	const candidates = [thrown, thrown instanceof Error ? thrown.cause : undefined]
@@ -284,14 +274,14 @@ const translateWalletError = (thrown: unknown, instructions: ReadonlyArray<Instr
 			if (customMatch) {
 				const code = Number.parseInt(customMatch[1], 16) as OpalError
 				if (OPAL_ERROR_COPY[code]) {
-					return new Error(OPAL_ERROR_COPY[code])
+					return new Error(OPAL_ERROR_COPY[code], { cause })
 				}
 			}
 		}
 		if (isSolanaError(candidate, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM)) {
 			const code = (candidate as { context?: { code?: number } }).context?.code as OpalError | undefined
 			if (code !== undefined && OPAL_ERROR_COPY[code]) {
-				return new Error(OPAL_ERROR_COPY[code])
+				return new Error(OPAL_ERROR_COPY[code], { cause: candidate })
 			}
 		}
 	}
@@ -357,26 +347,42 @@ const sendAndConfirmWithWallet = async (
 		} = await rpc.getSignatureStatuses([signature], { searchTransactionHistory: true }).send()
 		if (status) {
 			if (status.err !== null) {
-				const tx = await rpc
-					.getTransaction(signature, {
-						commitment: 'confirmed',
-						encoding: 'json',
-						maxSupportedTransactionVersion: 0,
-					})
-					.send()
-				const logs = tx?.meta?.logMessages ?? []
+				let logs: ReadonlyArray<string> = []
+				try {
+					const tx = await rpc
+						.getTransaction(signature, {
+							commitment: 'confirmed',
+							encoding: 'json',
+							maxSupportedTransactionVersion: 0,
+						})
+						.send()
+					logs = tx?.meta?.logMessages ?? []
+				} catch {
+					// Fall back to the status error if log retrieval fails.
+				}
+				const txError = getSolanaErrorFromTransactionError(status.err as string | Record<string, unknown>)
+				const translated = translateWalletError(txError, instructions)
+				if (translated.message !== txError.message) {
+					throw translated
+				}
 				const errorLog = logs.find((line) => line.includes('Error Code:') || line.includes('Error Message:'))
-				throw new Error(errorLog ?? `Transaction ${signature} failed: ${JSON.stringify(status.err)}`)
+				throw new Error(errorLog ?? `Transaction ${signature} failed: ${JSON.stringify(status.err)}`, {
+					cause: txError,
+				})
 			}
 			if (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized') {
-				const tx = await rpc
-					.getTransaction(signature, {
-						commitment: 'confirmed',
-						encoding: 'json',
-						maxSupportedTransactionVersion: 0,
-					})
-					.send()
-				return { signature, logs: tx?.meta?.logMessages ?? [] }
+				try {
+					const tx = await rpc
+						.getTransaction(signature, {
+							commitment: 'confirmed',
+							encoding: 'json',
+							maxSupportedTransactionVersion: 0,
+						})
+						.send()
+					return { signature, logs: tx?.meta?.logMessages ?? [] }
+				} catch {
+					return { signature, logs: [] }
+				}
 			}
 		}
 		await sleep(CONFIRM_POLL_MS)
@@ -390,8 +396,9 @@ const getClusterTime = async (): Promise<bigint> => {
 	return (await fetchSysvarClock(rpc, { commitment: 'processed' })).unixTimestamp
 }
 
-const waitForClusterTime = async (targetTime: bigint): Promise<void> => {
-	for (let failedReads = 0; ; ) {
+export const waitForClusterTime = async (targetTime: bigint, timeoutMs = CLUSTER_TIME_TIMEOUT_MS): Promise<void> => {
+	const deadline = Date.now() + timeoutMs
+	for (let failedReads = 0; Date.now() < deadline; ) {
 		try {
 			if ((await getClusterTime()) >= targetTime) {
 				return
@@ -403,54 +410,11 @@ const waitForClusterTime = async (targetTime: bigint): Promise<void> => {
 				throw thrown
 			}
 		}
-		await sleep(CLOCK_POLL_MS)
+		const remaining = deadline - Date.now()
+		if (remaining <= 0) break
+		await sleep(Math.min(CLOCK_POLL_MS, remaining))
 	}
-}
-
-const toRouteConfigArgs = (route: RouteInput): RouteConfigArgs => {
-	switch (route.kind) {
-		case 'IndependentPanel':
-			return {
-				__kind: 'IndependentPanel',
-				panel: route.panel
-					? {
-							attemptInterval: BigInt(route.panel.attemptInterval),
-							minimumConfidence: route.panel.minimumConfidence,
-							members: route.panel.members,
-							threshold: route.panel.threshold,
-						}
-					: null,
-			}
-		case 'ReviewedPanel':
-			return {
-				__kind: 'ReviewedPanel',
-				panel: route.panel
-					? {
-							attemptInterval: BigInt(route.panel.attemptInterval),
-							minimumConfidence: route.panel.minimumConfidence,
-							members: route.panel.members,
-							threshold: route.panel.threshold,
-						}
-					: null,
-				review: {
-					reviewer: address(route.reviewer),
-					reviewerCanOverrule: route.reviewerCanOverrule,
-					reviewWindow: BigInt(route.reviewWindow),
-				},
-			}
-		case 'TrustedAttester':
-			return {
-				__kind: 'TrustedAttester',
-				attest: {
-					attester: address(route.attester),
-				},
-			}
-	}
-}
-
-const generateUniqueQuestionId = (): bigint => {
-	const randomByte = crypto.getRandomValues(new Uint16Array(1))[0] % 1000
-	return BigInt(Date.now()) * 1000n + BigInt(randomByte)
+	throw new Error(`Timed out waiting for cluster time ${targetTime}`)
 }
 
 export const createQuestionWithWallet = async (
@@ -496,63 +460,36 @@ export const createQuestionWithWallet = async (
 	const sha256Bytes = hexToBytes(params.specification.sha256Hex)
 	const id = generateUniqueQuestionId()
 	const [question] = await findQuestionPda({ creator: owner, id })
-	const routeConfig = toRouteConfigArgs(params.route)
+	const routeConfig = toRouteConfigArgs(params.route, config.defaultPanelMembers)
 
-	if (params.deadlineOffsetSeconds !== undefined) {
-		if (
-			params.deadlineOffsetSeconds < MIN_DEADLINE_AFTER_ASK_TIME ||
-			params.deadlineOffsetSeconds > MAX_DEADLINE_AFTER_ASK_TIME
-		) {
-			throw new Error(
-				`Deadline must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME} seconds after Ask time`,
-			)
-		}
-	}
-
-	const buildInstructions = async (askTime: bigint, deadline: bigint | null): Promise<Array<Instruction>> => {
-		const instructions: Array<Instruction> = []
-		if (!balances.usdcAtaExists) {
-			instructions.push(
-				await getCreateAssociatedTokenIdempotentInstructionAsync({
-					payer: walletSigner,
-					owner,
-					mint: DEVNET_USDC_MINT,
-				}),
-			)
-		}
-		instructions.push(
-			await getCreateQuestionInstructionAsync({
-				creator: walletSigner,
-				payer: walletSigner,
-				question,
-				config: configAddress,
-				routeSettings: routeSettingsAddress,
-				feeMint: config.params.feeMint,
-				payerTokenAccount,
-				treasury: config.params.treasury,
-				tokenProgram: TOKEN_PROGRAM_ADDRESS,
-				id,
-				specification: {
-					arweaveTransactionId,
-					length: params.specification.length,
-					sha256: sha256Bytes,
-				},
-				outcomeCount: params.outcomeCount,
-				askTime,
-				deadline,
-				route: routeConfig,
-			}),
-		)
-		return instructions
-	}
+	// Validate Deadline bounds upfront before prompting the wallet to sign.
+	validateDeadlineOffset(0n, params.deadlineOffsetSeconds)
 
 	for (let tries = 1; ; tries++) {
-		const askTime = (await getClusterTime()) + ASK_NOW_MARGIN_SECONDS
-		const deadline = params.deadlineOffsetSeconds !== undefined ? askTime + params.deadlineOffsetSeconds : null
-		const instructions = await buildInstructions(askTime, deadline)
+		const askTime = (await getClusterTime()) + WALLET_ASK_NOW_MARGIN_SECONDS
+		const deadline = validateDeadlineOffset(askTime, params.deadlineOffsetSeconds)
+		const instructions = await buildCreateQuestionInstructions({
+			payer: walletSigner,
+			usdcAtaExists: balances.usdcAtaExists,
+			question,
+			configAddress,
+			routeSettingsAddress,
+			feeMint: config.params.feeMint,
+			payerTokenAccount,
+			treasury: config.params.treasury,
+			id,
+			specification: {
+				arweaveTransactionId,
+				length: params.specification.length,
+				sha256: sha256Bytes,
+			},
+			outcomeCount: params.outcomeCount,
+			askTime,
+			deadline,
+			route: routeConfig,
+		})
 		try {
 			const { signature } = await sendAndConfirmWithWallet(wallet, account, instructions)
-			await waitForClusterTime(askTime)
 			return {
 				question,
 				signature,
@@ -561,8 +498,10 @@ export const createQuestionWithWallet = async (
 				deadline: deadline?.toString() ?? null,
 			}
 		} catch (thrown) {
-			const message = thrown instanceof Error ? thrown.message : String(thrown)
-			if (tries < ASK_NOW_TRIES && message.includes('Ask time fell in the past')) {
+			if (
+				tries < ASK_NOW_TRIES &&
+				isOpalInstructionError(thrown, instructions, OPAL_ERROR__ASK_TIME_IN_PAST)
+			) {
 				continue
 			}
 			throw thrown
@@ -580,6 +519,20 @@ export const requestAttemptWithWallet = async (
 	return { signature, events: decodeOpalEventsFromLogs(logs) }
 }
 
+const requireReviewerQuestion = async (
+	rpc: ReturnType<typeof getDemoRpc>,
+	questionAddr: Address,
+	accountAddress: string,
+): Promise<void> => {
+	const { data: question } = await fetchQuestion(rpc, questionAddr, { commitment: 'confirmed' })
+	if (question.route.__kind !== 'ReviewedPanel') {
+		throw new Error('This Question has no Review Step')
+	}
+	if (question.route.review.reviewer !== accountAddress) {
+		throw new Error(`Connected wallet is not the Reviewer (${question.route.review.reviewer})`)
+	}
+}
+
 export const vetoWithWallet = async (
 	wallet: StandardWallet,
 	account: StandardWalletAccount,
@@ -587,13 +540,7 @@ export const vetoWithWallet = async (
 ): Promise<{ signature: Signature }> => {
 	const rpc = getDemoRpc()
 	const questionAddr = address(questionAddress)
-	const { data: question } = await fetchQuestion(rpc, questionAddr, { commitment: 'confirmed' })
-	if (question.route.__kind !== 'ReviewedPanel') {
-		throw new Error('This Question has no Review Step')
-	}
-	if (question.route.review.reviewer !== account.address) {
-		throw new Error(`Connected wallet is not the Reviewer (${question.route.review.reviewer})`)
-	}
+	await requireReviewerQuestion(rpc, questionAddr, account.address)
 	const reviewer = createNoopSigner(address(account.address))
 	const ix = getVetoInstruction({ reviewer, question: questionAddr })
 	const { signature } = await sendAndConfirmWithWallet(wallet, account, [ix])
@@ -608,13 +555,7 @@ export const overruleWithWallet = async (
 ): Promise<{ signature: Signature }> => {
 	const rpc = getDemoRpc()
 	const questionAddr = address(questionAddress)
-	const { data: question } = await fetchQuestion(rpc, questionAddr, { commitment: 'confirmed' })
-	if (question.route.__kind !== 'ReviewedPanel') {
-		throw new Error('This Question has no Review Step')
-	}
-	if (question.route.review.reviewer !== account.address) {
-		throw new Error(`Connected wallet is not the Reviewer (${question.route.review.reviewer})`)
-	}
+	await requireReviewerQuestion(rpc, questionAddr, account.address)
 	const reviewer = createNoopSigner(address(account.address))
 	const ix = getOverruleInstruction({ reviewer, question: questionAddr, outcome })
 	const { signature } = await sendAndConfirmWithWallet(wallet, account, [ix])

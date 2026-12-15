@@ -11,12 +11,18 @@
 		"run_worker_first": ["/api/*"]
 	},
 	// "routes": [{ "pattern": "demo.opalhq.xyz", "custom_domain": true }],
-	// "kv_namespaces": [{ "binding": "RATE_LIMIT_KV", "id": "<kv-namespace-id>" }],
+	// "durable_objects": {
+	// 	"bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiterDurableObject" }]
+	// },
+	// "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiterDurableObject"] }],
 	"vars": {
 		"ARWEAVE_GATEWAYS": "https://arweave.net,https://ar-io.dev",
 		"MAX_QUESTIONS_PER_HOUR": "10",
 		"MAX_ATTEMPTS_PER_HOUR": "15",
 		"MAX_QUESTIONS_PER_DAY": "120",
+		"MAX_ACTIONS_PER_HOUR": "30",
+		"MAX_ACTIONS_PER_DAY": "300",
+		// Must be set alongside TURNSTILE_SECRET_KEY so the client widget renders and supplies tokens.
 		"TURNSTILE_SITE_KEY": ""
 	}
 }

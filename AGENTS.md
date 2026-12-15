@@ -28,7 +28,7 @@ Write idiomatic code, following the Solana skill: for example, one file and one 
 
 Keep creating a Question within 700 bytes of a legacy transaction on every Route, with a separate creator and payer and every optional field set, so an Integrator can create its market in the same transaction. The test "creation on every Route fits in 700 bytes of a legacy transaction" in `workflow/answer-question/tests/creation.test.ts` checks it. Keep that test whatever spec is open. It iterates `ROUTES` in `workflow/answer-question/tests/chain.ts`, the tests' one list of Routes with their Steps and Fees, which a new Route doesn't typecheck without. Changing the budget is a decision: update this rule and `README.md` in the same PR, rather than only the test.
 
-Generate the workflow's bindings and run CRE's simulator only through the package scripts in `workflow/answer-question/`, such as `bun run generate-bindings` and `bun run runner`, which build Opal's fork of the CRE CLI. Released CLIs refuse Opal's IDL, because its enums carry data (smartcontractkit/cre-cli#649). Keep this rule until Opal goes back to a released CLI.
+Generate the workflow's bindings and run CRE's simulator only through the package scripts in `workflow/answer-question/`, such as `bun run generate-bindings` and `bun run runner`, which build Opal's fork of the CRE CLI, or in the container built from `workflow/Dockerfile`, which compiles the forked CRE CLI directly in its Go builder stage. Released CLIs refuse Opal's IDL, because its enums carry data (smartcontractkit/cre-cli#649). Keep this rule until Opal goes back to a released CLI.
 
 ## Testing
 

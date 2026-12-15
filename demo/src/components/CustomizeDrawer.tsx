@@ -1,5 +1,4 @@
 import { isAddress } from '@solana/kit'
-import { useEffect } from 'react'
 import {
 	getMajorityThreshold,
 	isSlotSelected,
@@ -16,7 +15,6 @@ import {
 	MIN_OUTCOME_COUNT,
 	MIN_REVIEW_WINDOW,
 } from '../../../workflow/answer-question/opal-client'
-import { parseSpecification } from '../../../workflow/answer-question/specification'
 import type { HealthResponse } from '../lib/api'
 import {
 	type CustomSpecificationDraft,
@@ -24,8 +22,15 @@ import {
 	type StepConfigurationDraft,
 	truncateAddress,
 } from '../lib/types'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { formatConfidenceBps } from '../shared/opal'
-import { PRESETS, type PresetId, type RouteKind } from '../shared/presets'
+import {
+	draftToSpecification,
+	PRESETS,
+	type PresetId,
+	type RouteKind,
+	validateAndSerializeSpecification,
+} from '../shared/presets'
 import { StrokeIcon } from './StrokeIcon'
 
 type CustomizeDrawerProps = {
@@ -43,8 +48,6 @@ type CustomizeDrawerProps = {
 	onResetDefaults: () => void
 }
 
-const textEncoder = new TextEncoder()
-
 export function CustomizeDrawer({
 	open,
 	onClose,
@@ -59,14 +62,7 @@ export function CustomizeDrawer({
 	defaultSignerAddress,
 	onResetDefaults,
 }: CustomizeDrawerProps) {
-	useEffect(() => {
-		if (!open) return
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') onClose()
-		}
-		window.addEventListener('keydown', onKeyDown)
-		return () => window.removeEventListener('keydown', onKeyDown)
-	}, [open, onClose])
+	const panelRef = useDialogFocus(open, onClose)
 
 	if (!open) return null
 
@@ -97,28 +93,15 @@ export function CustomizeDrawer({
 		})
 	}
 
-	// Canonical JSON byte meter + parseSpecification check when editing Custom
+	// Canonical JSON byte meter + Specification validation when editing Custom
 	const activeSpec =
 		selectedPreset === 'custom'
-			? {
-					version: 1 as const,
-					title: customDraft.title,
-					outcomes: customDraft.outcomes.map((o) =>
-						o.description && o.description.trim() !== ''
-							? { name: o.name, description: o.description }
-							: { name: o.name },
-					),
-					rules: customDraft.rules,
-				}
+			? draftToSpecification(customDraft)
 			: PRESETS[selectedPreset].specification
 
-	const serializedBytes = textEncoder.encode(JSON.stringify(activeSpec))
-	const byteLength = serializedBytes.length
+	const specValidation = validateAndSerializeSpecification(activeSpec)
+	const byteLength = specValidation.success ? specValidation.bytes.length : specValidation.byteLength
 	const byteRatio = Math.min(100, Math.round((byteLength / MAX_SPECIFICATION_LENGTH) * 100))
-	const specCheck =
-		byteLength > MAX_SPECIFICATION_LENGTH
-			? { success: false as const, error: `Exceeds ${MAX_SPECIFICATION_LENGTH}-byte limit (${byteLength} bytes)` }
-			: parseSpecification(serializedBytes)
 
 	const customAddressToCheck =
 		routeKind === 'ReviewedPanel'
@@ -136,7 +119,14 @@ export function CustomizeDrawer({
 				if (event.target === event.currentTarget) onClose()
 			}}
 		>
-			<div className="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="customize-title">
+			<div
+				ref={panelRef}
+				className="drawer-panel"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="customize-title"
+				tabIndex={-1}
+			>
 				<div className="drawer-header">
 					<div>
 						<h2 id="customize-title" style={{ fontSize: 'var(--text-xl)' }}>
@@ -291,10 +281,10 @@ export function CustomizeDrawer({
 											style={{ width: `${byteRatio}%` }}
 										/>
 									</div>
-									{!specCheck.success && (
+									{!specValidation.success && (
 										<div className="notice-box error" role="alert">
 											<StrokeIcon name="alert" size={16} />
-											<span>{specCheck.error}</span>
+											<span>{specValidation.error}</span>
 										</div>
 									)}
 								</div>

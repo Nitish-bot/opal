@@ -5,10 +5,11 @@ import { type Address, address } from '@solana/kit'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { getWallets } from '@wallet-standard/app'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getQuestionDecoder } from '../../workflow/answer-question/opal-client'
 import { App } from '../src/App'
 import { truncateAddress } from '../src/lib/types'
 import { RateLimitedError } from '../worker/errors'
-import { encodeSignedWireTx, FakeDevnetWorld, installFetchShim } from './helpers/fake-devnet-world'
+import { encodeSignedWireTx, installFetchShim, LiteSvmWorld } from './helpers/litesvm-world'
 
 const realSetTimeout = globalThis.setTimeout
 const realPerformanceNow = () => performance.now()
@@ -49,7 +50,8 @@ const advanceAndFlush = async (ms: number): Promise<void> => {
 const renderApp = async () => {
 	const view = render(<App />)
 	await waitUntil(() => {
-		expect(screen.getByText(/Devnet (live|offline)/)).toBeInTheDocument()
+		const settled = screen.queryByText(/Fee .* USDC/) !== null || screen.queryByText('Devnet offline') !== null
+		expect(settled).toBe(true)
 	})
 	return view
 }
@@ -67,8 +69,58 @@ const nodeEvents = nodeRequire('events') as {
 	setMaxListeners: (n: number, ...eventTargets: unknown[]) => void
 }
 
-describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => {
-	let world: FakeDevnetWorld
+const registerMockWallet = (world: LiteSvmWorld, unregisterWallets: Array<() => void>): Address => {
+	const walletAddress = world.userWalletSigner.address
+	const mockAccount = {
+		address: walletAddress,
+		publicKey: world.userWalletKeypairBytes.slice(32, 64),
+		chains: ['solana:devnet'] as const,
+		features: ['solana:signAndSendTransaction'] as const,
+	}
+	const mockWallet = {
+		version: '1.0.0' as const,
+		name: 'Mock Wallet',
+		icon: 'data:image/svg+xml;base64,PHN2Zy8+' as const,
+		chains: ['solana:devnet'] as const,
+		accounts: [mockAccount],
+		features: {
+			'standard:connect': {
+				version: '1.0.0' as const,
+				connect: async () => ({ accounts: [mockAccount] }),
+			},
+			'standard:disconnect': {
+				version: '1.0.0' as const,
+				disconnect: async () => {},
+			},
+			'standard:events': {
+				version: '1.0.0' as const,
+				on: () => () => {},
+			},
+			'solana:signAndSendTransaction': {
+				version: '1.0.0' as const,
+				supportedTransactionVersions: ['legacy'] as const,
+				signAndSendTransaction: async (input: { transaction: Uint8Array }) => {
+					const { signatureBytes } = await encodeSignedWireTx(input.transaction, world.userWalletSigner)
+					return [{ signature: signatureBytes }]
+				},
+			},
+		},
+	}
+	unregisterWallets.push(getWallets().register(mockWallet as never))
+	return walletAddress
+}
+
+const openQuestionViaRecent = (addr: string) => {
+	fireEvent.click(screen.getByRole('button', { name: /Recent/i }))
+	const recentDialog = screen.getByRole('dialog', { name: /Recent Questions/i })
+	fireEvent.change(within(recentDialog).getByLabelText(/Open Question by address/i), {
+		target: { value: addr },
+	})
+	fireEvent.click(within(recentDialog).getByRole('button', { name: 'Open' }))
+}
+
+describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
+	let world: LiteSvmWorld
 	let restoreFetch: () => void
 	const originalAbortSignalAny = AbortSignal.any
 	const originalSetMaxListeners = nodeEvents.setMaxListeners
@@ -97,7 +149,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
 		window.history.replaceState(null, '', '/')
 		window.localStorage.clear()
-		world = await FakeDevnetWorld.create()
+		world = await LiteSvmWorld.create()
 		restoreFetch = installFetchShim(world)
 	})
 
@@ -150,9 +202,13 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 	it('3. Customize drawer clones preset, edits Outcomes/Rules, validates 3,200-byte limit, and resets defaults', async () => {
 		await renderApp()
 
+		const appShell = document.querySelector('.app-shell') as HTMLElement
+		expect(appShell).not.toHaveAttribute('inert')
+
 		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
 		const dialog = screen.getByRole('dialog', { name: /Customize Question/i })
 		expect(dialog).toBeInTheDocument()
+		expect(appShell).toHaveAttribute('inert')
 
 		fireEvent.click(within(dialog).getByRole('button', { name: /Edit as custom/i }))
 		expect(within(dialog).getByText(/\/ 3200 bytes/i)).toBeInTheDocument()
@@ -168,7 +224,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 
 		const rulesInput = within(dialog).getByLabelText(/Rules/i)
 		fireEvent.change(rulesInput, { target: { value: 'x'.repeat(3201) } })
-		expect(within(dialog).getByRole('alert')).toHaveTextContent(/Exceeds 3200-byte limit/i)
+		expect(within(dialog).getByRole('alert')).toHaveTextContent(/over Opal's 3200-byte limit/i)
 		expect(screen.getByRole('button', { name: /Ask Question/i })).toBeDisabled()
 
 		fireEvent.change(rulesInput, { target: { value: 'Valid concise custom resolution rules.' } })
@@ -186,9 +242,10 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 
 		fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+		expect(appShell).not.toHaveAttribute('inert')
 
 		expect(screen.getByRole('note')).toHaveTextContent(
-			'Custom questions are saved permanently before the panel can read them — this usually takes about a minute.',
+			'Custom Questions are saved permanently before they can be read — this usually takes about a minute.',
 		)
 
 		fireEvent.click(screen.getByRole('button', { name: /Reviewed panel/i }))
@@ -204,6 +261,9 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 		fireEvent.click(within(revDialog).getByRole('button', { name: 'Done' }))
 
 		fireEvent.click(screen.getByRole('button', { name: /Trusted attester/i }))
+		expect(screen.getByRole('note')).toHaveTextContent(
+			'Custom Questions are saved permanently before they can be read — this usually takes about a minute.',
+		)
 		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
 		const attDialog = screen.getByRole('dialog', { name: /Customize Question/i })
 		expect(within(attDialog).getByLabelText(/Custom Attester address/i)).toBeInTheDocument()
@@ -214,36 +274,62 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 		world.setCustomGatewayDelay(2)
 		await renderApp()
 
-		fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
-		fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
-		const dialog = screen.getByRole('dialog', { name: /Customize Question/i })
-		fireEvent.change(within(dialog).getByLabelText(/Title/i), {
-			target: { value: 'Did BTC close above $120k?' },
+		const baseFetch = globalThis.fetch
+		let resolveUpload!: () => void
+		const uploadHold = new Promise<void>((resolve) => {
+			resolveUpload = resolve
 		})
-		fireEvent.change(within(dialog).getByLabelText('Outcome 1 name'), { target: { value: 'Above 120k' } })
-		fireEvent.change(within(dialog).getByLabelText('Outcome 2 name'), { target: { value: 'At or below 120k' } })
-		fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+		globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+			if (url.includes('/api/upload-spec')) {
+				await uploadHold
+			}
+			return baseFetch(input, init)
+		}
 
-		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		try {
+			fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
+			fireEvent.click(screen.getByRole('button', { name: /Customize/i }))
+			const dialog = screen.getByRole('dialog', { name: /Customize Question/i })
+			fireEvent.change(within(dialog).getByLabelText(/Title/i), {
+				target: { value: 'Did BTC close above $120k?' },
+			})
+			fireEvent.change(within(dialog).getByLabelText('Outcome 1 name'), { target: { value: 'Above 120k' } })
+			fireEvent.change(within(dialog).getByLabelText('Outcome 2 name'), { target: { value: 'At or below 120k' } })
+			fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
 
-		await waitUntil(() => {
-			const stage = screen.getByLabelText('Live stage')
-			expect(within(stage).getByText('Saving question permanently')).toBeInTheDocument()
-			expect(within(stage).getByText('Confirming readability')).toBeInTheDocument()
-			expect(within(stage).getByText('Done')).toBeInTheDocument()
-			expect(within(stage).getByText('Running')).toBeInTheDocument()
-		})
+			fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
 
-		await advanceAndFlush(3000)
-		await waitUntil(() => {
+			await waitUntil(() => {
+				expect(screen.getByRole('button', { name: /Saving Question…/i })).toBeDisabled()
+				const stage = screen.getByLabelText('Live stage')
+				expect(within(stage).getByText('Saving Question permanently')).toBeInTheDocument()
+			})
+
+			resolveUpload()
+
+			await waitUntil(() => {
+				const stage = screen.getByLabelText('Live stage')
+				expect(within(stage).getByText('Saving Question permanently')).toBeInTheDocument()
+				expect(within(stage).getByText('Confirming readability')).toBeInTheDocument()
+				expect(within(stage).getByText('Done')).toBeInTheDocument()
+				expect(within(stage).getByText('Running')).toBeInTheDocument()
+			})
+
+			await advanceAndFlush(3000)
+			await waitUntil(() => {
+				const liveStage = screen.getByLabelText('Live Question stage')
+				expect(within(liveStage).getByRole('heading', { name: 'Did BTC close above $120k?' })).toBeInTheDocument()
+			})
+
 			const liveStage = screen.getByLabelText('Live Question stage')
-			expect(within(liveStage).getByRole('heading', { name: 'Did BTC close above $120k?' })).toBeInTheDocument()
-		})
-
-		const liveStage = screen.getByLabelText('Live Question stage')
-		expect(within(liveStage).getByText('Above 120k')).toBeInTheDocument()
-		expect(within(liveStage).getByText('At or below 120k')).toBeInTheDocument()
-		expect(within(liveStage).getByText('Pending')).toBeInTheDocument()
+			expect(within(liveStage).getByText('Above 120k')).toBeInTheDocument()
+			expect(within(liveStage).getByText('At or below 120k')).toBeInTheDocument()
+			expect(within(liveStage).getByText('Pending')).toBeInTheDocument()
+		} finally {
+			resolveUpload()
+			globalThis.fetch = baseFetch
+		}
 	})
 
 	it('5. Independent panel full lifecycle, pick cards, and Onchain proof details', async () => {
@@ -585,50 +671,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 	})
 
 	it('9. Wallet mode, Recent drawer, missing Question, and Worker error alert', async () => {
-		const walletAddress = world.userWalletSigner.address
-		const changeListeners = new Set<(props: { accounts?: readonly unknown[] }) => void>()
-		const mockAccount = {
-			address: walletAddress,
-			publicKey: world.userWalletKeypairBytes.slice(32, 64),
-			chains: ['solana:devnet'] as const,
-			features: ['solana:signAndSendTransaction'] as const,
-		}
-		const mockWallet = {
-			version: '1.0.0' as const,
-			name: 'Mock Wallet',
-			icon: 'data:image/svg+xml;base64,PHN2Zy8+' as const,
-			chains: ['solana:devnet'] as const,
-			accounts: [mockAccount],
-			features: {
-				'standard:connect': {
-					version: '1.0.0' as const,
-					connect: async () => ({ accounts: [mockAccount] }),
-				},
-				'standard:disconnect': {
-					version: '1.0.0' as const,
-					disconnect: async () => {},
-				},
-				'standard:events': {
-					version: '1.0.0' as const,
-					on: (_event: 'change', listener: (props: { accounts?: readonly unknown[] }) => void) => {
-						changeListeners.add(listener)
-						return () => {
-							changeListeners.delete(listener)
-						}
-					},
-				},
-				'solana:signAndSendTransaction': {
-					version: '1.0.0' as const,
-					supportedTransactionVersions: ['legacy'] as const,
-					signAndSendTransaction: async (input: { transaction: Uint8Array }) => {
-						const { signatureBytes } = await encodeSignedWireTx(input.transaction, world.userWalletSigner)
-						return [{ signature: signatureBytes }]
-					},
-				},
-			},
-		}
-
-		unregisterWallets.push(getWallets().register(mockWallet as never))
+		const walletAddress = registerMockWallet(world, unregisterWallets)
 
 		await renderApp()
 
@@ -663,10 +706,11 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 
 		fireEvent.click(screen.getByRole('button', { name: /Recent \(1\)/i }))
 		const recentDialog = screen.getByRole('dialog', { name: /Recent Questions/i })
+		expect(document.querySelector('.app-shell')).toHaveAttribute('inert')
 		expect(within(recentDialog).getByText('Did our team ship the Friday demo on time?')).toBeInTheDocument()
 		expect(within(recentDialog).getByText(truncateAddress(createdAddr, 6, 6))).toBeInTheDocument()
 
-		const missingAddr = world.treasurySigner.address
+		const missingAddr = address('11111111111111111111111111111119')
 		fireEvent.change(within(recentDialog).getByLabelText(/Open Question by address/i), {
 			target: { value: missingAddr },
 		})
@@ -681,6 +725,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 		fireEvent.click(within(recentDialog2).getByRole('button', { name: 'Clear' }))
 		expect(within(recentDialog2).getByText('Questions you ask or open on this device will appear here.')).toBeInTheDocument()
 		fireEvent.click(within(recentDialog2).getByRole('button', { name: 'Close' }))
+		expect(document.querySelector('.app-shell')).not.toHaveAttribute('inert')
 
 		fireEvent.click(screen.getByRole('button', { name: /Ask another/i }))
 		world.setNextSponsorError(
@@ -694,5 +739,277 @@ describe('Opal Demo UI E2E (in-process Effect Worker + FakeDevnetWorld)', () => 
 		await waitUntil(() => {
 			expect(screen.getByRole('alert')).toHaveTextContent('Too many Questions created from this IP')
 		})
+	})
+
+	it('10. Missing creatorToken disables Veto/Overrule/Attest with notice while Finalize and Void after deadline remain enabled', async () => {
+		const reviewedAddr = await world.createQuestionOnChain({
+			id: 101n,
+			presetId: 'paris-cdg-april-2026',
+			route: {
+				__kind: 'ReviewedPanel',
+				panel: null,
+				review: {
+					reviewer: world.sponsorSigner.address,
+					reviewerCanOverrule: true,
+					reviewWindow: 60n,
+				},
+			},
+		})
+		world.requestAttemptOnChain(reviewedAddr)
+		world.simulateReport(reviewedAddr, {
+			__kind: 'AttemptResult',
+			requestNumber: 1,
+			picks: [
+				{ __kind: 'Outcome', index: 0, confidence: 9000 },
+				{ __kind: 'Outcome', index: 0, confidence: 8500 },
+			],
+		})
+
+		const attesterAddr = await world.createQuestionOnChain({
+			id: 102n,
+			presetId: 'friday-demo-ship',
+			deadlineOffsetSeconds: 120n,
+			route: {
+				__kind: 'TrustedAttester',
+				attest: { attester: world.sponsorSigner.address },
+			},
+		})
+
+		await renderApp()
+
+		// Open ReviewedPanel Question without creatorToken
+		openQuestionViaRecent(reviewedAddr)
+		await waitUntil(() => {
+			const stage = screen.getByLabelText('Live Question stage')
+			expect(within(stage).getByText('Answered')).toBeInTheDocument()
+		})
+		let stage = screen.getByLabelText('Live Question stage')
+		expect(
+			within(stage).getByText(
+				'Creator session token for this sponsored Question is not on this device. Switch to Use my wallet with the named Reviewer wallet to act.',
+			),
+		).toBeInTheDocument()
+		expect(within(stage).getByRole('button', { name: /Veto \(set Void\)/i })).toBeDisabled()
+		expect(within(stage).getByRole('button', { name: '0: 18°C or below' })).toBeDisabled()
+
+		world.advanceTime(61n)
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByRole('button', { name: 'Finalize' })).toBeEnabled()
+		})
+		fireEvent.click(within(stage).getByRole('button', { name: 'Finalize' }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+
+		// Open TrustedAttester Question without creatorToken
+		openQuestionViaRecent(attesterAddr)
+		await waitUntil(() => {
+			stage = screen.getByLabelText('Live Question stage')
+			expect(
+				within(stage).getByText(
+					'Creator session token for this sponsored Question is not on this device. Switch to Use my wallet with the named Attester wallet to act.',
+				),
+			).toBeInTheDocument()
+		})
+		expect(within(stage).getByRole('button', { name: '0: Yes' })).toBeDisabled()
+		expect(within(stage).getByRole('button', { name: 'Void' })).toBeDisabled()
+
+		world.advanceTime(121n)
+		await advanceAndFlush(2500)
+		await waitUntil(() => {
+			expect(within(stage).getByRole('button', { name: /Void after deadline/i })).toBeEnabled()
+		})
+		fireEvent.click(within(stage).getByRole('button', { name: /Void after deadline/i }))
+		await waitUntil(() => {
+			expect(within(stage).getByText('Resolved · Final')).toBeInTheDocument()
+		})
+	})
+
+	it('11. Switching quickly to another Question cancels stale poll responses without overwriting', async () => {
+		const questionA = await world.createQuestionOnChain({
+			id: 201n,
+			presetId: 'world-cup-2026',
+			route: { __kind: 'IndependentPanel', panel: null },
+		})
+		const questionB = await world.createQuestionOnChain({
+			id: 202n,
+			presetId: 'friday-demo-ship',
+			route: {
+				__kind: 'TrustedAttester',
+				attest: { attester: world.sponsorSigner.address },
+			},
+		})
+
+		await renderApp()
+
+		const baseFetch = globalThis.fetch
+		let resolvePollA!: () => void
+		const pollAHold = new Promise<void>((resolve) => {
+			resolvePollA = resolve
+		})
+		let heldA = false
+		globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+			const bodyText = typeof init?.body === 'string' ? init.body : ''
+			if (!heldA && bodyText.includes(questionA)) {
+				heldA = true
+				const resPromise = baseFetch(input, init)
+				await pollAHold
+				return resPromise
+			}
+			return baseFetch(input, init)
+		}
+
+		try {
+			openQuestionViaRecent(questionA)
+			await waitUntil(() => {
+				expect(window.location.pathname).toBe(`/q/${questionA}`)
+			})
+
+			openQuestionViaRecent(questionB)
+			await waitUntil(() => {
+				const stage = screen.getByLabelText('Live Question stage')
+				expect(
+					within(stage).getByRole('heading', { name: 'Did our team ship the Friday demo on time?' }),
+				).toBeInTheDocument()
+			})
+
+			resolvePollA()
+			await act(async () => {
+				await yieldRealTurn()
+			})
+
+			expect(window.location.pathname).toBe(`/q/${questionB}`)
+			const stage = screen.getByLabelText('Live Question stage')
+			expect(
+				within(stage).getByRole('heading', { name: 'Did our team ship the Friday demo on time?' }),
+			).toBeInTheDocument()
+			expect(
+				within(stage).queryByRole('heading', { name: 'Who won the 2026 FIFA World Cup?' }),
+			).not.toBeInTheDocument()
+		} finally {
+			resolvePollA()
+			globalThis.fetch = baseFetch
+		}
+	})
+
+	it('12. Use my wallet works with DEMO_DEFAULTS when /api/health is offline (0s attempt interval)', async () => {
+		world.setHealthFailure('RPC unreachable')
+		registerMockWallet(world, unregisterWallets)
+
+		await renderApp()
+		expect(screen.getByText('Devnet offline')).toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole('button', { name: 'Use my wallet' }))
+		fireEvent.click(screen.getByRole('button', { name: /Connect Mock Wallet/i }))
+		await waitUntil(() => {
+			expect(screen.getByText('2 SOL')).toBeInTheDocument()
+		})
+
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		await waitUntil(() => {
+			const stage = screen.getByLabelText('Live Question stage')
+			expect(within(stage).getByText('#1')).toBeInTheDocument()
+		})
+
+		const createdAddr = getActiveQuestionAddress()
+		const acc = world.svm.getAccount(createdAddr)
+		expect(acc.exists).toBe(true)
+		if (acc.exists) {
+			const decoded = getQuestionDecoder().decode(acc.data)
+			expect(decoded.route.__kind).toBe('IndependentPanel')
+			if (decoded.route.__kind === 'IndependentPanel' && decoded.route.panel.__option === 'Some') {
+				expect(decoded.route.panel.value.attemptInterval).toBe(0n)
+			}
+		}
+	})
+
+	it('13. Wallet Panel creation saves history and navigates immediately, preserving Question if Ask-time wait fails', async () => {
+		world.setAutoAdvanceAskTime(false)
+		registerMockWallet(world, unregisterWallets)
+
+		await renderApp()
+
+		fireEvent.click(screen.getByRole('button', { name: 'Use my wallet' }))
+		fireEvent.click(screen.getByRole('button', { name: /Connect Mock Wallet/i }))
+		await waitUntil(() => {
+			expect(screen.getByText('2 SOL')).toBeInTheDocument()
+		})
+
+		const baseFetch = globalThis.fetch
+		let resolveClockGate!: () => void
+		const clockGate = new Promise<void>((resolve) => {
+			resolveClockGate = resolve
+		})
+		let gatedFirstClockRead = false
+
+		globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+			const bodyText = typeof init?.body === 'string' ? init.body : ''
+			if (
+				url.includes('/api/rpc') &&
+				window.location.pathname.startsWith('/q/') &&
+				bodyText.includes('SysvarC1ock11111111111111111111111111111111') &&
+				bodyText.includes('"processed"')
+			) {
+				if (!gatedFirstClockRead) {
+					gatedFirstClockRead = true
+					await clockGate
+				}
+				return new Response(
+					JSON.stringify({
+						jsonrpc: '2.0',
+						id: 1,
+						error: { code: -32000, message: 'Cluster clock read failed' },
+					}),
+					{ status: 200, headers: { 'content-type': 'application/json' } },
+				)
+			}
+			return baseFetch(input, init)
+		}
+
+		try {
+			fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+
+			await waitUntil(() => {
+				expect(window.location.pathname).toMatch(/^\/q\/[1-9A-HJ-NP-Za-km-z]{32,44}$/)
+				expect(screen.getByRole('button', { name: /Waiting for Ask time…/i })).toBeDisabled()
+				const stage = screen.getByLabelText('Live stage')
+				expect(within(stage).getByText('Waiting for Ask time')).toBeInTheDocument()
+				expect(screen.getByRole('button', { name: /Recent \(1\)/i })).toBeInTheDocument()
+			})
+
+			const createdAddr = getActiveQuestionAddress()
+			resolveClockGate()
+
+			for (let i = 0; i < 3; i++) {
+				await advanceAndFlush(250)
+			}
+
+			await waitUntil(() => {
+				const stage = screen.getByLabelText('Live Question stage')
+				expect(within(stage).getByText('Pending')).toBeInTheDocument()
+				expect(within(stage).getByRole('alert')).toHaveTextContent(
+					'Question was created, but waiting for cluster clock to reach Ask time failed. Request the Attempt once Ask time arrives.',
+				)
+			})
+
+			expect(window.location.pathname).toBe(`/q/${createdAddr}`)
+			expect(screen.getByRole('button', { name: /Recent \(1\)/i })).toBeInTheDocument()
+
+			const acc = world.svm.getAccount(createdAddr)
+			expect(acc.exists).toBe(true)
+			if (acc.exists) {
+				const decoded = getQuestionDecoder().decode(acc.data)
+				expect(decoded.attempts.__option).toBe('Some')
+				if (decoded.attempts.__option === 'Some') {
+					expect(decoded.attempts.value.requestNumber).toBe(0)
+					expect(decoded.attempts.value.requestedAt.__option).toBe('None')
+				}
+			}
+		} finally {
+			resolveClockGate()
+			globalThis.fetch = baseFetch
+		}
 	})
 })

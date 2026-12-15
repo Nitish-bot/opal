@@ -27,7 +27,6 @@ import {
 	fetchQuestion,
 	fetchRouteSettings,
 	findConfigPda,
-	isOpalError,
 	MAX_SPECIFICATION_LENGTH,
 	OPAL_ERROR__ASK_TIME_IN_PAST,
 	OPAL_ERROR__NOT_ATTESTER,
@@ -35,6 +34,7 @@ import {
 	type Question,
 	Route,
 } from '../../workflow/answer-question/opal-client'
+import { isOpalInstructionError } from '../src/shared/create-question'
 import { findRouteSettingsPda, findUsdcAta, type RouteInput } from '../src/shared/opal'
 import {
 	ArweaveUploadFailedError,
@@ -47,7 +47,8 @@ import {
 	TurnstileFailedError,
 	type WorkerError,
 } from './errors'
-import type { Env, KvNamespaceBinding } from './types'
+import type { ConsumeResult } from './rate-limiter-do'
+import type { DurableObjectNamespaceBinding, Env } from './types'
 
 const TURBO_UPLOAD_SOLANA_URL = 'https://upload.ardrive.io/v1/tx/solana'
 const GATEWAY_TIMEOUT_MS = 8000
@@ -57,12 +58,12 @@ export type RouteKind = RouteInput['kind']
 export class WorkerEnv extends Context.Service<WorkerEnv, Env>()('WorkerEnv') {}
 
 export interface RateLimitStoreShape {
-	readonly getTimestamps: (key: string) => Effect.Effect<ReadonlyArray<number>, InternalWorkerError>
-	readonly putTimestamps: (
+	readonly consumeSlot: (
 		key: string,
-		timestamps: ReadonlyArray<number>,
+		limit: number,
 		windowMs: number,
-	) => Effect.Effect<void, InternalWorkerError>
+		now: number,
+	) => Effect.Effect<ConsumeResult, InternalWorkerError>
 }
 
 export class RateLimitStore extends Context.Service<RateLimitStore, RateLimitStoreShape>()('RateLimitStore') {}
@@ -82,7 +83,11 @@ export interface ArweaveServiceShape {
 
 export class ArweaveService extends Context.Service<ArweaveService, ArweaveServiceShape>()('ArweaveService') {}
 
-export type SignatureStatus = 'pending' | 'confirmed' | 'finalized' | { readonly failed: string }
+export type SignatureStatus =
+	| 'pending'
+	| 'confirmed'
+	| 'finalized'
+	| { readonly failed: string; readonly customErrorCode?: number; readonly instructionIndex?: number }
 
 export interface SolanaSponsorServiceShape {
 	readonly getSponsorSigner: () => Effect.Effect<
@@ -114,51 +119,59 @@ export class SolanaSponsorService extends Context.Service<SolanaSponsorService, 
 
 export type WorkerServices = WorkerEnv | RateLimitStore | TurnstileService | ArweaveService | SolanaSponsorService
 
-// Shared fallback store when RATE_LIMIT_KV is unbound across requests in local dev and tests.
+// Shared fallback store when RATE_LIMITER is unbound across requests in local dev and tests.
 const sharedFallbackMemoryStore = new Map<string, ReadonlyArray<number>>()
 
 export const makeInMemoryRateLimitStoreLayer = (
 	store: Map<string, ReadonlyArray<number>> = new Map(),
 ): Layer.Layer<RateLimitStore> =>
 	Layer.succeed(RateLimitStore, {
-		getTimestamps: (key) => Effect.sync(() => store.get(key) ?? []),
-		putTimestamps: (key, timestamps) =>
+		consumeSlot: (key, limit, windowMs, now) =>
 			Effect.sync(() => {
-				store.set(key, timestamps)
+				const cutoff = now - windowMs
+				const recent = (store.get(key) ?? []).filter((ts) => ts > cutoff)
+				if (recent.length >= limit) {
+					const oldest = recent[0] ?? now
+					const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000))
+					store.set(key, recent)
+					return { allowed: false, retryAfterSeconds } as const
+				}
+				store.set(key, [...recent, now])
+				return { allowed: true } as const
 			}),
 	})
 
 const toInternalError = (thrown: unknown): InternalWorkerError =>
 	new InternalWorkerError({ message: thrown instanceof Error ? thrown.message : String(thrown) })
 
-export const makeKvRateLimitStoreLayer = (kv: KvNamespaceBinding): Layer.Layer<RateLimitStore> =>
+export const makeDurableObjectRateLimitStoreLayer = (
+	namespace: DurableObjectNamespaceBinding,
+): Layer.Layer<RateLimitStore> =>
 	Layer.succeed(RateLimitStore, {
-		getTimestamps: (key) =>
+		consumeSlot: (key, limit, windowMs, now) =>
 			Effect.tryPromise({
 				try: async () => {
-					const raw = await kv.get(key)
-					if (!raw) return []
-					try {
-						const parsed = JSON.parse(raw)
-						return Array.isArray(parsed) ? parsed.filter((v): v is number => typeof v === 'number') : []
-					} catch {
-						return []
+					const stub = namespace.get(namespace.idFromName(key))
+					const response = await stub.fetch('https://rate-limiter/consume', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ key, limit, windowMs, now }),
+					})
+					if (!response.ok) {
+						throw new Error(`Rate limiter Durable Object returned ${response.status}`)
 					}
+					return (await response.json()) as ConsumeResult
 				},
-				catch: toInternalError,
-			}),
-		putTimestamps: (key, timestamps, windowMs) =>
-			Effect.tryPromise({
-				try: () =>
-					kv.put(key, JSON.stringify(timestamps), {
-						expirationTtl: Math.max(60, Math.ceil(windowMs / 1000)),
-					}),
 				catch: toInternalError,
 			}),
 	})
 
-export const makeLiveRateLimitStoreLayer = (kv?: KvNamespaceBinding): Layer.Layer<RateLimitStore> =>
-	kv ? makeKvRateLimitStoreLayer(kv) : makeInMemoryRateLimitStoreLayer(sharedFallbackMemoryStore)
+export const makeLiveRateLimitStoreLayer = (
+	rateLimiter?: DurableObjectNamespaceBinding,
+): Layer.Layer<RateLimitStore> =>
+	rateLimiter
+		? makeDurableObjectRateLimitStoreLayer(rateLimiter)
+		: makeInMemoryRateLimitStoreLayer(sharedFallbackMemoryStore)
 
 export const makeLiveTurnstileLayer = (env: Env): Layer.Layer<TurnstileService> =>
 	Layer.succeed(TurnstileService, {
@@ -169,9 +182,11 @@ export const makeLiveTurnstileLayer = (env: Env): Layer.Layer<TurnstileService> 
 					return
 				}
 				if (!token || !token.trim()) {
-					return yield* Effect.fail(
-						new TurnstileFailedError({ message: 'Verification challenge token is missing' }),
-					)
+					const siteKey = env.TURNSTILE_SITE_KEY?.trim()
+					const message = siteKey
+						? 'Verification challenge token is missing'
+						: 'Verification challenge token is missing (TURNSTILE_SITE_KEY must also be set when TURNSTILE_SECRET_KEY is configured)'
+					return yield* Effect.fail(new TurnstileFailedError({ message }))
 				}
 				const body = new URLSearchParams({
 					secret,
@@ -322,11 +337,6 @@ const getRpcEffect = (env: Env) => {
 	return Effect.succeed(createSolanaRpc(rpcUrl))
 }
 
-const hasErrorCode = (thrown: unknown, instruction: Instruction, code: number): boolean =>
-	[thrown, thrown instanceof Error ? thrown.cause : undefined].some((err) =>
-		isOpalError(err, { instructions: [instruction] }, code as never),
-	)
-
 const extractErrorMessage = (thrown: unknown): string => {
 	const candidates = [thrown, thrown instanceof Error ? thrown.cause : undefined]
 	for (const candidate of candidates) {
@@ -346,26 +356,46 @@ const extractErrorMessage = (thrown: unknown): string => {
 	return thrown instanceof Error ? thrown.message : String(thrown)
 }
 
-const mapTransactionError = (thrown: unknown, instructions: ReadonlyArray<Instruction>): WorkerError => {
-	for (const ix of instructions) {
-		if (hasErrorCode(thrown, ix, OPAL_ERROR__ASK_TIME_IN_PAST)) {
-			return new AskTimeInPastError({ message: extractErrorMessage(thrown) })
-		}
-		if (hasErrorCode(thrown, ix, OPAL_ERROR__NOT_REVIEWER)) {
-			return new NotReviewerError({ message: 'Only the Question Reviewer can Veto or Overrule it' })
-		}
-		if (hasErrorCode(thrown, ix, OPAL_ERROR__NOT_ATTESTER)) {
-			return new NotAttesterError({ message: 'Only the Question Attester can post its Answer' })
-		}
-		if (
-			[thrown, thrown instanceof Error ? thrown.cause : undefined].some((err) =>
-				isOpalError(err, { instructions: [ix] }),
-			)
-		) {
-			return new OpalProgramError({ message: extractErrorMessage(thrown) })
-		}
+export const mapTransactionError = (thrown: unknown, instructions: ReadonlyArray<Instruction>): WorkerError => {
+	if (isOpalInstructionError(thrown, instructions, OPAL_ERROR__ASK_TIME_IN_PAST)) {
+		return new AskTimeInPastError({ message: extractErrorMessage(thrown) })
+	}
+	if (isOpalInstructionError(thrown, instructions, OPAL_ERROR__NOT_REVIEWER)) {
+		return new NotReviewerError({ message: 'Only the Question Reviewer can Veto or Overrule it' })
+	}
+	if (isOpalInstructionError(thrown, instructions, OPAL_ERROR__NOT_ATTESTER)) {
+		return new NotAttesterError({ message: 'Only the Question Attester can post its Answer' })
+	}
+	if (isOpalInstructionError(thrown, instructions)) {
+		return new OpalProgramError({ message: extractErrorMessage(thrown) })
 	}
 	return new InternalWorkerError({ message: extractErrorMessage(thrown) })
+}
+
+const extractCustomInstructionError = (
+	err: unknown,
+): { readonly instructionIndex: number; readonly customErrorCode: number } | undefined => {
+	if (typeof err !== 'object' || err === null || !('InstructionError' in err)) {
+		return undefined
+	}
+	const ixErr = (err as { InstructionError?: unknown }).InstructionError
+	if (!Array.isArray(ixErr) || ixErr.length < 2) {
+		return undefined
+	}
+	const [index, detail] = ixErr
+	if (typeof index !== 'number' && typeof index !== 'bigint') {
+		return undefined
+	}
+	if (typeof detail === 'object' && detail !== null && 'Custom' in detail) {
+		const code = (detail as { Custom?: unknown }).Custom
+		if (typeof code === 'number' || typeof code === 'bigint') {
+			return {
+				instructionIndex: Number(index),
+				customErrorCode: Number(code),
+			}
+		}
+	}
+	return undefined
 }
 
 export const makeLiveSolanaSponsorLayer = (env: Env): Layer.Layer<SolanaSponsorService> =>
@@ -492,7 +522,11 @@ export const makeLiveSolanaSponsorLayer = (env: Env): Layer.Layer<SolanaSponsorS
 					return 'pending' as const
 				}
 				if (status.err !== null) {
-					return { failed: JSON.stringify(status.err) }
+					const failed = JSON.stringify(status.err, (_, value) =>
+						typeof value === 'bigint' ? value.toString() : value,
+					)
+					const customErr = extractCustomInstructionError(status.err)
+					return customErr ? { failed, ...customErr } : { failed }
 				}
 				if (status.confirmationStatus === 'finalized') {
 					return 'finalized' as const
@@ -542,7 +576,7 @@ export const makeLiveSolanaSponsorLayer = (env: Env): Layer.Layer<SolanaSponsorS
 export const makeLiveWorkerLayer = (env: Env): Layer.Layer<WorkerServices> =>
 	Layer.mergeAll(
 		Layer.succeed(WorkerEnv, env),
-		makeLiveRateLimitStoreLayer(env.RATE_LIMIT_KV),
+		makeLiveRateLimitStoreLayer(env.RATE_LIMITER),
 		makeLiveTurnstileLayer(env),
 		makeLiveArweaveLayer(),
 		makeLiveSolanaSponsorLayer(env),

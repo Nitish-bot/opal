@@ -30,6 +30,7 @@ export type CreationPhase =
 	| 'uploading'
 	| 'waiting-gateway'
 	| 'creating'
+	| 'waiting-ask-time'
 	| 'requesting-attempt'
 
 export const ROUTE_LABELS: Record<RouteKind, string> = {

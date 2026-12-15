@@ -1,7 +1,8 @@
 import { isAddress } from '@solana/kit'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { RecentQuestionEntry } from '../lib/history'
 import { ROUTE_LABELS, truncateAddress } from '../lib/types'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { StrokeIcon } from './StrokeIcon'
 
 type RecentDrawerProps = {
@@ -21,15 +22,7 @@ export function RecentDrawer({
 }: RecentDrawerProps) {
 	const [addressInput, setAddressInput] = useState('')
 	const [inputError, setInputError] = useState<string | null>(null)
-
-	useEffect(() => {
-		if (!open) return
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') onClose()
-		}
-		window.addEventListener('keydown', onKeyDown)
-		return () => window.removeEventListener('keydown', onKeyDown)
-	}, [open, onClose])
+	const panelRef = useDialogFocus(open, onClose)
 
 	if (!open) return null
 
@@ -54,7 +47,14 @@ export function RecentDrawer({
 				if (event.target === event.currentTarget) onClose()
 			}}
 		>
-			<div className="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="recent-title">
+			<div
+				ref={panelRef}
+				className="drawer-panel"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="recent-title"
+				tabIndex={-1}
+			>
 				<div className="drawer-header">
 					<div>
 						<h2 id="recent-title" style={{ fontSize: 'var(--text-xl)' }}>

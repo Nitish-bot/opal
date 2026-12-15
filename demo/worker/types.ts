@@ -2,14 +2,18 @@ export interface AssetsBinding {
 	fetch(request: Request): Promise<Response>
 }
 
-export interface KvNamespaceBinding {
-	get(key: string): Promise<string | null>
-	put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>
+export interface DurableObjectStubBinding {
+	fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
+}
+
+export interface DurableObjectNamespaceBinding {
+	idFromName(name: string): unknown
+	get(id: unknown): DurableObjectStubBinding
 }
 
 export interface Env {
 	ASSETS?: AssetsBinding
-	RATE_LIMIT_KV?: KvNamespaceBinding
+	RATE_LIMITER?: DurableObjectNamespaceBinding
 	DEVNET_RPC_URL: string
 	DEMO_PAYER_PRIVATE_KEY: string
 	TURNSTILE_SECRET_KEY?: string
@@ -18,4 +22,6 @@ export interface Env {
 	MAX_QUESTIONS_PER_HOUR: string
 	MAX_ATTEMPTS_PER_HOUR: string
 	MAX_QUESTIONS_PER_DAY: string
+	MAX_ACTIONS_PER_HOUR?: string
+	MAX_ACTIONS_PER_DAY?: string
 }

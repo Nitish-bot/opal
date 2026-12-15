@@ -1,4 +1,3 @@
-import { getCreateAssociatedTokenIdempotentInstructionAsync, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token'
 import { type Address, address, type Instruction, type KeyPairSigner, type Signature } from '@solana/kit'
 import { Clock, Effect, Result } from 'effect'
 import { decodePanelMemberName } from '../../workflow/answer-question/opal'
@@ -7,23 +6,25 @@ import {
 	findConfigPda,
 	findQuestionPda,
 	getAttestInstruction,
-	getCreateQuestionInstructionAsync,
 	getFinalizeInstruction,
 	getOverruleInstruction,
 	getRequestAttemptInstruction,
 	getVetoInstruction,
 	getVoidAfterDeadlineInstruction,
-	MAX_DEADLINE_AFTER_ASK_TIME,
-	MIN_DEADLINE_AFTER_ASK_TIME,
+	OPAL_ERROR__ASK_TIME_IN_PAST,
 	OPAL_PROGRAM_ADDRESS,
 	Route,
-	type RouteConfigArgs,
 } from '../../workflow/answer-question/opal-client'
+import {
+	buildCreateQuestionInstructions,
+	generateUniqueQuestionId,
+	toRouteConfigArgs,
+	validateDeadlineOffset,
+} from '../src/shared/create-question'
 import {
 	decodeArweaveTxId,
 	decodeOpalEventsFromLogs,
 	type DecodedOpalEvent,
-	DEVNET_USDC_MINT,
 	findRouteSettingsPda,
 	findUsdcAta,
 	formatUsdc,
@@ -31,8 +32,9 @@ import {
 	type RouteInput,
 } from '../src/shared/opal'
 import { parseArweaveGateways } from './arweave'
+import { signCreatorToken } from './creator-token'
 import {
-	type AskTimeInPastError,
+	AskTimeInPastError,
 	BadRequestError,
 	InsufficientSponsorBalanceError,
 	InternalWorkerError,
@@ -48,6 +50,7 @@ const ASK_NOW_MARGIN_SECONDS = 2n
 const ASK_NOW_TRIES = 3
 const CLOCK_POLL_MS = 250
 const CLOCK_READ_TRIES = 3
+const CLUSTER_TIME_TIMEOUT_MS = 30_000
 const CONFIRM_POLL_MS = 500
 const CONFIRM_TIMEOUT_MS = 45_000
 
@@ -56,7 +59,7 @@ const toInternalError = (thrown: unknown): InternalWorkerError =>
 
 const requireFundedSponsor = Effect.gen(function* () {
 	const sponsor = yield* SolanaSponsorService
-	const { signer } = yield* sponsor.getSponsorSigner()
+	const { signer, keypairBytes } = yield* sponsor.getSponsorSigner()
 	const balances = yield* sponsor.getSponsorBalances(signer.address)
 	if (balances.solLamports < MIN_SPONSOR_SOL_LAMPORTS) {
 		return yield* Effect.fail(
@@ -65,11 +68,12 @@ const requireFundedSponsor = Effect.gen(function* () {
 			}),
 		)
 	}
-	return { sponsor, payer: signer, balances }
+	return { sponsor, payer: signer, keypairBytes, balances }
 })
 
 export const confirmSignatureEffect = (
 	signature: Signature,
+	instructions: ReadonlyArray<Instruction> = [],
 ): Effect.Effect<void, WorkerError, SolanaSponsorService> =>
 	Effect.gen(function* () {
 		const sponsor = yield* SolanaSponsorService
@@ -80,6 +84,16 @@ export const confirmSignatureEffect = (
 					return
 				}
 				if (typeof status === 'object' && 'failed' in status) {
+					const isOpalInstruction =
+						status.instructionIndex === undefined ||
+						instructions[status.instructionIndex]?.programAddress === OPAL_PROGRAM_ADDRESS
+					if (isOpalInstruction && status.customErrorCode === OPAL_ERROR__ASK_TIME_IN_PAST) {
+						return yield* Effect.fail(
+							new AskTimeInPastError({
+								message: `Transaction ${signature} failed: Ask time fell in the past (${status.failed})`,
+							}),
+						)
+					}
 					return yield* Effect.fail(
 						new OpalProgramError({
 							message: `Transaction ${signature} failed: ${status.failed}`,
@@ -108,95 +122,59 @@ const sendAndConfirmEffect = (
 	Effect.gen(function* () {
 		const sponsor = yield* SolanaSponsorService
 		const signature = yield* sponsor.sendTransaction(payer, instructions)
-		yield* confirmSignatureEffect(signature)
+		yield* confirmSignatureEffect(signature, instructions)
 		return signature
 	})
 
 export const waitForClusterTimeEffect = (
 	targetTime: bigint,
+	timeoutMs = CLUSTER_TIME_TIMEOUT_MS,
 ): Effect.Effect<void, WorkerError, SolanaSponsorService> =>
 	Effect.gen(function* () {
 		const sponsor = yield* SolanaSponsorService
-		let failedReads = 0
-		for (;;) {
-			const res = yield* Effect.result(sponsor.getClusterTime())
-			if (Result.isSuccess(res)) {
-				if (res.success >= targetTime) {
-					return
+		const poll = Effect.gen(function* () {
+			let failedReads = 0
+			for (;;) {
+				const res = yield* Effect.result(sponsor.getClusterTime())
+				if (Result.isSuccess(res)) {
+					if (res.success >= targetTime) {
+						return
+					}
+					failedReads = 0
+				} else {
+					failedReads++
+					if (failedReads >= CLOCK_READ_TRIES) {
+						return yield* Effect.fail(res.failure)
+					}
 				}
-				failedReads = 0
-			} else {
-				failedReads++
-				if (failedReads >= CLOCK_READ_TRIES) {
-					return yield* Effect.fail(res.failure)
-				}
+				yield* Effect.sleep(CLOCK_POLL_MS)
 			}
-			yield* Effect.sleep(CLOCK_POLL_MS)
-		}
+		})
+		return yield* Effect.timeoutOrElse(poll, {
+			duration: timeoutMs,
+			orElse: () =>
+				Effect.fail(
+					new InternalWorkerError({
+						status: 504,
+						message: `Timed out waiting for cluster time ${targetTime}`,
+					}),
+				),
+		})
 	})
-
-const toRouteConfigArgs = (route: RouteInput): RouteConfigArgs => {
-	switch (route.kind) {
-		case 'IndependentPanel':
-			return {
-				__kind: 'IndependentPanel',
-				panel: route.panel
-					? {
-							attemptInterval: BigInt(route.panel.attemptInterval),
-							minimumConfidence: route.panel.minimumConfidence,
-							members: route.panel.members,
-							threshold: route.panel.threshold,
-						}
-					: null,
-			}
-		case 'ReviewedPanel':
-			return {
-				__kind: 'ReviewedPanel',
-				panel: route.panel
-					? {
-							attemptInterval: BigInt(route.panel.attemptInterval),
-							minimumConfidence: route.panel.minimumConfidence,
-							members: route.panel.members,
-							threshold: route.panel.threshold,
-						}
-					: null,
-				review: {
-					reviewer: address(route.reviewer),
-					reviewerCanOverrule: route.reviewerCanOverrule,
-					reviewWindow: BigInt(route.reviewWindow),
-				},
-			}
-		case 'TrustedAttester':
-			return {
-				__kind: 'TrustedAttester',
-				attest: {
-					attester: address(route.attester),
-				},
-			}
-	}
-}
 
 const validateDeadlineOffsetEffect = (
 	askTime: bigint,
 	deadlineOffsetSeconds: bigint | undefined,
-): Effect.Effect<bigint | null, BadRequestError> => {
-	if (deadlineOffsetSeconds === undefined) {
-		return Effect.succeed(null)
-	}
-	if (deadlineOffsetSeconds < MIN_DEADLINE_AFTER_ASK_TIME || deadlineOffsetSeconds > MAX_DEADLINE_AFTER_ASK_TIME) {
-		return Effect.fail(
-			new BadRequestError({
-				message: `Deadline must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME} seconds after Ask time`,
-			}),
-		)
-	}
-	return Effect.succeed(askTime + deadlineOffsetSeconds)
-}
+): Effect.Effect<bigint | null, BadRequestError> =>
+	Effect.try({
+		try: () => validateDeadlineOffset(askTime, deadlineOffsetSeconds),
+		catch: (thrown) =>
+			new BadRequestError({ message: thrown instanceof Error ? thrown.message : String(thrown) }),
+	})
 
 const generateUniqueQuestionIdEffect = Effect.gen(function* () {
 	const now = yield* Clock.currentTimeMillis
-	const randomByte = crypto.getRandomValues(new Uint16Array(1))[0] % 1000
-	return BigInt(now) * 1000n + BigInt(randomByte)
+	return generateUniqueQuestionId(now)
 })
 
 export type CreateQuestionParams = {
@@ -220,12 +198,14 @@ export const createQuestionEffect = (
 		readonly id: string
 		readonly askTime: string
 		readonly deadline: string | null
+		readonly ready: boolean
+		readonly creatorToken: string
 	},
 	WorkerError,
 	SolanaSponsorService
 > =>
 	Effect.gen(function* () {
-		const { sponsor, payer, balances } = yield* requireFundedSponsor
+		const { sponsor, payer, keypairBytes, balances } = yield* requireFundedSponsor
 		const { config, routeFees } = yield* sponsor.fetchHealthAccounts()
 		const routeFee = routeFees[params.route.kind]
 
@@ -263,48 +243,33 @@ export const createQuestionEffect = (
 			catch: toInternalError,
 		})
 
-		const routeConfig = toRouteConfigArgs(params.route)
+		const routeConfig = toRouteConfigArgs(params.route, config.defaultPanelMembers)
 		const deadlineOffset =
 			params.deadlineOffsetSeconds !== undefined ? BigInt(params.deadlineOffsetSeconds) : undefined
 
 		const buildInstructions = (askTime: bigint, deadline: bigint | null) =>
 			Effect.tryPromise({
-				try: async (): Promise<Instruction[]> => {
-					const instructions: Instruction[] = []
-					if (!balances.usdcAtaExists) {
-						instructions.push(
-							await getCreateAssociatedTokenIdempotentInstructionAsync({
-								payer,
-								owner: payer.address,
-								mint: DEVNET_USDC_MINT,
-							}),
-						)
-					}
-					instructions.push(
-						await getCreateQuestionInstructionAsync({
-							creator: payer,
-							payer,
-							question,
-							config: configAddress,
-							routeSettings: routeSettingsAddress,
-							feeMint: config.params.feeMint,
-							payerTokenAccount,
-							treasury: config.params.treasury,
-							tokenProgram: TOKEN_PROGRAM_ADDRESS,
-							id,
-							specification: {
-								arweaveTransactionId,
-								length: params.specification.length,
-								sha256: sha256Bytes,
-							},
-							outcomeCount: params.outcomeCount,
-							askTime,
-							deadline,
-							route: routeConfig,
-						}),
-					)
-					return instructions
-				},
+				try: () =>
+					buildCreateQuestionInstructions({
+						payer,
+						usdcAtaExists: balances.usdcAtaExists,
+						question,
+						configAddress,
+						routeSettingsAddress,
+						feeMint: config.params.feeMint,
+						payerTokenAccount,
+						treasury: config.params.treasury,
+						id,
+						specification: {
+							arweaveTransactionId,
+							length: params.specification.length,
+							sha256: sha256Bytes,
+						},
+						outcomeCount: params.outcomeCount,
+						askTime,
+						deadline,
+						route: routeConfig,
+					}),
 				catch: toInternalError,
 			})
 
@@ -319,6 +284,8 @@ export const createQuestionEffect = (
 				id: id.toString(),
 				askTime: askTime.toString(),
 				deadline: deadline?.toString() ?? null,
+				ready: true,
+				creatorToken: signCreatorToken(question, keypairBytes),
 			}
 		}
 
@@ -326,7 +293,7 @@ export const createQuestionEffect = (
 			const askTime = (yield* sponsor.getClusterTime()) + ASK_NOW_MARGIN_SECONDS
 			const deadline = yield* validateDeadlineOffsetEffect(askTime, deadlineOffset)
 			const instructions = yield* buildInstructions(askTime, deadline)
-			const signature = yield* sponsor.sendTransaction(payer, instructions)
+			const signature = yield* sendAndConfirmEffect(payer, instructions)
 			return { signature, askTime, deadline }
 		})
 
@@ -335,8 +302,7 @@ export const createQuestionEffect = (
 			while: (error) => error._tag === 'AskTimeInPastError',
 		})
 
-		yield* confirmSignatureEffect(signature)
-		yield* waitForClusterTimeEffect(askTime)
+		const readyResult = yield* Effect.result(waitForClusterTimeEffect(askTime))
 
 		return {
 			question,
@@ -344,6 +310,8 @@ export const createQuestionEffect = (
 			id: id.toString(),
 			askTime: askTime.toString(),
 			deadline: deadline?.toString() ?? null,
+			ready: Result.isSuccess(readyResult),
+			creatorToken: signCreatorToken(question, keypairBytes),
 		}
 	})
 
@@ -354,7 +322,7 @@ export const requestAttemptEffect = (
 		const { sponsor, payer } = yield* requireFundedSponsor
 		const ix = getRequestAttemptInstruction({ question: address(questionAddress) })
 		const signature = yield* sendAndConfirmEffect(payer, [ix])
-		const logs = yield* sponsor.getTransactionLogs(signature)
+		const logs = yield* sponsor.getTransactionLogs(signature).pipe(Effect.catch(() => Effect.succeed([] as const)))
 		return { signature, events: decodeOpalEventsFromLogs(logs) }
 	})
 

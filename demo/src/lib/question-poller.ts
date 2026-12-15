@@ -46,6 +46,7 @@ export type PolledQuestionSnapshot = {
 	address: string
 	question: Question | null
 	clusterTime: number
+	clusterTimeObservedAt: number
 	spec: ResolvedSpecificationState | null
 	transactions: Array<QuestionTxEntry>
 }
@@ -193,19 +194,21 @@ export const fetchQuestionSnapshot = async (
 	const rpc = getDemoRpc()
 	const addr = address(questionAddress)
 
-	const [maybeQuestion, clock, sigInfos] = await Promise.all([
+	const [maybeQuestion, { clusterTime, clusterTimeObservedAt }, sigInfos] = await Promise.all([
 		fetchMaybeQuestion(rpc, addr, { commitment: 'confirmed' }),
-		fetchSysvarClock(rpc, { commitment: 'confirmed' }),
+		fetchSysvarClock(rpc, { commitment: 'confirmed' }).then((clock) => ({
+			clusterTime: Number(clock.unixTimestamp),
+			clusterTimeObservedAt: Date.now(),
+		})),
 		rpc.getSignaturesForAddress(addr, { commitment: 'confirmed', limit: 30 }).send(),
 	])
-
-	const clusterTime = Number(clock.unixTimestamp)
 
 	if (!maybeQuestion.exists) {
 		return {
 			address: questionAddress,
 			question: null,
 			clusterTime,
+			clusterTimeObservedAt,
 			spec: null,
 			transactions: [],
 		}
@@ -230,8 +233,11 @@ export const fetchQuestionSnapshot = async (
 						maxSupportedTransactionVersion: 0,
 					})
 					.send()
-				const logs = tx?.meta?.logMessages ?? []
-				const failed = info.err !== null || tx?.meta?.err !== null
+				if (tx === null || tx.meta === null) {
+					return
+				}
+				const logs = tx.meta.logMessages ?? []
+				const failed = info.err !== null || tx.meta.err !== null
 				const events = failed ? [] : decodeOpalEventsFromLogs(logs)
 				txCache.set(info.signature, {
 					signature: info.signature,
@@ -270,6 +276,7 @@ export const fetchQuestionSnapshot = async (
 		address: questionAddress,
 		question,
 		clusterTime,
+		clusterTimeObservedAt,
 		spec,
 		transactions,
 	}

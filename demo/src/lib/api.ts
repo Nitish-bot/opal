@@ -62,6 +62,8 @@ export type CreateQuestionResponse = {
 	id: string
 	askTime: string
 	deadline: string | null
+	ready?: boolean
+	creatorToken: string
 }
 
 export type RequestAttemptResponse = {
@@ -164,19 +166,48 @@ export const sponsorRequestAttempt = (question: string, turnstileToken?: string)
 		...(turnstileToken ? { turnstileToken } : {}),
 	})
 
-export const sponsorVeto = (question: string): Promise<SignatureResponse> =>
-	postJson<SignatureResponse>('/api/sponsor/veto', { question })
+export const sponsorVeto = (
+	question: string,
+	options: { creatorToken: string; turnstileToken?: string },
+): Promise<SignatureResponse> =>
+	postJson<SignatureResponse>('/api/sponsor/veto', {
+		question,
+		creatorToken: options.creatorToken,
+		...(options.turnstileToken ? { turnstileToken: options.turnstileToken } : {}),
+	})
 
-export const sponsorOverrule = (question: string, outcome: number): Promise<SignatureResponse> =>
-	postJson<SignatureResponse>('/api/sponsor/overrule', { question, outcome })
+export const sponsorOverrule = (
+	question: string,
+	outcome: number,
+	options: { creatorToken: string; turnstileToken?: string },
+): Promise<SignatureResponse> =>
+	postJson<SignatureResponse>('/api/sponsor/overrule', {
+		question,
+		outcome,
+		creatorToken: options.creatorToken,
+		...(options.turnstileToken ? { turnstileToken: options.turnstileToken } : {}),
+	})
 
 export const sponsorAttest = (
 	question: string,
 	answer: { kind: 'Outcome'; index: number } | { kind: 'Void' },
-): Promise<SignatureResponse> => postJson<SignatureResponse>('/api/sponsor/attest', { question, answer })
+	options: { creatorToken: string; turnstileToken?: string },
+): Promise<SignatureResponse> =>
+	postJson<SignatureResponse>('/api/sponsor/attest', {
+		question,
+		answer,
+		creatorToken: options.creatorToken,
+		...(options.turnstileToken ? { turnstileToken: options.turnstileToken } : {}),
+	})
 
-export const sponsorFinalize = (question: string): Promise<SignatureResponse> =>
-	postJson<SignatureResponse>('/api/sponsor/finalize', { question })
+export const sponsorFinalize = (question: string, turnstileToken?: string): Promise<SignatureResponse> =>
+	postJson<SignatureResponse>('/api/sponsor/finalize', {
+		question,
+		...(turnstileToken ? { turnstileToken } : {}),
+	})
 
-export const sponsorVoidAfterDeadline = (question: string): Promise<SignatureResponse> =>
-	postJson<SignatureResponse>('/api/sponsor/void-after-deadline', { question })
+export const sponsorVoidAfterDeadline = (question: string, turnstileToken?: string): Promise<SignatureResponse> =>
+	postJson<SignatureResponse>('/api/sponsor/void-after-deadline', {
+		question,
+		...(turnstileToken ? { turnstileToken } : {}),
+	})

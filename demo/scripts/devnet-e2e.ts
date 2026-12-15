@@ -98,6 +98,7 @@ type CreateQuestionResponse = {
 	id: string
 	askTime: string
 	deadline: string | null
+	creatorToken: string
 }
 
 type SignatureResponse = {
@@ -112,6 +113,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 function fail(message: string): never {
 	console.error(`\n[devnet-e2e] ERROR: ${message}`)
 	process.exit(1)
+	throw new Error(message)
 }
 
 function assertCondition(condition: unknown, message: string): asserts condition {
@@ -375,7 +377,7 @@ const waitForConfirmedClusterTime = async (targetTime: bigint, label: string): P
 console.log('=== Opal Live Devnet E2E ===')
 console.log(
 	liveRunner
-		? 'Mode: --live-runner (Scenario 1 waits up to 180s for live CRE runner; Scenarios 2-4 use mock forwarder)'
+		? 'Mode: --live-runner (Scenario 1 waits up to 180s for live CRE runner; skips mock-forwarder Scenarios 2 & 4)'
 		: 'Mode: mock forwarder (synthetic mock forwarder reports; $0 AI spend)',
 )
 console.log(`Sponsor wallet: ${sponsorSigner.address}`)
@@ -400,13 +402,14 @@ if (solLamports < MIN_E2E_SOL_LAMPORTS) {
 const independentFee = BigInt(health.routeFees.IndependentPanel.minorUnits)
 const reviewedFee = BigInt(health.routeFees.ReviewedPanel.minorUnits)
 const trustedFee = BigInt(health.routeFees.TrustedAttester.minorUnits)
-const requiredUsdc = independentFee + 3n * reviewedFee + 3n * trustedFee
+const reviewedRuns = liveRunner ? 1n : 3n
+const requiredUsdc = independentFee + reviewedRuns * reviewedFee + 3n * trustedFee
 const usdcMinorUnits = BigInt(health.sponsor.usdcMinorUnits)
 
 if (usdcMinorUnits < requiredUsdc) {
 	const shortfall = requiredUsdc - usdcMinorUnits
 	fail(
-		`Insufficient sponsor USDC: have ${formatUsdc(usdcMinorUnits)} USDC (${usdcMinorUnits} minor units), need ${formatUsdc(requiredUsdc)} USDC (${requiredUsdc} minor units) for 1x IndependentPanel + 3x ReviewedPanel + 3x TrustedAttester; shortfall ${formatUsdc(shortfall)} USDC (${shortfall} minor units).`,
+		`Insufficient sponsor USDC: have ${formatUsdc(usdcMinorUnits)} USDC (${usdcMinorUnits} minor units), need ${formatUsdc(requiredUsdc)} USDC (${requiredUsdc} minor units) for 1x IndependentPanel + ${reviewedRuns}x ReviewedPanel + 3x TrustedAttester; shortfall ${formatUsdc(shortfall)} USDC (${shortfall} minor units).`,
 	)
 }
 
@@ -424,7 +427,7 @@ if (forwarderProgram !== MOCK_FORWARDER_PROGRAM) {
 	if (!liveRunner) {
 		fail(`${detail} Re-run with --live-runner once CRE DON forwarder is active.`)
 	}
-	console.warn(`WARNING: ${detail} Synthetic mock forwarder scenarios (2 & 4) will fail if mock forwarder is inactive.`)
+	console.log(`Config forwarderProgram: ${forwarderProgram} (skipping mock-forwarder Scenarios 2 & 4)`)
 }
 
 const [forwarderAuthority] = await getProgramDerivedAddress({
@@ -554,10 +557,20 @@ const pollLiveRunner = async (questionAddress: Address) => {
 	throw new Error(`Timed out after 180s waiting for live CRE runner to answer ${questionAddress}`)
 }
 
+const completedScenarios: string[] = []
+const skippedScenarios: string[] = []
+
 const runScenario = async (name: string, fn: () => Promise<void>): Promise<void> => {
 	console.log(`\n-> ${name}`)
 	await fn()
+	completedScenarios.push(name)
 	console.log(`   PASS: ${name}`)
+}
+
+const skipScenario = (name: string, reason: string): void => {
+	skippedScenarios.push(name)
+	console.log(`\n-> ${name}`)
+	console.log(`   SKIP: ${reason}`)
 }
 
 // Scenario 1: IndependentPanel (world-cup-2026)
@@ -603,49 +616,56 @@ await runScenario('Scenario 1: IndependentPanel (world-cup-2026)', async () => {
 })
 
 // Scenario 2: ReviewedPanel Finalize (paris-cdg-april-2026, reviewWindow: 5)
-await runScenario('Scenario 2: ReviewedPanel Finalize (reviewWindow: 5)', async () => {
-	const created = await callWorker<CreateQuestionResponse>('/api/sponsor/create-question', {
-		...presetCreateInput('paris-cdg-april-2026'),
-		route: {
-			kind: 'ReviewedPanel',
-			panel: null,
-			reviewer: sponsorSigner.address,
-			reviewerCanOverrule: true,
-			reviewWindow: 5,
-		},
-	})
-	const questionAddr = address(created.question)
-	console.log(`  Question: ${questionAddr}`)
+if (liveRunner) {
+	skipScenario(
+		'Scenario 2: ReviewedPanel Finalize (reviewWindow: 5)',
+		'--live-runner skips synthetic mock-forwarder scenarios to avoid racing with an active CRE runner',
+	)
+} else {
+	await runScenario('Scenario 2: ReviewedPanel Finalize (reviewWindow: 5)', async () => {
+		const created = await callWorker<CreateQuestionResponse>('/api/sponsor/create-question', {
+			...presetCreateInput('paris-cdg-april-2026'),
+			route: {
+				kind: 'ReviewedPanel',
+				panel: null,
+				reviewer: sponsorSigner.address,
+				reviewerCanOverrule: true,
+				reviewWindow: 5,
+			},
+		})
+		const questionAddr = address(created.question)
+		console.log(`  Question: ${questionAddr}`)
 
-	await callWorker<SignatureResponse>('/api/sponsor/request-attempt', { question: created.question })
-	const pending = (await fetchQuestion(rpc, questionAddr, { commitment: 'confirmed' })).data
-	assertCondition(isSome(pending.attempts), 'Expected Attempts to be Some')
+		await callWorker<SignatureResponse>('/api/sponsor/request-attempt', { question: created.question })
+		const pending = (await fetchQuestion(rpc, questionAddr, { commitment: 'confirmed' })).data
+		assertCondition(isSome(pending.attempts), 'Expected Attempts to be Some')
 
-	await sendMockForwarderReport(questionAddr, {
-		__kind: 'AttemptResult',
-		requestNumber: pending.attempts.value.requestNumber,
-		picks: buildWinningPicks(pending, 0),
-	})
+		await sendMockForwarderReport(questionAddr, {
+			__kind: 'AttemptResult',
+			requestNumber: pending.attempts.value.requestNumber,
+			picks: buildWinningPicks(pending, 0),
+		})
 
-	const answered = await assertQuestion(questionAddr, {
-		state: QuestionState.Answered,
-		decidedBy: Decider.Panel,
-		answer: { kind: 'Outcome', index: 0 },
-	})
-	assertCondition(isSome(answered.finalAt), 'Expected finalAt to be Some on Answered Question')
+		const answered = await assertQuestion(questionAddr, {
+			state: QuestionState.Answered,
+			decidedBy: Decider.Panel,
+			answer: { kind: 'Outcome', index: 0 },
+		})
+		assertCondition(isSome(answered.finalAt), 'Expected finalAt to be Some on Answered Question')
 
-	await waitForConfirmedClusterTime(answered.finalAt.value + 1n, 'Review window end')
-	const finalized = await callWorker<SignatureResponse>('/api/sponsor/finalize', {
-		question: created.question,
-	})
-	console.log(`  Finalized (tx ${finalized.signature})`)
+		await waitForConfirmedClusterTime(answered.finalAt.value + 1n, 'Review window end')
+		const finalized = await callWorker<SignatureResponse>('/api/sponsor/finalize', {
+			question: created.question,
+		})
+		console.log(`  Finalized (tx ${finalized.signature})`)
 
-	await assertQuestion(questionAddr, {
-		state: QuestionState.Resolved,
-		decidedBy: Decider.Panel,
-		answer: { kind: 'Outcome', index: 0 },
+		await assertQuestion(questionAddr, {
+			state: QuestionState.Resolved,
+			decidedBy: Decider.Panel,
+			answer: { kind: 'Outcome', index: 0 },
+		})
 	})
-})
+}
 
 // Scenario 3: ReviewedPanel Veto (paris-cdg-april-2026, reviewWindow: 60)
 await runScenario('Scenario 3: ReviewedPanel Veto while Pending', async () => {
@@ -662,9 +682,12 @@ await runScenario('Scenario 3: ReviewedPanel Veto while Pending', async () => {
 	const questionAddr = address(created.question)
 	console.log(`  Question: ${questionAddr}`)
 
-	await callWorker<SignatureResponse>('/api/sponsor/request-attempt', { question: created.question })
+	if (!liveRunner) {
+		await callWorker<SignatureResponse>('/api/sponsor/request-attempt', { question: created.question })
+	}
 	const vetoed = await callWorker<SignatureResponse>('/api/sponsor/veto', {
 		question: created.question,
+		creatorToken: created.creatorToken,
 	})
 	console.log(`  Vetoed (tx ${vetoed.signature})`)
 
@@ -676,47 +699,55 @@ await runScenario('Scenario 3: ReviewedPanel Veto while Pending', async () => {
 })
 
 // Scenario 4: ReviewedPanel Overrule (paris-cdg-april-2026, reviewWindow: 60)
-await runScenario('Scenario 4: ReviewedPanel Overrule (Outcome 0 -> Outcome 1)', async () => {
-	const created = await callWorker<CreateQuestionResponse>('/api/sponsor/create-question', {
-		...presetCreateInput('paris-cdg-april-2026'),
-		route: {
-			kind: 'ReviewedPanel',
-			panel: null,
-			reviewer: sponsorSigner.address,
-			reviewerCanOverrule: true,
-			reviewWindow: 60,
-		},
-	})
-	const questionAddr = address(created.question)
-	console.log(`  Question: ${questionAddr}`)
+if (liveRunner) {
+	skipScenario(
+		'Scenario 4: ReviewedPanel Overrule (Outcome 0 -> Outcome 1)',
+		'--live-runner skips synthetic mock-forwarder scenarios to avoid racing with an active CRE runner',
+	)
+} else {
+	await runScenario('Scenario 4: ReviewedPanel Overrule (Outcome 0 -> Outcome 1)', async () => {
+		const created = await callWorker<CreateQuestionResponse>('/api/sponsor/create-question', {
+			...presetCreateInput('paris-cdg-april-2026'),
+			route: {
+				kind: 'ReviewedPanel',
+				panel: null,
+				reviewer: sponsorSigner.address,
+				reviewerCanOverrule: true,
+				reviewWindow: 60,
+			},
+		})
+		const questionAddr = address(created.question)
+		console.log(`  Question: ${questionAddr}`)
 
-	await callWorker<SignatureResponse>('/api/sponsor/request-attempt', { question: created.question })
-	const pending = (await fetchQuestion(rpc, questionAddr, { commitment: 'confirmed' })).data
-	assertCondition(isSome(pending.attempts), 'Expected Attempts to be Some')
+		await callWorker<SignatureResponse>('/api/sponsor/request-attempt', { question: created.question })
+		const pending = (await fetchQuestion(rpc, questionAddr, { commitment: 'confirmed' })).data
+		assertCondition(isSome(pending.attempts), 'Expected Attempts to be Some')
 
-	await sendMockForwarderReport(questionAddr, {
-		__kind: 'AttemptResult',
-		requestNumber: pending.attempts.value.requestNumber,
-		picks: buildWinningPicks(pending, 0),
-	})
-	await assertQuestion(questionAddr, {
-		state: QuestionState.Answered,
-		decidedBy: Decider.Panel,
-		answer: { kind: 'Outcome', index: 0 },
-	})
+		await sendMockForwarderReport(questionAddr, {
+			__kind: 'AttemptResult',
+			requestNumber: pending.attempts.value.requestNumber,
+			picks: buildWinningPicks(pending, 0),
+		})
+		await assertQuestion(questionAddr, {
+			state: QuestionState.Answered,
+			decidedBy: Decider.Panel,
+			answer: { kind: 'Outcome', index: 0 },
+		})
 
-	const overruled = await callWorker<SignatureResponse>('/api/sponsor/overrule', {
-		question: created.question,
-		outcome: 1,
-	})
-	console.log(`  Overruled to Outcome(1) (tx ${overruled.signature})`)
+		const overruled = await callWorker<SignatureResponse>('/api/sponsor/overrule', {
+			question: created.question,
+			outcome: 1,
+			creatorToken: created.creatorToken,
+		})
+		console.log(`  Overruled to Outcome(1) (tx ${overruled.signature})`)
 
-	await assertQuestion(questionAddr, {
-		state: QuestionState.Resolved,
-		decidedBy: Decider.Reviewer,
-		answer: { kind: 'Outcome', index: 1 },
+		await assertQuestion(questionAddr, {
+			state: QuestionState.Resolved,
+			decidedBy: Decider.Reviewer,
+			answer: { kind: 'Outcome', index: 1 },
+		})
 	})
-})
+}
 
 // Scenario 5: TrustedAttester Outcome & Void (friday-demo-ship)
 await runScenario('Scenario 5: TrustedAttester Outcome & Void (friday-demo-ship)', async () => {
@@ -728,6 +759,7 @@ await runScenario('Scenario 5: TrustedAttester Outcome & Void (friday-demo-ship)
 	const attestedA = await callWorker<SignatureResponse>('/api/sponsor/attest', {
 		question: createdA.question,
 		answer: { kind: 'Outcome', index: 0 },
+		creatorToken: createdA.creatorToken,
 	})
 	console.log(`  Question A ${questionA} attested Outcome(0) (tx ${attestedA.signature})`)
 	await assertQuestion(questionA, {
@@ -744,6 +776,7 @@ await runScenario('Scenario 5: TrustedAttester Outcome & Void (friday-demo-ship)
 	const attestedB = await callWorker<SignatureResponse>('/api/sponsor/attest', {
 		question: createdB.question,
 		answer: { kind: 'Void' },
+		creatorToken: createdB.creatorToken,
 	})
 	console.log(`  Question B ${questionB} attested Void (tx ${attestedB.signature})`)
 	await assertQuestion(questionB, {
@@ -777,4 +810,13 @@ await runScenario('Scenario 6: DeadlineExceeded (deadlineOffsetSeconds: 10)', as
 	})
 })
 
-console.log('\nAll 6 live devnet E2E scenarios passed!')
+console.log(`\nPassed ${completedScenarios.length} live devnet E2E scenario(s):`)
+for (const name of completedScenarios) {
+	console.log(`  - ${name}`)
+}
+if (skippedScenarios.length > 0) {
+	console.log(`Skipped ${skippedScenarios.length} mock-forwarder scenario(s) under --live-runner:`)
+	for (const name of skippedScenarios) {
+		console.log(`  - ${name}`)
+	}
+}

@@ -140,27 +140,116 @@ export const ROUTE_PRESETS: Record<
 
 const textEncoder = new TextEncoder()
 
-/** Serializes a Specification to deterministic canonical UTF-8 JSON bytes and checks Opal's rules. */
-export const serializeSpecification = (spec: Specification): Uint8Array => {
-	const canonical: Specification = {
-		version: 1,
-		title: spec.title,
-		outcomes: spec.outcomes.map((outcome) =>
-			outcome.description !== undefined && outcome.description !== ''
-				? { name: outcome.name, description: outcome.description }
-				: { name: outcome.name },
-		),
-		rules: spec.rules,
+export type SpecificationValidationResult =
+	| { success: true; specification: Specification; bytes: Uint8Array }
+	| { success: false; error: string; byteLength: number }
+
+/** Converts a UI draft into a canonical Specification object, omitting empty Outcome descriptions. */
+export const draftToSpecification = (draft: {
+	title: string
+	outcomes: ReadonlyArray<{ name: string; description?: string }>
+	rules: string
+}): Specification => ({
+	version: 1,
+	title: draft.title,
+	outcomes: draft.outcomes.map((outcome) =>
+		outcome.description !== undefined && outcome.description !== ''
+			? { name: outcome.name, description: outcome.description }
+			: { name: outcome.name },
+	),
+	rules: draft.rules,
+})
+
+/** Validates and canonicalizes an untrusted Specification payload, checking size bounds before parsing. */
+export const validateAndSerializeSpecification = (input: unknown): SpecificationValidationResult => {
+	let rawJson: string | undefined
+	try {
+		rawJson = JSON.stringify(input)
+	} catch (thrown) {
+		return {
+			success: false,
+			error: thrown instanceof Error ? thrown.message : 'Specification must be valid JSON',
+			byteLength: 0,
+		}
 	}
-	const bytes = textEncoder.encode(JSON.stringify(canonical))
+	if (rawJson === undefined) {
+		return {
+			success: false,
+			error: 'Specification must be a JSON object',
+			byteLength: 0,
+		}
+	}
+
+	const rawBytes = textEncoder.encode(rawJson)
+	if (rawBytes.length > MAX_SPECIFICATION_LENGTH * 4) {
+		return {
+			success: false,
+			error: `Specification is ${rawBytes.length} bytes, over Opal's ${MAX_SPECIFICATION_LENGTH}-byte limit`,
+			byteLength: rawBytes.length,
+		}
+	}
+
+	const parsed = JSON.parse(rawJson) as unknown
+	let candidate: unknown = parsed
+	if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+		const record = parsed as Record<string, unknown>
+		if (Array.isArray(record.outcomes) && record.outcomes.length <= 64) {
+			candidate = {
+				...record,
+				outcomes: record.outcomes.map((outcome) => {
+					if (typeof outcome === 'object' && outcome !== null && !Array.isArray(outcome)) {
+						const { description, ...rest } = outcome as Record<string, unknown>
+						if (description === '') {
+							return rest
+						}
+					}
+					return outcome
+				}),
+			}
+		}
+	}
+
+	const bytes = textEncoder.encode(JSON.stringify(candidate))
+	if (bytes.length > MAX_SPECIFICATION_LENGTH) {
+		return {
+			success: false,
+			error: `Specification is ${bytes.length} bytes, over Opal's ${MAX_SPECIFICATION_LENGTH}-byte limit`,
+			byteLength: bytes.length,
+		}
+	}
+
 	const check = parseSpecification(bytes)
 	if (!check.success) {
-		throw new Error(check.error)
+		return {
+			success: false,
+			error: check.error,
+			byteLength: bytes.length,
+		}
 	}
-	if (bytes.length > MAX_SPECIFICATION_LENGTH) {
-		throw new Error(`Specification is ${bytes.length} bytes, over Opal's ${MAX_SPECIFICATION_LENGTH}-byte limit`)
+
+	const canonicalBytes = textEncoder.encode(JSON.stringify(draftToSpecification(check.specification)))
+	if (canonicalBytes.length > MAX_SPECIFICATION_LENGTH) {
+		return {
+			success: false,
+			error: `Specification is ${canonicalBytes.length} bytes, over Opal's ${MAX_SPECIFICATION_LENGTH}-byte limit`,
+			byteLength: canonicalBytes.length,
+		}
 	}
-	return bytes
+
+	return {
+		success: true,
+		specification: check.specification,
+		bytes: canonicalBytes,
+	}
+}
+
+/** Serializes a Specification to deterministic canonical UTF-8 JSON bytes and checks Opal's rules. */
+export const serializeSpecification = (spec: Specification): Uint8Array => {
+	const result = validateAndSerializeSpecification(spec)
+	if (!result.success) {
+		throw new Error(result.error)
+	}
+	return result.bytes
 }
 
 export const hashSpecificationBytes = (bytes: Uint8Array): string =>

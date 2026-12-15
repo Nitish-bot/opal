@@ -1,7 +1,8 @@
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token'
-import { type Address, address, containsBytes, isAddress, type ReadonlyUint8Array } from '@solana/kit'
+import { type Address, isAddress, type ReadonlyUint8Array } from '@solana/kit'
 import { z } from 'zod'
 import { findRouteSettingsPda } from '../../../workflow/answer-question/devnet/addresses'
+import { findOpalEventsInLogs, type LogEventHandler } from '../../../workflow/answer-question/devnet/logs'
+import { DEVNET_USDC, findUsdcAccount, formatUsdc } from '../../../workflow/answer-question/devnet/usdc'
 import {
 	ANSWER_POSTED_EVENT_DISCRIMINATOR,
 	type AnswerPostedEvent,
@@ -29,23 +30,15 @@ import {
 	MIN_OUTCOME_COUNT,
 	MIN_REVIEW_WINDOW,
 	MIN_SPECIFICATION_LENGTH,
-	OPAL_PROGRAM_ADDRESS,
 	OVERRULED_EVENT_DISCRIMINATOR,
 	type OverruledEvent,
 	REPORT_ACCEPTED_EVENT_DISCRIMINATOR,
 	type ReportAcceptedEvent,
-	type Route,
 	VETOED_EVENT_DISCRIMINATOR,
 	type VetoedEvent,
 } from '../../../workflow/answer-question/opal-client'
 
-export { findRouteSettingsPda }
-
-export const DEVNET_USDC_MINT = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
-
-export const USDC_DECIMALS = 6
-
-const BASE_UNITS_PER_USDC = 10n ** BigInt(USDC_DECIMALS)
+export { DEVNET_USDC as DEVNET_USDC_MINT, findRouteSettingsPda, findUsdcAccount as findUsdcAta, formatUsdc }
 
 export const DEMO_DEFAULTS = {
 	attemptInterval: 0n,
@@ -53,15 +46,6 @@ export const DEMO_DEFAULTS = {
 	reviewerCanOverrule: true,
 	minimumConfidence: DEFAULT_MINIMUM_CONFIDENCE,
 } as const
-
-/** Formats USDC minor units as a human-readable USDC string, trimming trailing zeros down to cents. */
-export const formatUsdc = (baseUnits: bigint): string => {
-	if (baseUnits < 0n) {
-		return `-${formatUsdc(-baseUnits)}`
-	}
-	const fraction = (baseUnits % BASE_UNITS_PER_USDC).toString().padStart(USDC_DECIMALS, '0')
-	return `${baseUnits / BASE_UNITS_PER_USDC}.${fraction.replace(new RegExp(`0{1,${USDC_DECIMALS - 2}}$`), '')}`
-}
 
 /** Formats basis points (e.g. 6700 -> "67%", 6750 -> "67.5%"). */
 export const formatConfidenceBps = (bps: number): string => {
@@ -77,15 +61,6 @@ export const explorerAddressUrl = (addr: string): string =>
 
 export const arweaveRawUrl = (txId: string, gateway = 'https://arweave.net'): string =>
 	`${gateway.replace(/\/+$/, '')}/raw/${txId}`
-
-export const findUsdcAta = async (owner: Address): Promise<Address> => {
-	const [tokenAccount] = await findAssociatedTokenPda({
-		owner,
-		mint: DEVNET_USDC_MINT,
-		tokenProgram: TOKEN_PROGRAM_ADDRESS,
-	})
-	return tokenAccount
-}
 
 export const ARWEAVE_TX_ID_REGEX = /^[A-Za-z0-9_-]{43}$/
 
@@ -131,15 +106,6 @@ export const decodeArweaveTxId = (txId: string): Uint8Array => {
 	return bytes
 }
 
-const decodeBase64 = (base64: string): Uint8Array => {
-	const binary = atob(base64)
-	const bytes = new Uint8Array(binary.length)
-	for (let i = 0; i < binary.length; i++) {
-		bytes[i] = binary.charCodeAt(i)
-	}
-	return bytes
-}
-
 export type DecodedOpalEvent =
 	| { kind: 'AttemptRequested'; eventIndex: number; data: AttemptRequestedEvent }
 	| { kind: 'ReportAccepted'; eventIndex: number; data: ReportAcceptedEvent }
@@ -148,10 +114,13 @@ export type DecodedOpalEvent =
 	| { kind: 'Overruled'; eventIndex: number; data: OverruledEvent }
 	| { kind: 'Finalized'; eventIndex: number; data: FinalizedEvent }
 
-const PROGRAM_DATA_PREFIX = 'Program data: '
-const TRUNCATED_LOG = 'Log truncated'
-const invokePattern = /^Program ([1-9A-HJ-NP-Za-km-z]{32,44}) invoke \[\d+\]$/
-const exitPattern = /^Program [1-9A-HJ-NP-Za-km-z]{32,44} (success|failed: .*)$/
+type DecodedOpalEventPayload =
+	| { kind: 'AttemptRequested'; data: AttemptRequestedEvent }
+	| { kind: 'ReportAccepted'; data: ReportAcceptedEvent }
+	| { kind: 'AnswerPosted'; data: AnswerPostedEvent }
+	| { kind: 'Vetoed'; data: VetoedEvent }
+	| { kind: 'Overruled'; data: OverruledEvent }
+	| { kind: 'Finalized'; data: FinalizedEvent }
 
 const attemptRequestedDecoder = getAttemptRequestedEventDecoder()
 const reportAcceptedDecoder = getReportAcceptedEventDecoder()
@@ -160,47 +129,41 @@ const vetoedDecoder = getVetoedEventDecoder()
 const overruledDecoder = getOverruledEventDecoder()
 const finalizedDecoder = getFinalizedEventDecoder()
 
+const opalLogHandlers: ReadonlyArray<LogEventHandler<DecodedOpalEventPayload>> = [
+	{
+		discriminator: ATTEMPT_REQUESTED_EVENT_DISCRIMINATOR,
+		decode: (data) => ({ kind: 'AttemptRequested', data: attemptRequestedDecoder.decode(data) }),
+	},
+	{
+		discriminator: REPORT_ACCEPTED_EVENT_DISCRIMINATOR,
+		decode: (data) => ({ kind: 'ReportAccepted', data: reportAcceptedDecoder.decode(data) }),
+	},
+	{
+		discriminator: ANSWER_POSTED_EVENT_DISCRIMINATOR,
+		decode: (data) => ({ kind: 'AnswerPosted', data: answerPostedDecoder.decode(data) }),
+	},
+	{
+		discriminator: VETOED_EVENT_DISCRIMINATOR,
+		decode: (data) => ({ kind: 'Vetoed', data: vetoedDecoder.decode(data) }),
+	},
+	{
+		discriminator: OVERRULED_EVENT_DISCRIMINATOR,
+		decode: (data) => ({ kind: 'Overruled', data: overruledDecoder.decode(data) }),
+	},
+	{
+		discriminator: FINALIZED_EVENT_DISCRIMINATOR,
+		decode: (data) => ({ kind: 'Finalized', data: finalizedDecoder.decode(data) }),
+	},
+]
+
 /** Decodes every Opal Anchor event emitted inside a transaction's logs. */
-export const decodeOpalEventsFromLogs = (logs: readonly string[]): Array<DecodedOpalEvent> => {
-	const invokedPrograms: Array<string> = []
-	const events: Array<DecodedOpalEvent> = []
-	let eventIndex = 0
-	for (const log of logs) {
-		if (log.startsWith(TRUNCATED_LOG)) {
-			break
-		}
-		const invoked = invokePattern.exec(log)
-		if (invoked) {
-			invokedPrograms.push(invoked[1])
-			continue
-		}
-		if (exitPattern.test(log)) {
-			invokedPrograms.pop()
-			continue
-		}
-		if (!log.startsWith(PROGRAM_DATA_PREFIX)) {
-			continue
-		}
-		if (invokedPrograms.at(-1) === OPAL_PROGRAM_ADDRESS) {
-			const data = decodeBase64(log.slice(PROGRAM_DATA_PREFIX.length))
-			if (containsBytes(data, ATTEMPT_REQUESTED_EVENT_DISCRIMINATOR, 0)) {
-				events.push({ kind: 'AttemptRequested', eventIndex, data: attemptRequestedDecoder.decode(data) })
-			} else if (containsBytes(data, REPORT_ACCEPTED_EVENT_DISCRIMINATOR, 0)) {
-				events.push({ kind: 'ReportAccepted', eventIndex, data: reportAcceptedDecoder.decode(data) })
-			} else if (containsBytes(data, ANSWER_POSTED_EVENT_DISCRIMINATOR, 0)) {
-				events.push({ kind: 'AnswerPosted', eventIndex, data: answerPostedDecoder.decode(data) })
-			} else if (containsBytes(data, VETOED_EVENT_DISCRIMINATOR, 0)) {
-				events.push({ kind: 'Vetoed', eventIndex, data: vetoedDecoder.decode(data) })
-			} else if (containsBytes(data, OVERRULED_EVENT_DISCRIMINATOR, 0)) {
-				events.push({ kind: 'Overruled', eventIndex, data: overruledDecoder.decode(data) })
-			} else if (containsBytes(data, FINALIZED_EVENT_DISCRIMINATOR, 0)) {
-				events.push({ kind: 'Finalized', eventIndex, data: finalizedDecoder.decode(data) })
-			}
-		}
-		eventIndex += 1
-	}
-	return events
-}
+export const decodeOpalEventsFromLogs = (logs: readonly string[]): Array<DecodedOpalEvent> =>
+	findOpalEventsInLogs<DecodedOpalEventPayload, LogEventHandler<DecodedOpalEventPayload>>(logs, opalLogHandlers).map(
+		({ event, eventIndex }) => ({
+			...event,
+			eventIndex,
+		}),
+	)
 
 export const solanaAddressSchema = z
 	.string()
@@ -286,13 +249,22 @@ export const requestAttemptRequestSchema = z.object({
 	turnstileToken: z.string().optional(),
 })
 
+export const vetoRequestSchema = z.object({
+	question: solanaAddressSchema,
+	creatorToken: z.string().optional(),
+	turnstileToken: z.string().optional(),
+})
+
 export const questionActionRequestSchema = z.object({
 	question: solanaAddressSchema,
+	turnstileToken: z.string().optional(),
 })
 
 export const overruleRequestSchema = z.object({
 	question: solanaAddressSchema,
 	outcome: z.number().int().min(0).max(MAX_OUTCOME_COUNT - 1),
+	creatorToken: z.string().optional(),
+	turnstileToken: z.string().optional(),
 })
 
 export const attestAnswerSchema = z.discriminatedUnion('kind', [
@@ -308,6 +280,8 @@ export const attestAnswerSchema = z.discriminatedUnion('kind', [
 export const attestRequestSchema = z.object({
 	question: solanaAddressSchema,
 	answer: attestAnswerSchema,
+	creatorToken: z.string().optional(),
+	turnstileToken: z.string().optional(),
 })
 
 export type ApiErrorCode =
@@ -315,6 +289,7 @@ export type ApiErrorCode =
 	| 'FORBIDDEN_RPC_METHOD'
 	| 'RATE_LIMITED'
 	| 'TURNSTILE_FAILED'
+	| 'CREATOR_TOKEN_INVALID'
 	| 'INSUFFICIENT_SPONSOR_BALANCE'
 	| 'SPONSOR_UNAVAILABLE'
 	| 'NOT_REVIEWER'
@@ -332,5 +307,3 @@ export type ApiErrorResponse = {
 		retryAfterSeconds?: number
 	}
 }
-
-export type RouteOption = Route

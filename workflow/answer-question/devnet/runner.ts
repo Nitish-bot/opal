@@ -21,6 +21,7 @@ import {
 import { getReasonToIgnore } from '../opal'
 import {
 	CONNECTION_OPTIONS,
+	exitWithError,
 	getRpcSubscriptionsUrl,
 	hideApiKey,
 	readCheckedWorkflowConfig,
@@ -31,11 +32,15 @@ import { DEVNET_TARGET, simulate } from './simulator'
 import { type EventHandler, watchOpal } from './watcher'
 
 const parsePort = (value: string | undefined): number | undefined => {
-	if (value === undefined || !/^\d+$/.test(value)) {
+	const raw = value?.trim()
+	if (!raw) {
 		return undefined
 	}
-	const port = Number(value)
-	return port >= 1 && port <= 65535 ? port : undefined
+	const port = /^\d+$/.test(raw) ? Number(raw) : NaN
+	if (port >= 1 && port <= 65535) {
+		return port
+	}
+	return exitWithError(`--health-port / HEALTH_PORT must be a port from 1 to 65535, got "${raw}"`)
 }
 
 const { values: options } = parseArgs({
@@ -63,14 +68,18 @@ if (healthPort !== undefined) {
 		fetch(request) {
 			const { pathname } = new URL(request.url)
 			if (request.method === 'GET' && pathname === '/health') {
-				return Response.json({
-					status: 'ok',
-					target: options.target,
-					startedAt,
-					uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
-					lastEventAt,
-					lastRunError,
-				})
+				const healthy = lastRunError === null
+				return Response.json(
+					{
+						status: healthy ? 'ok' : 'error',
+						target: options.target,
+						startedAt,
+						uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
+						lastEventAt,
+						lastRunError,
+					},
+					{ status: healthy ? 200 : 503 },
+				)
 			}
 			return new Response('Not Found', { status: 404 })
 		},

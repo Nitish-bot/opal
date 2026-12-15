@@ -20,6 +20,10 @@ export class TurnstileFailedError extends Data.TaggedError('TurnstileFailedError
 	readonly message: string
 }> {}
 
+export class CreatorTokenInvalidError extends Data.TaggedError('CreatorTokenInvalidError')<{
+	readonly message: string
+}> {}
+
 export class InsufficientSponsorBalanceError extends Data.TaggedError('InsufficientSponsorBalanceError')<{
 	readonly message: string
 }> {}
@@ -67,6 +71,7 @@ export type WorkerError =
 	| ForbiddenRpcMethodError
 	| RateLimitedError
 	| TurnstileFailedError
+	| CreatorTokenInvalidError
 	| InsufficientSponsorBalanceError
 	| SponsorUnavailableError
 	| NotReviewerError
@@ -111,6 +116,8 @@ export const workerErrorToResponse = (error: WorkerError): Response => {
 			return buildErrorResponse('RATE_LIMITED', 429, error.message, error.retryAfterSeconds)
 		case 'TurnstileFailedError':
 			return buildErrorResponse('TURNSTILE_FAILED', 403, error.message)
+		case 'CreatorTokenInvalidError':
+			return buildErrorResponse('CREATOR_TOKEN_INVALID', 403, error.message)
 		case 'InsufficientSponsorBalanceError':
 			return buildErrorResponse('INSUFFICIENT_SPONSOR_BALANCE', 503, error.message)
 		case 'SponsorUnavailableError':
