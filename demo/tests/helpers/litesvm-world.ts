@@ -48,6 +48,7 @@ import { FailedTransactionMetadata, LiteSVM, type TransactionMetadata } from 'li
 import {
 	deriveWorkflowAddresses,
 	findProgramDataPda,
+	findRouteSettingsPda,
 	MOCK_FORWARDER_PROGRAM,
 } from '../../../workflow/answer-question/devnet/addresses'
 import { encodePanelMemberName } from '../../../workflow/answer-question/opal'
@@ -57,7 +58,6 @@ import {
 	findQuestionPda,
 	getAddPanelMemberInstructionAsync,
 	getConfigDecoder,
-	getCreateQuestionInstructionAsync,
 	getInitializeConfigInstructionAsync,
 	getInitializeRouteSettingsInstructionAsync,
 	getQuestionDecoder,
@@ -71,16 +71,14 @@ import {
 	Route,
 	type RouteConfigArgs,
 } from '../../../workflow/answer-question/opal-client'
+import { buildCreateQuestionInstructions } from '../../src/shared/create-question'
 import forwarderStateFixture from '../../../workflow/answer-question/tests/fixtures/devnet-mock-forwarder-state.json'
 import usdcMintFixture from '../../../workflow/answer-question/tests/fixtures/devnet-usdc-mint.json'
+import { DEVNET_USDC, findUsdcAccount, formatUsdc } from '../../../workflow/answer-question/devnet/usdc'
 import {
 	ARWEAVE_TX_ID_REGEX,
 	bytesToHex,
 	decodeArweaveTxId,
-	DEVNET_USDC_MINT,
-	findRouteSettingsPda,
-	findUsdcAta,
-	formatUsdc,
 	hexToBytes,
 } from '../../src/shared/opal'
 import { PRESET_IDS, PRESETS, type RouteKind, serializeSpecification } from '../../src/shared/presets'
@@ -389,9 +387,9 @@ export class LiteSvmWorld {
 				findProgramDataPda(),
 				findConfigPda(),
 				deriveWorkflowAddresses(FORWARDER_STATE),
-				findUsdcAta(adminSigner.address),
-				findUsdcAta(sponsor.signer.address),
-				findUsdcAta(userWallet.signer.address),
+				findUsdcAccount(adminSigner.address),
+				findUsdcAccount(sponsor.signer.address),
+				findUsdcAccount(userWallet.signer.address),
 				findRouteSettingsPda(Route.IndependentPanel),
 				findRouteSettingsPda(Route.ReviewedPanel),
 				findRouteSettingsPda(Route.TrustedAttester),
@@ -412,7 +410,7 @@ export class LiteSvmWorld {
 			svm.setAccount({
 				address: ataAddress,
 				data: tokenEncoder.encode({
-					mint: DEVNET_USDC_MINT,
+					mint: DEVNET_USDC,
 					owner,
 					amount,
 					delegate: null,
@@ -464,7 +462,7 @@ export class LiteSvmWorld {
 				treasury,
 				params: {
 					admin: adminSigner.address,
-					feeMint: DEVNET_USDC_MINT,
+					feeMint: DEVNET_USDC,
 					treasury,
 					forwarderProgram: MOCK_FORWARDER_PROGRAM,
 					forwarderState: FORWARDER_STATE,
@@ -904,17 +902,15 @@ export class LiteSvmWorld {
 		const askTime = this.getClusterTime()
 		const deadline = params.deadlineOffsetSeconds !== undefined ? askTime + params.deadlineOffsetSeconds : null
 		const [question] = await findQuestionPda({ creator: this.sponsorSigner.address, id: params.id })
-		const routeKey = params.route.__kind
-		const ix = await getCreateQuestionInstructionAsync({
-			creator: this.sponsorSigner,
+		const instructions = await buildCreateQuestionInstructions({
 			payer: this.sponsorSigner,
+			usdcAtaExists: true,
 			question,
-			config: this.configPda,
-			routeSettings: this.routeSettingsPdas[routeKey],
-			feeMint: DEVNET_USDC_MINT,
+			configAddress: this.configPda,
+			routeSettingsAddress: this.routeSettingsPdas[params.route.__kind],
+			feeMint: DEVNET_USDC,
 			payerTokenAccount: this.sponsorUsdcAta,
 			treasury: this.treasury,
-			tokenProgram: TOKEN_PROGRAM_ADDRESS,
 			id: params.id,
 			specification: {
 				arweaveTransactionId: entry.arweaveTxId ? decodeArweaveTxId(entry.arweaveTxId) : randomBytes(32),
@@ -926,7 +922,7 @@ export class LiteSvmWorld {
 			deadline,
 			route: params.route,
 		})
-		this.executeInstructions([ix], this.sponsorSigner.address)
+		this.executeInstructions(instructions, this.sponsorSigner.address)
 		return question
 	}
 
@@ -999,7 +995,7 @@ export class LiteSvmWorld {
 								usdcAtaExists: false,
 							}
 						}
-						const ata = await findUsdcAta(owner, feeMint)
+						const ata = await findUsdcAccount(owner, feeMint)
 						const ataAccount = this.svm.getAccount(ata)
 						const usdcMinorUnits = ataAccount.exists ? tokenDecoder.decode(ataAccount.data).amount : 0n
 						return {
@@ -1112,9 +1108,9 @@ export class LiteSvmWorld {
 	}
 }
 
-export const installFetchShim = (world: LiteSvmWorld): (() => void) => {
+export const installFetchShim = (world: LiteSvmWorld, overrides: WorkerLayerOverrides = {}): (() => void) => {
 	const originalFetch = globalThis.fetch
-	const layer = world.makeWorkerLayer()
+	const layer = world.makeWorkerLayer(overrides)
 
 	globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
 		const rawUrl =

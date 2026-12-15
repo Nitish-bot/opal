@@ -11,7 +11,6 @@
 // watches for the events itself.
 import { parseArgs } from 'node:util'
 import { createSolanaRpc } from '@solana/kit'
-import { ensureError } from '../errors'
 import {
 	ATTEMPT_REQUESTED_EVENT_DISCRIMINATOR,
 	type AttemptRequestedEvent,
@@ -58,9 +57,8 @@ await readCheckedWorkflowConfig(options.target, options.config)
 const startedAtMs = Date.now()
 const startedAt = new Date(startedAtMs).toISOString()
 let watcherConnected = false
-let watcherError: string | null = null
 let lastEventAt: string | null = null
-let lastRunError: string | null = null
+let lastRunFailed = false
 
 const healthPort = parsePort(options['health-port'])
 if (healthPort !== undefined) {
@@ -75,12 +73,11 @@ if (healthPort !== undefined) {
 					{
 						status: healthy ? 'ok' : 'error',
 						connected: watcherConnected,
-						watcherError,
 						target: options.target,
 						startedAt,
 						uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
 						lastEventAt,
-						lastRunError,
+						lastRunFailed,
 					},
 					{ status: healthy ? 200 : 503 },
 				)
@@ -123,9 +120,9 @@ const attemptRequests: EventHandler<AttemptRequestedEvent> = {
 			if (exitCode !== 0) {
 				throw new Error(`The simulator exited with code ${exitCode}`)
 			}
-			lastRunError = null
+			lastRunFailed = false
 		} catch (thrownObject) {
-			lastRunError = hideApiKey(ensureError(thrownObject).message)
+			lastRunFailed = true
 			throw thrownObject
 		}
 	},
@@ -137,6 +134,5 @@ await watchOpal({
 	handlers: [attemptRequests],
 	onStatusChange: (status) => {
 		watcherConnected = status.connected
-		watcherError = status.lastError
 	},
 })

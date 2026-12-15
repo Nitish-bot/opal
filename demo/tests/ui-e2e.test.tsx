@@ -4,6 +4,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { type Address, address, getBase58Decoder } from '@solana/kit'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { getWallets } from '@wallet-standard/app'
+import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getQuestionDecoder, MAX_DEADLINE_AFTER_ASK_TIME } from '../../workflow/answer-question/opal-client'
 import { App } from '../src/App'
@@ -168,7 +169,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		window.localStorage.clear()
 	})
 
-	it('1. Landing, health & Route switching updates preset and preview Steps', async () => {
+	it('switching Route updates the preset and the preview Steps', async () => {
 		await renderApp()
 
 		expect(screen.getByText('Devnet live')).toBeInTheDocument()
@@ -192,7 +193,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		expect(within(attesterSteps).getByText('Final')).toBeInTheDocument()
 	})
 
-	it('2. Offline / health error fallback renders Devnet offline and Default Panel without crashing', async () => {
+	it('a failed health check shows Devnet offline and the default Panel', async () => {
 		world.setHealthFailure('RPC unreachable')
 		await renderApp()
 
@@ -200,7 +201,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		expect(screen.getByText('Default Panel')).toBeInTheDocument()
 	})
 
-	it('3. Customize drawer clones preset, edits Outcomes/Rules, validates 3,200-byte limit, and resets defaults', async () => {
+	it('the Customize drawer edits Outcomes and Rules, enforces the 3,200-byte limit, and resets', async () => {
 		await renderApp()
 
 		const appShell = document.querySelector('.app-shell') as HTMLElement
@@ -298,7 +299,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		fireEvent.click(within(attDialog).getByRole('button', { name: 'Done' }))
 	})
 
-	it('4. Custom Specification upload -> gateway wait -> create -> Attempt -> render via /api/spec/:txId', async () => {
+	it('a custom Specification uploads, waits for a gateway, creates, requests an Attempt, and renders from /api/spec', async () => {
 		world.setCustomGatewayDelay(2)
 		await renderApp()
 
@@ -360,7 +361,25 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		}
 	})
 
-	it('5. Independent panel full lifecycle, pick cards, and Onchain proof details', async () => {
+	it('a sponsored creation still unconfirmed when the Worker stops waiting opens the Question without requesting an Attempt', async () => {
+		restoreFetch()
+		restoreFetch = installFetchShim(world, {
+			sponsor: { getSignatureStatus: () => Effect.succeed('pending' as const) },
+		})
+		await renderApp()
+
+		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
+		for (let second = 0; second < 40; second += 5) {
+			await advanceAndFlush(5_000)
+		}
+		await waitUntil(() => {
+			expect(screen.getByText(/The creation transaction was sent but has not confirmed yet/)).toBeInTheDocument()
+		})
+		const stage = screen.getByLabelText('Live Question stage')
+		expect(within(stage).queryByText('#1')).not.toBeInTheDocument()
+	})
+
+	it('an Independent Panel Question resolves with pick cards and onchain proof details', async () => {
 		await renderApp()
 
 		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
@@ -428,7 +447,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		expect(within(proofDrawer).getByText('Decoded Question account')).toBeInTheDocument()
 	})
 
-	it('6. Panel edge states: 60s renewal, UncountedRun, SpecificationRejected, and AttemptsExceeded', async () => {
+	it('a Panel shows Attempt renewal, an uncounted run, a rejected Specification, and exhausted Attempts', async () => {
 		await renderApp()
 
 		fireEvent.click(screen.getByRole('button', { name: /Ask Question/i }))
@@ -480,7 +499,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		expect(within(stage).getByText(/decided by 3 Attempts without Answer/)).toBeInTheDocument()
 	})
 
-	it('7. Reviewed panel lifecycles: Finalize, Veto, Overrule, and wrong Reviewer', async () => {
+	it('a Reviewed Panel Question can be Finalized, Vetoed, or Overruled, and refuses the wrong Reviewer', async () => {
 		await renderApp()
 
 		// 7a. Finalize flow
@@ -617,7 +636,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		expect(within(stage).getByRole('button', { name: '0: 18°C or below' })).toBeDisabled()
 	})
 
-	it('8. Trusted attester lifecycles: Outcome, Void, wrong Attester, and DeadlineExceeded', async () => {
+	it('a Trusted Attester Question takes an Outcome or Void, refuses the wrong Attester, and voids after its Deadline', async () => {
 		await renderApp()
 
 		fireEvent.click(screen.getByRole('button', { name: /Trusted attester/i }))
@@ -698,7 +717,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		expect(within(stage).getByText(/decided by Deadline passed/)).toBeInTheDocument()
 	})
 
-	it('9. Wallet mode, Recent drawer, missing Question, and Worker error alert', async () => {
+	it('wallet mode, the Recent drawer, a missing Question, and a Worker error alert', async () => {
 		const walletAddress = registerMockWallet(world, unregisterWallets)
 
 		await renderApp()
@@ -769,7 +788,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		})
 	})
 
-	it('10. Missing creatorToken disables Veto/Overrule/Attest with notice while Finalize and Void after deadline remain enabled', async () => {
+	it('without a creatorToken, Veto, Overrule and Attest are disabled while Finalize and Void after the Deadline stay enabled', async () => {
 		const reviewedAddr = await world.createQuestionOnChain({
 			id: 101n,
 			presetId: 'paris-cdg-april-2026',
@@ -858,7 +877,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		})
 	})
 
-	it('11. Switching quickly to another Question cancels stale poll responses without overwriting', async () => {
+	it("switching Questions drops the previous Question's poll responses", async () => {
 		const questionA = await world.createQuestionOnChain({
 			id: 201n,
 			presetId: 'world-cup-2026',
@@ -925,7 +944,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		}
 	})
 
-	it('12. Use my wallet works with DEMO_DEFAULTS and preserves custom Step configuration when /api/health is offline', async () => {
+	it('Use my wallet keeps the custom Step configuration when /api/health is offline', async () => {
 		world.setHealthFailure('RPC unreachable')
 		registerMockWallet(world, unregisterWallets)
 
@@ -964,7 +983,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		}
 	})
 
-	it('13. Wallet Panel creation saves history and navigates immediately, preserving Question if Ask-time wait fails', async () => {
+	it('a wallet creation saves history and opens the Question even when the Ask-time wait fails', async () => {
 		world.setAutoAdvanceAskTime(false)
 		registerMockWallet(world, unregisterWallets)
 
@@ -1065,7 +1084,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		}
 	})
 
-	it('14. Clearing Recent Questions preserves independent per-Question creator tokens', async () => {
+	it("clearing Recent Questions keeps each Question's creatorToken", async () => {
 		await renderApp()
 
 		fireEvent.click(screen.getByRole('button', { name: /Trusted attester/i }))
@@ -1111,7 +1130,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		})
 	})
 
-	it('15. Resolved Question retries incomplete getTransaction details in background then stops polling', async () => {
+	it('a Resolved Question retries incomplete transaction details, then stops polling', async () => {
 		const qAddr = await world.createQuestionOnChain({
 			id: 301n,
 			presetId: 'world-cup-2026',
@@ -1190,7 +1209,7 @@ describe('Opal Demo UI E2E (in-process Effect Worker + LiteSVM)', () => {
 		}
 	})
 
-	it('16. Request Attempt stays enabled at MAX_ATTEMPT_REQUESTS despite active attemptInterval and resolves as Void', async () => {
+	it('Request Attempt stays enabled at the last Attempt request and the Question resolves as Void', async () => {
 		const qAddr = await world.createQuestionOnChain({
 			id: 401n,
 			presetId: 'world-cup-2026',

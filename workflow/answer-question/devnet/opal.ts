@@ -54,9 +54,7 @@ import { EXA_DECISIONS_MEMBER } from '../exa'
 import { encodePanelMemberName, type QuestionView } from '../opal'
 import { findProgramDataPda, MOCK_FORWARDER_PROGRAM } from './addresses'
 import { findRouteAccount, ROUTE_KINDS, type RouteKind } from './routes'
-import { DEVNET_USDC, findUsdcAccount, formatUsdc, parseUsdc } from './usdc'
-
-export { findUsdcAccount, formatUsdc, parseUsdc }
+import { DEVNET_USDC, findUsdcAccount } from './usdc'
 
 // CRE's simulator always reports this workflow owner.
 const SIMULATOR_WORKFLOW_OWNER = new Uint8Array(20).fill(0xaa)

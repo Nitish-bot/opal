@@ -1,4 +1,4 @@
-import { containsBytes, type ReadonlyUint8Array } from '@solana/kit'
+import { containsBytes, getBase64Encoder, type ReadonlyUint8Array } from '@solana/kit'
 import { OPAL_PROGRAM_ADDRESS } from '../opal-client'
 
 const PROGRAM_DATA_PREFIX = 'Program data: '
@@ -11,14 +11,7 @@ const exitPattern = /^Program [1-9A-HJ-NP-Za-km-z]{32,44} (success|failed: .*)$/
 // Agave stops logging once a transaction's logs reach its limit.
 const TRUNCATED_LOG = 'Log truncated'
 
-const decodeBase64 = (base64: string): Uint8Array => {
-	const binary = atob(base64)
-	const bytes = new Uint8Array(binary.length)
-	for (let i = 0; i < binary.length; i++) {
-		bytes[i] = binary.charCodeAt(i)
-	}
-	return bytes
-}
+const base64 = getBase64Encoder()
 
 export type LogEventHandler<Event = unknown> = {
 	discriminator: ReadonlyUint8Array
@@ -48,7 +41,7 @@ export const findOpalEventsInLogs = <Event, Handler extends LogEventHandler<Even
 			invokedPrograms.pop()
 		} else if (log.startsWith(PROGRAM_DATA_PREFIX)) {
 			if (invokedPrograms.at(-1) === OPAL_PROGRAM_ADDRESS) {
-				const data = decodeBase64(log.slice(PROGRAM_DATA_PREFIX.length))
+				const data = base64.encode(log.slice(PROGRAM_DATA_PREFIX.length))
 				const handler = handlers.find(({ discriminator }) => containsBytes(data, discriminator, 0))
 				if (handler) {
 					events.push({ handler, event: handler.decode(data), eventIndex })

@@ -3,7 +3,7 @@ import { type Address, address } from '@solana/kit'
 
 export const DEVNET_USDC = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
 
-export const USDC_DECIMALS = 6
+const USDC_DECIMALS = 6
 
 const BASE_UNITS_PER_USDC = 10n ** BigInt(USDC_DECIMALS)
 

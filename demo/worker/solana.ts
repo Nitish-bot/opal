@@ -1,5 +1,5 @@
 import { type Address, address, type Instruction, type KeyPairSigner, type Signature } from '@solana/kit'
-import { Clock, Effect, Result } from 'effect'
+import { Effect, Result } from 'effect'
 import { decodePanelMemberName } from '../../workflow/answer-question/opal'
 import {
 	type AnswerArgs,
@@ -17,17 +17,16 @@ import {
 } from '../../workflow/answer-question/opal-client'
 import {
 	buildCreateQuestionInstructions,
-	generateUniqueQuestionId,
+	generateQuestionId,
 	toRouteConfigArgs,
 	validateDeadlineOffset,
 } from '../src/shared/create-question'
+import { findRouteSettingsPda } from '../../workflow/answer-question/devnet/addresses'
+import { findUsdcAccount, formatUsdc } from '../../workflow/answer-question/devnet/usdc'
 import {
 	decodeArweaveTxId,
 	decodeOpalEventsFromLogs,
 	type DecodedOpalEvent,
-	findRouteSettingsPda,
-	findUsdcAta,
-	formatUsdc,
 	hexToBytes,
 	type RouteInput,
 } from '../src/shared/opal'
@@ -36,6 +35,7 @@ import { signCreatorToken } from './creator-token'
 import {
 	AskTimeInPastError,
 	BadRequestError,
+	ConfirmationTimeoutError,
 	InsufficientSponsorBalanceError,
 	InternalWorkerError,
 	NotAttesterError,
@@ -105,20 +105,14 @@ export const confirmSignatureEffect = (
 				}
 			}
 			return yield* Effect.fail(
-				new InternalWorkerError({
-					status: 504,
-					message: `Timed out waiting for transaction ${signature} confirmation`,
-				}),
+				new ConfirmationTimeoutError({ message: `Timed out waiting for transaction ${signature} confirmation` }),
 			)
 		})
 		return yield* Effect.timeoutOrElse(poll, {
 			duration: CONFIRM_TIMEOUT_MS,
 			orElse: () =>
 				Effect.fail(
-					new InternalWorkerError({
-						status: 504,
-						message: `Timed out waiting for transaction ${signature} confirmation`,
-					}),
+					new ConfirmationTimeoutError({ message: `Timed out waiting for transaction ${signature} confirmation` }),
 				),
 		})
 	})
@@ -132,6 +126,26 @@ const sendAndConfirmEffect = (
 		const signature = yield* sponsor.sendTransaction(payer, instructions)
 		yield* confirmSignatureEffect(signature, instructions)
 		return signature
+	})
+
+// A creation that is still unconfirmed when the wait ends may yet land, and its Fee may be paid,
+// so the client still needs the Question's address and creator token.
+const sendAndConfirmUnlessSlowEffect = (
+	payer: KeyPairSigner,
+	instructions: ReadonlyArray<Instruction>,
+): Effect.Effect<
+	{ readonly signature: Signature; readonly confirmed: boolean },
+	WorkerError | AskTimeInPastError,
+	SolanaSponsorService
+> =>
+	Effect.gen(function* () {
+		const sponsor = yield* SolanaSponsorService
+		const signature = yield* sponsor.sendTransaction(payer, instructions)
+		const confirmed = yield* confirmSignatureEffect(signature, instructions).pipe(
+			Effect.as(true),
+			Effect.catchTag('ConfirmationTimeoutError', () => Effect.succeed(false)),
+		)
+		return { signature, confirmed }
 	})
 
 export const waitForClusterTimeEffect = (
@@ -188,11 +202,6 @@ const validateDeadlineOffsetEffect = (
 			new BadRequestError({ message: thrown instanceof Error ? thrown.message : String(thrown) }),
 	})
 
-const generateUniqueQuestionIdEffect = Effect.gen(function* () {
-	const now = yield* Clock.currentTimeMillis
-	return generateUniqueQuestionId(now)
-})
-
 export type CreateQuestionParams = {
 	specification: {
 		arweaveTxId: string
@@ -214,6 +223,7 @@ export const createQuestionEffect = (
 		readonly id: string
 		readonly askTime: string
 		readonly deadline: string | null
+		readonly confirmed: boolean
 		readonly ready: boolean
 		readonly creatorToken: string
 	},
@@ -248,13 +258,13 @@ export const createQuestionEffect = (
 			return yield* Effect.fail(new BadRequestError({ message: 'Specification SHA-256 must be 32 bytes' }))
 		}
 
-		const id = yield* generateUniqueQuestionIdEffect
+		const id = generateQuestionId()
 		const [[configAddress], routeSettingsAddress, payerTokenAccount, [question]] = yield* Effect.tryPromise({
 			try: () =>
 				Promise.all([
 					findConfigPda(),
 					findRouteSettingsPda(Route[params.route.kind]),
-					findUsdcAta(payer.address, config.params.feeMint),
+					findUsdcAccount(payer.address, config.params.feeMint),
 					findQuestionPda({ creator: payer.address, id }),
 				]),
 			catch: toInternalError,
@@ -294,15 +304,16 @@ export const createQuestionEffect = (
 			const askTime = BigInt(params.askTime)
 			const deadline = yield* validateDeadlineOffsetEffect(askTime, deadlineOffset)
 			const instructions = yield* buildInstructions(askTime, deadline)
-			const signature = yield* sendAndConfirmEffect(payer, instructions)
+			const { signature, confirmed } = yield* sendAndConfirmUnlessSlowEffect(payer, instructions)
 			const clusterTimeResult = yield* Effect.result(sponsor.getClusterTime())
-			const ready = Result.isSuccess(clusterTimeResult) && clusterTimeResult.success >= askTime
+			const ready = confirmed && Result.isSuccess(clusterTimeResult) && clusterTimeResult.success >= askTime
 			return {
 				question,
 				signature,
 				id: id.toString(),
 				askTime: askTime.toString(),
 				deadline: deadline?.toString() ?? null,
+				confirmed,
 				ready,
 				creatorToken: signCreatorToken(question, keypairBytes),
 			}
@@ -314,16 +325,16 @@ export const createQuestionEffect = (
 			const askTime = baseTime + ASK_NOW_MARGIN_SECONDS
 			const deadline = yield* validateDeadlineOffsetEffect(askTime, deadlineOffset)
 			const instructions = yield* buildInstructions(askTime, deadline)
-			const signature = yield* sendAndConfirmEffect(payer, instructions)
-			return { signature, askTime, deadline }
+			const { signature, confirmed } = yield* sendAndConfirmUnlessSlowEffect(payer, instructions)
+			return { signature, confirmed, askTime, deadline }
 		})
 
-		const { signature, askTime, deadline } = yield* Effect.retry(attempt, {
+		const { signature, confirmed, askTime, deadline } = yield* Effect.retry(attempt, {
 			times: ASK_NOW_TRIES,
 			while: (error) => error._tag === 'AskTimeInPastError',
 		})
 
-		const readyResult = yield* Effect.result(waitForClusterTimeEffect(askTime))
+		const ready = confirmed && Result.isSuccess(yield* Effect.result(waitForClusterTimeEffect(askTime)))
 
 		return {
 			question,
@@ -331,7 +342,8 @@ export const createQuestionEffect = (
 			id: id.toString(),
 			askTime: askTime.toString(),
 			deadline: deadline?.toString() ?? null,
-			ready: Result.isSuccess(readyResult),
+			confirmed,
+			ready,
 			creatorToken: signCreatorToken(question, keypairBytes),
 		}
 	})

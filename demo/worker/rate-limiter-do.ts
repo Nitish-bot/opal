@@ -6,7 +6,8 @@ type ConsumeRequest = {
 	cost?: number
 }
 
-export type RateLimitBucket = [bucketTs: number, count: number]
+// A bucket holds the requests of one period and the time of the latest, so it expires only when every request in it has.
+export type RateLimitBucket = [latestRequestTs: number, count: number]
 
 export type ConsumeResult =
 	| { readonly allowed: true }
@@ -15,9 +16,6 @@ export type ConsumeResult =
 const normalizeCost = (cost: number | undefined): number =>
 	typeof cost === 'number' && Number.isFinite(cost) ? Math.max(1, Math.trunc(cost)) : 1
 
-/**
- * Evaluates and updates a sliding-window rate limit using coalesced `[bucketTs, count]` tuples.
- */
 export const consumeCoalescedWindow = (
 	stored: unknown,
 	limit: number,
@@ -75,13 +73,12 @@ export const consumeCoalescedWindow = (
 		}
 	}
 
-	const bucketTs = Math.floor(now / bucketMs) * bucketMs
 	const last = buckets[buckets.length - 1]
-	if (last && last[0] === bucketTs) {
-		buckets[buckets.length - 1] = [bucketTs, last[1] + normalizedCost]
+	if (last && Math.floor(last[0] / bucketMs) === Math.floor(now / bucketMs)) {
+		buckets[buckets.length - 1] = [Math.max(last[0], now), last[1] + normalizedCost]
 	} else {
-		buckets.push([bucketTs, normalizedCost])
-		if (last && last[0] > bucketTs) {
+		buckets.push([now, normalizedCost])
+		if (last && last[0] > now) {
 			buckets.sort((a, b) => a[0] - b[0])
 		}
 	}

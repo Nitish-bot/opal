@@ -17,11 +17,10 @@ Create `demo/.dev.vars` with the local Worker environment variables:
 ```
 DEVNET_RPC_URL=https://devnet.helius-rpc.com/?api-key=<key>
 DEMO_PAYER_PRIVATE_KEY=<solana-keypair-json-or-base58>
-TURNSTILE_SITE_KEY=1x00000000000000000000AA
-TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+TURNSTILE_DISABLED=true
 ```
 
-Those Turnstile values are Cloudflare's dummy test key pair for local development. Omit `TURNSTILE_SECRET_KEY` (and `TURNSTILE_SITE_KEY`) to skip Turnstile checks locally. Setting `TURNSTILE_SECRET_KEY` without `TURNSTILE_SITE_KEY` causes browser requests without a token to fail with `403`.
+`TURNSTILE_DISABLED=true` skips Turnstile locally. To try Turnstile, leave it out and set Cloudflare's always-passing test site key and secret key, `TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`. Without `TURNSTILE_DISABLED=true`, the Worker refuses every Turnstile-checked request with `503` until `TURNSTILE_SECRET_KEY` is set.
 
 Run the local Worker dev server, tests and production build from `demo/`:
 
@@ -57,9 +56,9 @@ bun run scripts/upload-presets.ts
 
 Merges to `main` touching `demo/`, `workflow/answer-question/` or `.github/workflows/demo-cd.yml` automatically build and deploy the Demo to `demo.opalhq.xyz` via `.github/workflows/demo-cd.yml`. Pull requests from authors with push access also receive isolated Cloudflare Worker Previews via `.github/workflows/demo-preview.yml`, linked in the PR's preview comment. Both workflows require the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
 
-Worker Previews (`wrangler.jsonc`'s `previews` block) automatically get an isolated `RATE_LIMITER` Durable Object namespace and keep `TURNSTILE_SITE_KEY` empty so preview URLs on `workers.dev` skip Turnstile. Configure preview secrets (`DEVNET_RPC_URL` and `DEMO_PAYER_PRIVATE_KEY`, omitting `TURNSTILE_SECRET_KEY`) once in Cloudflare's Preview base config (`npx wrangler preview base-config` or the Cloudflare dashboard) so PR previews can sponsor devnet **Questions**. Do not reuse production `DEVNET_RPC_URL` or `DEMO_PAYER_PRIVATE_KEY` in Cloudflare's Preview base config: because previews disable Turnstile and get fresh per-PR rate limits on public `workers.dev` URLs, use a separate low-balance devnet sponsor keypair and a separate RPC API key.
+Worker Previews (`wrangler.jsonc`'s `previews` block) automatically get an isolated `RATE_LIMITER` Durable Object namespace, and set `TURNSTILE_DISABLED` to `true` with an empty `TURNSTILE_SITE_KEY`, so preview URLs on `workers.dev` skip Turnstile. Demo Preview deletes a PR's preview when the PR closes. Configure preview secrets (`DEVNET_RPC_URL` and `DEMO_PAYER_PRIVATE_KEY`, omitting `TURNSTILE_SECRET_KEY`) once in Cloudflare's Preview base config (`npx wrangler preview base-config` or the Cloudflare dashboard) so PR previews can sponsor devnet **Questions**. Do not reuse production `DEVNET_RPC_URL` or `DEMO_PAYER_PRIVATE_KEY` in Cloudflare's Preview base config: because previews disable Turnstile and get fresh per-PR rate limits on public `workers.dev` URLs, use a separate low-balance devnet sponsor keypair and a separate RPC API key.
 
-For production on `demo.opalhq.xyz`, configure the public `TURNSTILE_SITE_KEY` in `wrangler.jsonc` before setting `TURNSTILE_SECRET_KEY`, since setting only `TURNSTILE_SECRET_KEY` causes browser requests without a token to fail with `403`. Set the production Worker secrets once from `demo/` (they persist across CI deploys):
+Production on `demo.opalhq.xyz` always checks Turnstile: the Worker refuses Turnstile-checked requests with `503` until `TURNSTILE_SECRET_KEY` is set, and the client shows the Turnstile widget only when `wrangler.jsonc` sets the public `TURNSTILE_SITE_KEY`. Set the production Worker secrets once from `demo/` (they persist across CI deploys):
 
 ```
 npx wrangler secret put DEVNET_RPC_URL
@@ -92,12 +91,6 @@ cd opal
 docker buildx build -f workflow/Dockerfile -t opal-cre-runner --load .
 ```
 
-For a multi-arch build (`linux/arm64` and `linux/amd64`):
-
-```
-docker buildx build --platform linux/arm64,linux/amd64 -f workflow/Dockerfile -t opal-cre-runner .
-```
-
 Create an env file outside the repository (for example `/etc/opal-runner.env` with `chmod 600`) containing the required runtime variables:
 
 - `DEVNET_RPC_URL`: Solana devnet RPC URL (use a dedicated provider such as Helius, since the public devnet RPC rate-limits catch-up).
@@ -118,10 +111,10 @@ docker run -d \
   opal-cre-runner
 ```
 
-`workflow/Dockerfile` sets `HEALTH_PORT=8080` by default (controlled by `HEALTH_PORT` or `--health-port`) and runs `bun devnet/runner.ts` directly so the container neither recompiles `cre-cli` at startup nor looks for `workflow/.env`. Verify the runner is healthy:
+Check that the runner is healthy:
 
 ```
 curl -fsS http://127.0.0.1:8080/health
 ```
 
-The `/health` endpoint returns `200` while watching devnet (`connected: true`) and `503` while disconnected or reconnecting, with JSON containing `status`, `connected`, `watcherError`, `target`, `startedAt`, `uptimeSeconds`, `lastEventAt` and `lastRunError`.
+The root `README.md` describes the image, a multi-arch build, and what `/health` reports, under "Running Opal on Devnet".

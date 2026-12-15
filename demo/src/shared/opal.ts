@@ -1,8 +1,6 @@
 import { type Address, isAddress, type ReadonlyUint8Array } from '@solana/kit'
 import { z } from 'zod'
-import { findRouteSettingsPda } from '../../../workflow/answer-question/devnet/addresses'
 import { findOpalEventsInLogs, type LogEventHandler } from '../../../workflow/answer-question/devnet/logs'
-import { DEVNET_USDC, findUsdcAccount, formatUsdc } from '../../../workflow/answer-question/devnet/usdc'
 import {
 	ANSWER_POSTED_EVENT_DISCRIMINATOR,
 	type AnswerPostedEvent,
@@ -37,8 +35,6 @@ import {
 	VETOED_EVENT_DISCRIMINATOR,
 	type VetoedEvent,
 } from '../../../workflow/answer-question/opal-client'
-
-export { DEVNET_USDC as DEVNET_USDC_MINT, findRouteSettingsPda, findUsdcAccount as findUsdcAta, formatUsdc }
 
 export const DEMO_DEFAULTS = {
 	attemptInterval: 0n,
@@ -78,32 +74,35 @@ export const hexToBytes = (hex: string): Uint8Array => {
 	return bytes
 }
 
+export const encodeBase64Url = (bytes: Uint8Array): string => {
+	let binary = ''
+	for (const byte of bytes) {
+		binary += String.fromCharCode(byte)
+	}
+	return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export const decodeBase64Url = (text: string): Uint8Array => {
+	const base64 = text.replace(/-/g, '+').replace(/_/g, '/')
+	return Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')), (character) =>
+		character.charCodeAt(0),
+	)
+}
+
+// An Arweave transaction ID is its 32 bytes in unpadded base64url.
 export const encodeArweaveTxId = (bytes: ReadonlyUint8Array | ArrayLike<number>): string => {
 	const raw = Uint8Array.from(bytes)
 	if (raw.length !== 32) {
 		throw new Error(`Expected 32-byte Arweave transaction ID, got ${raw.length} bytes`)
 	}
-	let binary = ''
-	for (const byte of raw) {
-		binary += String.fromCharCode(byte)
-	}
-	return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+	return encodeBase64Url(raw)
 }
 
 export const decodeArweaveTxId = (txId: string): Uint8Array => {
 	if (!ARWEAVE_TX_ID_REGEX.test(txId)) {
 		throw new Error(`Invalid Arweave transaction ID: ${txId}`)
 	}
-	const base64 = txId.replace(/-/g, '+').replace(/_/g, '/') + '='
-	const binary = atob(base64)
-	if (binary.length !== 32) {
-		throw new Error(`Expected 32-byte Arweave transaction ID, decoded ${binary.length} bytes`)
-	}
-	const bytes = new Uint8Array(32)
-	for (let i = 0; i < 32; i++) {
-		bytes[i] = binary.charCodeAt(i)
-	}
-	return bytes
+	return decodeBase64Url(txId)
 }
 
 export type DecodedOpalEvent =
@@ -177,18 +176,27 @@ export const sha256HexSchema = z
 	.string()
 	.regex(/^[0-9a-f]{64}$/i, 'Must be a 64-character hex SHA-256 digest')
 
-const MAX_I64 = (1n << 63n) - 1n
+export const MAX_I64 = (1n << 63n) - 1n
 
-const nonNegativeIntegerStringOrNumber = z.union([
-	z.number().int().nonnegative(),
-	z.string().regex(/^\d+$/),
-])
+// zod runs refinements on input that already failed the union, so the refinements convert
+// through toBigInt rather than BigInt, which throws on "1.5" or "nope".
+const toBigInt = (value: unknown): bigint | null => {
+	if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null
+	return typeof value === 'string' && /^\d+$/.test(value) ? BigInt(value) : null
+}
+
+const integerInRange = (min: bigint, max: bigint, message: string) =>
+	z.union([z.number().int().nonnegative(), z.string().regex(/^\d+$/)]).refine((value) => {
+		const integer = toBigInt(value)
+		return integer !== null && integer >= min && integer <= max
+	}, message)
 
 export const panelConfigInputSchema = z.object({
-	attemptInterval: nonNegativeIntegerStringOrNumber.refine((value) => {
-		const v = BigInt(value)
-		return v >= MIN_ATTEMPT_INTERVAL && v <= MAX_ATTEMPT_INTERVAL
-	}, `attemptInterval must be from ${MIN_ATTEMPT_INTERVAL} to ${MAX_ATTEMPT_INTERVAL}`),
+	attemptInterval: integerInRange(
+		MIN_ATTEMPT_INTERVAL,
+		MAX_ATTEMPT_INTERVAL,
+		`attemptInterval must be from ${MIN_ATTEMPT_INTERVAL} to ${MAX_ATTEMPT_INTERVAL}`,
+	),
 	minimumConfidence: z.number().int().min(MIN_MINIMUM_CONFIDENCE).max(MAX_MINIMUM_CONFIDENCE),
 	members: z
 		.number()
@@ -217,10 +225,11 @@ export const routeInputSchema = z.discriminatedUnion('kind', [
 		panel: panelConfigInputSchema.nullable().optional(),
 		reviewer: solanaAddressSchema,
 		reviewerCanOverrule: z.boolean(),
-		reviewWindow: nonNegativeIntegerStringOrNumber.refine((value) => {
-			const v = BigInt(value)
-			return v >= MIN_REVIEW_WINDOW && v <= MAX_REVIEW_WINDOW
-		}, `reviewWindow must be from ${MIN_REVIEW_WINDOW} to ${MAX_REVIEW_WINDOW}`),
+		reviewWindow: integerInRange(
+			MIN_REVIEW_WINDOW,
+			MAX_REVIEW_WINDOW,
+			`reviewWindow must be from ${MIN_REVIEW_WINDOW} to ${MAX_REVIEW_WINDOW}`,
+		),
 	}),
 	z.object({
 		kind: z.literal('TrustedAttester'),
@@ -243,27 +252,24 @@ export const createQuestionRequestSchema = z
 			sha256Hex: sha256HexSchema,
 		}),
 		outcomeCount: z.number().int().min(MIN_OUTCOME_COUNT).max(MAX_OUTCOME_COUNT),
-		askTime: nonNegativeIntegerStringOrNumber
-			.refine((value) => BigInt(value) <= MAX_I64, 'askTime exceeds i64 maximum')
-			.optional(),
-		deadlineOffsetSeconds: nonNegativeIntegerStringOrNumber
-			.refine((value) => {
-				const v = BigInt(value)
-				return v >= MIN_DEADLINE_AFTER_ASK_TIME && v <= MAX_DEADLINE_AFTER_ASK_TIME
-			}, `deadlineOffsetSeconds must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME}`)
-			.optional(),
+		askTime: integerInRange(0n, MAX_I64, 'askTime exceeds i64 maximum').optional(),
+		deadlineOffsetSeconds: integerInRange(
+			MIN_DEADLINE_AFTER_ASK_TIME,
+			MAX_DEADLINE_AFTER_ASK_TIME,
+			`deadlineOffsetSeconds must be from ${MIN_DEADLINE_AFTER_ASK_TIME} to ${MAX_DEADLINE_AFTER_ASK_TIME}`,
+		).optional(),
 		route: routeInputSchema,
 		turnstileToken: z.string().optional(),
 	})
 	.superRefine((data, ctx) => {
-		if (data.askTime !== undefined && data.deadlineOffsetSeconds !== undefined) {
-			if (BigInt(data.askTime) + BigInt(data.deadlineOffsetSeconds) > MAX_I64) {
-				ctx.addIssue({
-					code: z.ZodIssueCode.custom,
-					path: ['deadlineOffsetSeconds'],
-					message: 'askTime + deadlineOffsetSeconds exceeds i64 maximum',
-				})
-			}
+		const askTime = toBigInt(data.askTime)
+		const deadlineOffsetSeconds = toBigInt(data.deadlineOffsetSeconds)
+		if (askTime !== null && deadlineOffsetSeconds !== null && askTime + deadlineOffsetSeconds > MAX_I64) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['deadlineOffsetSeconds'],
+				message: 'askTime + deadlineOffsetSeconds exceeds i64 maximum',
+			})
 		}
 	})
 

@@ -32,7 +32,10 @@
 			"MAX_ACTIONS_PER_DAY": "300",
 			"MAX_RPC_PER_MINUTE": "180",
 			"MAX_RPC_PER_DAY": "50000",
-			// Keep empty on previews so workers.dev preview URLs skip Turnstile even once production enables it.
+			"MAX_GATEWAY_READS_PER_MINUTE": "60",
+			"MAX_GATEWAY_READS_PER_DAY": "20000",
+			// Previews on workers.dev skip Turnstile, so they need no Turnstile secret, and the client shows no widget.
+			"TURNSTILE_DISABLED": "true",
 			"TURNSTILE_SITE_KEY": ""
 		}
 	},
@@ -51,7 +54,10 @@
 		"MAX_ACTIONS_PER_DAY": "300",
 		"MAX_RPC_PER_MINUTE": "180",
 		"MAX_RPC_PER_DAY": "50000",
-		// Must be set alongside TURNSTILE_SECRET_KEY so the client widget renders and supplies tokens.
-		"TURNSTILE_SITE_KEY": ""
+		"MAX_GATEWAY_READS_PER_MINUTE": "60",
+		"MAX_GATEWAY_READS_PER_DAY": "20000",
+		// The Worker refuses sponsored requests unless TURNSTILE_SECRET_KEY is a Worker secret,
+		// and the client shows the Turnstile widget only when this site key is set.
+		"TURNSTILE_SITE_KEY": "0x4AAAAAAGw0lNpU1XubYxIG"
 	}
 }

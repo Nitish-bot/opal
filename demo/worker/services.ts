@@ -37,7 +37,9 @@ import {
 	Route,
 } from '../../workflow/answer-question/opal-client'
 import { isOpalInstructionError } from '../src/shared/create-question'
-import { findRouteSettingsPda, findUsdcAta, type RouteInput } from '../src/shared/opal'
+import { findRouteSettingsPda } from '../../workflow/answer-question/devnet/addresses'
+import { findUsdcAccount } from '../../workflow/answer-question/devnet/usdc'
+import { type RouteInput } from '../src/shared/opal'
 import {
 	ArweaveUploadFailedError,
 	AskTimeInPastError,
@@ -178,9 +180,15 @@ export const makeLiveTurnstileLayer = (env: Env): Layer.Layer<TurnstileService> 
 	Layer.succeed(TurnstileService, {
 		verify: (token, remoteIp) =>
 			Effect.gen(function* () {
+				if (env.TURNSTILE_DISABLED?.trim() === 'true') {
+					return
+				}
 				const secret = env.TURNSTILE_SECRET_KEY?.trim()
 				if (!secret) {
-					return
+					console.error('[opal-demo] TURNSTILE_SECRET_KEY is not set and TURNSTILE_DISABLED is not "true"')
+					return yield* Effect.fail(
+						new TurnstileFailedError({ status: 503, message: 'Verification is not configured on this deployment' }),
+					)
 				}
 				if (!token || !token.trim()) {
 					const siteKey = env.TURNSTILE_SITE_KEY?.trim()
@@ -476,7 +484,7 @@ export const makeLiveSolanaSponsorLayer = (env: Env): Layer.Layer<SolanaSponsorS
 								usdcAtaExists: false,
 							}
 						}
-						const ata = await findUsdcAta(owner, feeMint)
+						const ata = await findUsdcAccount(owner, feeMint)
 						const [ownerAccount, ataAccount] = await fetchEncodedAccounts(rpc, [owner, ata], {
 							commitment: 'confirmed',
 						})

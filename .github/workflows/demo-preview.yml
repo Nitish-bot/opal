@@ -2,8 +2,11 @@ name: Demo Preview
 
 # Opal CI builds a PR's demo without secrets, so it builds PRs from forks too.
 # This workflow then gives the PR a preview: it always runs main's copy of this
-# file, and it uploads Opal CI's built files to Cloudflare without running any
-# of the PR's code, so the Cloudflare secrets never reach the PR.
+# file, and deploys the Worker and pages Opal CI built from the PR. That Worker
+# runs the PR's code with the Preview base config's secrets, a low-balance devnet
+# sponsor private key and an RPC key of their own, so only a PR whose author can
+# push here gets a preview. The Cloudflare API token stays on the runner and
+# never reaches the PR's code.
 on:
   workflow_run:
     workflows: [Opal CI]

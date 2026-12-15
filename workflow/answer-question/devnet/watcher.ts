@@ -31,7 +31,7 @@ export type EventHandler<Event> = {
 	run(event: Event, location: EventLocation): Promise<void>
 }
 
-export type WatcherStatus = { connected: boolean; lastError: string | null }
+export type WatcherStatus = { connected: boolean }
 
 export type WatcherOptions = {
 	rpcUrl: string
@@ -218,8 +218,10 @@ export const watchOpal = async ({
 			}
 			const catchUpAndAnnounce = async () => {
 				await catchUp()
+				// A catch-up can finish after its subscription failed and the reconnect loop reported it.
+				if (abortController.signal.aborted) return
 				caughtUp = true
-				onStatusChange?.({ connected: true, lastError: null })
+				onStatusChange?.({ connected: true })
 				// The host only: the rest of the URL may hold an API key.
 				console.log(`Watching Opal's logs at ${new URL(rpcSubscriptionsUrl).host}`)
 			}
@@ -233,11 +235,10 @@ export const watchOpal = async ({
 		try {
 			await watch()
 			console.error("The subscription to Opal's logs ended; reconnecting")
-			onStatusChange?.({ connected: false, lastError: "The subscription to Opal's logs ended" })
+			onStatusChange?.({ connected: false })
 		} catch (thrownObject) {
-			const message = describeError(thrownObject)
-			console.error("Watching Opal's logs failed; reconnecting:", message)
-			onStatusChange?.({ connected: false, lastError: message })
+			console.error("Watching Opal's logs failed; reconnecting:", describeError(thrownObject))
+			onStatusChange?.({ connected: false })
 		}
 		await sleep(RECONNECT_DELAY_MILLISECONDS)
 	}

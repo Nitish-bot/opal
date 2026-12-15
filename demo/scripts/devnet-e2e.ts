@@ -49,7 +49,7 @@ import {
 	QuestionState,
 	type ReportArgs,
 } from '../../workflow/answer-question/opal-client'
-import { formatUsdc } from '../src/shared/opal'
+import { formatUsdc } from '../../workflow/answer-question/devnet/usdc'
 import { PRESETS, type PresetId } from '../src/shared/presets'
 import presetsManifest from '../src/shared/presets-manifest.json'
 import { handleRequestWithLayer } from '../worker/index'
@@ -289,8 +289,9 @@ const presetCreateInput = (presetId: PresetId) => {
 	}
 }
 
-// Omit TURNSTILE_SECRET_KEY so Turnstile verification is skipped, and raise local rate limits.
+// Skip Turnstile and raise the rate limits for this local run.
 const workerEnv: Env = {
+	TURNSTILE_DISABLED: 'true',
 	DEVNET_RPC_URL: devnetRpcUrl,
 	DEMO_PAYER_PRIVATE_KEY: demoPayerPrivateKey,
 	ARWEAVE_GATEWAYS: readConfigVar('ARWEAVE_GATEWAYS') || 'https://arweave.net,https://ar-io.dev',

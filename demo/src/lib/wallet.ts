@@ -73,18 +73,17 @@ import {
 } from '../../../workflow/answer-question/opal-client'
 import {
 	buildCreateQuestionInstructions,
-	generateUniqueQuestionId,
+	generateQuestionId,
 	isOpalInstructionError,
 	toRouteConfigArgs,
 	validateDeadlineOffset,
 } from '../shared/create-question'
+import { findRouteSettingsPda } from '../../../workflow/answer-question/devnet/addresses'
+import { findUsdcAccount, formatUsdc } from '../../../workflow/answer-question/devnet/usdc'
 import {
 	decodeArweaveTxId,
 	decodeOpalEventsFromLogs,
 	type DecodedOpalEvent,
-	findRouteSettingsPda,
-	findUsdcAta,
-	formatUsdc,
 	hexToBytes,
 	type RouteInput,
 } from '../shared/opal'
@@ -151,11 +150,6 @@ export const isSolanaDevnetWallet = (wallet: StandardWallet): boolean => {
 	return supportsDevnet && supportsSigning
 }
 
-export const getAvailableSolanaWallets = (): Array<StandardWallet> => {
-	if (typeof window === 'undefined') return []
-	return getWallets().get().filter(isSolanaDevnetWallet)
-}
-
 export const subscribeAvailableSolanaWallets = (
 	onChange: (wallets: Array<StandardWallet>) => void,
 ): (() => void) => {
@@ -209,7 +203,7 @@ export const readWalletBalances = async (ownerAddress: Address, feeMint?: Addres
 	const rpc = getDemoRpc()
 	const resolvedFeeMint =
 		feeMint ?? (await fetchConfig(rpc, (await findConfigPda())[0], { commitment: 'confirmed' })).data.params.feeMint
-	const ata = await findUsdcAta(ownerAddress, resolvedFeeMint)
+	const ata = await findUsdcAccount(ownerAddress, resolvedFeeMint)
 	const [{ value: solLamports }, maybeToken] = await Promise.all([
 		rpc.getBalance(ownerAddress, { commitment: 'confirmed' }).send(),
 		fetchMaybeToken(rpc, ata, { commitment: 'confirmed' }),
@@ -263,6 +257,8 @@ const translateWalletError = (thrown: unknown, instructions: ReadonlyArray<Instr
 		}
 	}
 	if (isOpalInstructionError(thrown, instructions)) {
+		// The generated getOpalErrorMessage is stripped from production builds, so the message
+		// comes from the AnchorError line in the simulation's logs.
 		if (thrown instanceof Error && thrown.message.includes('Error Message:')) {
 			const match = /Error Message:\s*([^\n]+)/.exec(thrown.message)
 			if (match) return new Error(match[1].trim(), { cause })
@@ -492,10 +488,10 @@ export const createQuestionWithWallet = async (
 		)
 	}
 
-	const payerTokenAccount = await findUsdcAta(owner, config.params.feeMint)
+	const payerTokenAccount = await findUsdcAccount(owner, config.params.feeMint)
 	const arweaveTransactionId = decodeArweaveTxId(params.specification.arweaveTxId)
 	const sha256Bytes = hexToBytes(params.specification.sha256Hex)
-	const id = generateUniqueQuestionId()
+	const id = generateQuestionId()
 	const [question] = await findQuestionPda({ creator: owner, id })
 	const routeConfig = toRouteConfigArgs(params.route, config.defaultPanelMembers)
 

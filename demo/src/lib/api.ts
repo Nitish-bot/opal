@@ -62,7 +62,9 @@ export type CreateQuestionResponse = {
 	id: string
 	askTime: string
 	deadline: string | null
-	ready?: boolean
+	// False when the creation transaction was sent but not yet confirmed: the Question may still land.
+	confirmed: boolean
+	ready: boolean
 	creatorToken: string
 }
 

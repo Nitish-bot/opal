@@ -1,4 +1,5 @@
 import { Cause, Effect, type Layer } from 'effect'
+import type { z } from 'zod'
 import {
 	ARWEAVE_TX_ID_REGEX,
 	attestRequestSchema,
@@ -23,14 +24,7 @@ import {
 	type WorkerError,
 	workerErrorToResponse,
 } from './errors'
-import {
-	enforceCreateQuestionRateLimit,
-	enforceRequestAttemptRateLimit,
-	enforceRpcRateLimit,
-	enforceSponsorActionRateLimit,
-	enforceTurnstile,
-	enforceUploadRateLimit,
-} from './rate-limit'
+import { enforceRateLimit, enforceTurnstile } from './rate-limit'
 import { RateLimiterDurableObject } from './rate-limiter-do'
 import {
 	makeLiveWorkerLayer,
@@ -131,13 +125,7 @@ const readVerifiedJsonBodyEffect = (
 const parseJsonBodyEffect = <T>(
 	request: Request,
 	url: URL,
-	schema: {
-		safeParse: (
-			v: unknown,
-		) =>
-			| { success: true; data: T }
-			| { success: false; error: { issues: Array<{ path: (string | number)[]; message: string }> } }
-	},
+	schema: z.ZodType<T>,
 	maxBytes: number,
 ): Effect.Effect<T, BadRequestError> =>
 	Effect.gen(function* () {
@@ -145,7 +133,7 @@ const parseJsonBodyEffect = <T>(
 		const result = schema.safeParse(raw)
 		if (!result.success) {
 			const message = result.error.issues
-				.map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`)
+				.map((issue) => `${issue.path.map(String).join('.') || 'body'}: ${issue.message}`)
 				.join('; ')
 			return yield* Effect.fail(new BadRequestError({ message }))
 		}
@@ -188,7 +176,7 @@ const handleRpcProxyEffect = (
 			}
 		}
 
-		yield* enforceRpcRateLimit(request, items.length)
+		yield* enforceRateLimit(request, 'rpc', items.length)
 
 		const sponsor = yield* SolanaSponsorService
 		const { status, body } = yield* sponsor.proxyRpc(payload)
@@ -225,6 +213,8 @@ export const handleApiRequestEffect = (
 		const { pathname } = url
 
 		if (request.method === 'GET' && pathname === '/api/health') {
+			// Health reads the Config, Route and sponsor accounts in two RPC calls.
+			yield* enforceRateLimit(request, 'rpc', 2)
 			return jsonResponse(yield* readHealthEffect())
 		}
 
@@ -235,7 +225,7 @@ export const handleApiRequestEffect = (
 		if (request.method === 'POST' && pathname === '/api/upload-spec') {
 			const body = yield* parseJsonBodyEffect(request, url, uploadSpecRequestSchema, MAX_UPLOAD_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
-			yield* enforceUploadRateLimit(request)
+			yield* enforceRateLimit(request, 'upload')
 
 			const result = validateAndSerializeSpecification(body.specification)
 			if (!result.success) {
@@ -267,6 +257,7 @@ export const handleApiRequestEffect = (
 					new BadRequestError({ message: 'Invalid length or sha256 query parameter' }),
 				)
 			}
+			yield* enforceRateLimit(request, 'gateway')
 			const env = yield* WorkerEnv
 			const gateways = parseArweaveGateways(env.ARWEAVE_GATEWAYS)
 			return jsonResponse(yield* checkArweaveGatewayEffect(txId, gateways, expected))
@@ -274,6 +265,7 @@ export const handleApiRequestEffect = (
 
 		if (request.method === 'GET' && pathname.startsWith('/api/spec/')) {
 			const txId = pathname.slice('/api/spec/'.length)
+			yield* enforceRateLimit(request, 'gateway')
 			const env = yield* WorkerEnv
 			const gateways = parseArweaveGateways(env.ARWEAVE_GATEWAYS)
 			return jsonResponse(yield* fetchArweaveSpecEffect(txId, gateways))
@@ -282,14 +274,14 @@ export const handleApiRequestEffect = (
 		if (request.method === 'POST' && pathname === '/api/sponsor/create-question') {
 			const body = yield* parseJsonBodyEffect(request, url, createQuestionRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
-			yield* enforceCreateQuestionRateLimit(request)
+			yield* enforceRateLimit(request, 'create')
 			return jsonResponse(yield* createQuestionEffect(body))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/request-attempt') {
 			const body = yield* parseJsonBodyEffect(request, url, requestAttemptRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
-			yield* enforceRequestAttemptRateLimit(request)
+			yield* enforceRateLimit(request, 'attempt')
 			return jsonResponse(yield* requestAttemptEffect(body.question))
 		}
 
@@ -297,7 +289,7 @@ export const handleApiRequestEffect = (
 			const body = yield* parseJsonBodyEffect(request, url, vetoRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* requireValidCreatorToken(body.question, body.creatorToken)
-			yield* enforceSponsorActionRateLimit(request)
+			yield* enforceRateLimit(request, 'action')
 			return jsonResponse(yield* vetoEffect(body.question))
 		}
 
@@ -305,7 +297,7 @@ export const handleApiRequestEffect = (
 			const body = yield* parseJsonBodyEffect(request, url, overruleRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* requireValidCreatorToken(body.question, body.creatorToken)
-			yield* enforceSponsorActionRateLimit(request)
+			yield* enforceRateLimit(request, 'action')
 			return jsonResponse(yield* overruleEffect(body.question, body.outcome))
 		}
 
@@ -313,21 +305,21 @@ export const handleApiRequestEffect = (
 			const body = yield* parseJsonBodyEffect(request, url, attestRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
 			yield* requireValidCreatorToken(body.question, body.creatorToken)
-			yield* enforceSponsorActionRateLimit(request)
+			yield* enforceRateLimit(request, 'action')
 			return jsonResponse(yield* attestEffect(body.question, body.answer))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/finalize') {
 			const body = yield* parseJsonBodyEffect(request, url, questionActionRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
-			yield* enforceSponsorActionRateLimit(request)
+			yield* enforceRateLimit(request, 'action')
 			return jsonResponse(yield* finalizeEffect(body.question))
 		}
 
 		if (request.method === 'POST' && pathname === '/api/sponsor/void-after-deadline') {
 			const body = yield* parseJsonBodyEffect(request, url, questionActionRequestSchema, MAX_API_BODY_BYTES)
 			yield* enforceTurnstile(body.turnstileToken, request)
-			yield* enforceSponsorActionRateLimit(request)
+			yield* enforceRateLimit(request, 'action')
 			return jsonResponse(yield* voidAfterDeadlineEffect(body.question))
 		}
 

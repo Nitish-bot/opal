@@ -18,6 +18,7 @@ export class RateLimitedError extends Data.TaggedError('RateLimitedError')<{
 
 export class TurnstileFailedError extends Data.TaggedError('TurnstileFailedError')<{
 	readonly message: string
+	readonly status?: number
 }> {}
 
 export class CreatorTokenInvalidError extends Data.TaggedError('CreatorTokenInvalidError')<{
@@ -66,6 +67,10 @@ export class AskTimeInPastError extends Data.TaggedError('AskTimeInPastError')<{
 	readonly message: string
 }> {}
 
+export class ConfirmationTimeoutError extends Data.TaggedError('ConfirmationTimeoutError')<{
+	readonly message: string
+}> {}
+
 export type WorkerError =
 	| BadRequestError
 	| ForbiddenRpcMethodError
@@ -82,6 +87,7 @@ export type WorkerError =
 	| OpalProgramError
 	| InternalWorkerError
 	| AskTimeInPastError
+	| ConfirmationTimeoutError
 
 export const jsonResponse = (data: unknown, status = 200, headers?: HeadersInit): Response =>
 	new Response(JSON.stringify(data), {
@@ -115,7 +121,7 @@ export const workerErrorToResponse = (error: WorkerError): Response => {
 		case 'RateLimitedError':
 			return buildErrorResponse('RATE_LIMITED', 429, error.message, error.retryAfterSeconds)
 		case 'TurnstileFailedError':
-			return buildErrorResponse('TURNSTILE_FAILED', 403, error.message)
+			return buildErrorResponse('TURNSTILE_FAILED', error.status ?? 403, error.message)
 		case 'CreatorTokenInvalidError':
 			return buildErrorResponse('CREATOR_TOKEN_INVALID', 403, error.message)
 		case 'InsufficientSponsorBalanceError':
@@ -137,6 +143,8 @@ export const workerErrorToResponse = (error: WorkerError): Response => {
 			return buildErrorResponse('OPAL_ERROR', 400, error.message)
 		case 'InternalWorkerError':
 			return buildErrorResponse('INTERNAL_ERROR', error.status ?? 500, error.message)
+		case 'ConfirmationTimeoutError':
+			return buildErrorResponse('INTERNAL_ERROR', 504, error.message)
 		default: {
 			const exhaustive: never = error
 			return exhaustive

@@ -8,7 +8,9 @@ import {
 	OPAL_ERROR__ASK_TIME_IN_PAST,
 	OPAL_PROGRAM_ADDRESS,
 } from '../../workflow/answer-question/opal-client'
-import { type ApiErrorResponse, DEVNET_USDC_MINT } from '../src/shared/opal'
+import { DEVNET_USDC } from '../../workflow/answer-question/devnet/usdc'
+import type { CreateQuestionResponse } from '../src/lib/api'
+import type { ApiErrorCode, ApiErrorResponse } from '../src/shared/opal'
 import { hashSpecificationBytes, PRESETS, serializeSpecification } from '../src/shared/presets'
 import manifest from '../src/shared/presets-manifest.json'
 import { ArweaveUploadFailedError, TurnstileFailedError } from '../worker/errors'
@@ -19,11 +21,17 @@ import {
 	makeInMemoryRateLimitStoreLayer,
 	makeLiveArweaveLayer,
 	makeLiveSolanaSponsorLayer,
+	makeLiveTurnstileLayer,
 	SolanaSponsorService,
 	type WorkerServices,
 } from '../worker/services'
-import type { DurableObjectNamespaceBinding } from '../worker/types'
-import { LiteSvmWorld, PRIMARY_ARWEAVE_GATEWAY, SECONDARY_ARWEAVE_GATEWAY } from './helpers/litesvm-world'
+import type { DurableObjectNamespaceBinding, Env } from '../worker/types'
+import {
+	LiteSvmWorld,
+	PRIMARY_ARWEAVE_GATEWAY,
+	SECONDARY_ARWEAVE_GATEWAY,
+	type WorkerLayerOverrides,
+} from './helpers/litesvm-world'
 
 const BASE_URL = 'https://demo.opalhq.xyz'
 const TEST_TX_ID = 'a'.repeat(43)
@@ -73,6 +81,29 @@ const validCreateBody = (overrides: Record<string, unknown> = {}) => ({
 	route: { kind: 'IndependentPanel' as const, panel: null },
 	...overrides,
 })
+
+const UNUSED_ENV: Env = {
+	DEVNET_RPC_URL: 'https://litesvm.local',
+	DEMO_PAYER_PRIVATE_KEY: 'unused',
+	ARWEAVE_GATEWAYS: PRIMARY_ARWEAVE_GATEWAY,
+	MAX_QUESTIONS_PER_HOUR: '100',
+	MAX_ATTEMPTS_PER_HOUR: '100',
+	MAX_QUESTIONS_PER_DAY: '500',
+}
+
+// The Worker waits on the Effect clock, so the TestClock moves on until the response arrives.
+const postAdvancingTestClock = (path: string, body: unknown, clockLayer: Layer.Layer<WorkerServices>) =>
+	Effect.gen(function* () {
+		let done = false
+		const pending = postJson(path, body, clockLayer).finally(() => {
+			done = true
+		})
+		while (!done) {
+			yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 1)))
+			yield* TestClock.adjust('5 seconds')
+		}
+		return yield* Effect.promise(() => pending)
+	})
 
 const runWithTestClock = <A, E>(
 	fn: (layerWithClock: Layer.Layer<WorkerServices>, testClock: TestClock.TestClock) => Effect.Effect<A, E>,
@@ -169,7 +200,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		expect(health.ok).toBe(true)
 		expect(health.programAddress).toBe(OPAL_PROGRAM_ADDRESS)
 		expect(health.configAddress).toBe(world.configPda)
-		expect(health.feeMint).toBe(DEVNET_USDC_MINT)
+		expect(health.feeMint).toBe(DEVNET_USDC)
 		expect(health.treasury).toBe(world.treasury)
 		expect(health.defaultPanelMembers).toBe(0b11)
 		expect(health.panelMembers).toEqual([
@@ -209,7 +240,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		expect(((await forbiddenRes.json()) as ApiErrorResponse).error.code).toBe('FORBIDDEN_RPC_METHOD')
 	})
 
-	it('/api/upload-spec, /api/gateway-check/:txId, and /api/spec/:txId handle upload, failover, mismatches, validation, Turnstile, and rate limits', async () => {
+	it('/api/upload-spec, /api/gateway-check/:txId, and /api/spec/:txId upload, fail over between gateways, and check length and SHA-256', async () => {
 		const world = await LiteSvmWorld.create()
 		const spec = PRESETS['world-cup-2026'].specification
 		const validBytes = serializeSpecification(spec)
@@ -292,59 +323,73 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 			sha256Hex: validHash,
 			gateway: SECONDARY_ARWEAVE_GATEWAY,
 		})
+	})
 
-		// Corrupt bytes -> 422, unreachable -> 502
-		const corruptLayer = world.makeWorkerLayer({
-			arweave: { fetchRaw: () => Effect.succeed(new TextEncoder().encode('{not json')) },
-		})
-		const corruptRes = await getReq(`/api/spec/${TEST_TX_ID}`, corruptLayer)
-		expect(corruptRes.status).toBe(422)
-		expect(((await corruptRes.json()) as ApiErrorResponse).error.code).toBe('SPECIFICATION_INVALID')
+	it.each<{
+		name: string
+		path: string
+		upload?: unknown
+		overrides?: WorkerLayerOverrides
+		status: number
+		code: ApiErrorCode
+	}>([
+		{
+			name: '/api/spec with corrupt bytes',
+			path: `/api/spec/${TEST_TX_ID}`,
+			overrides: { arweave: { fetchRaw: () => Effect.succeed(new TextEncoder().encode('{not json')) } },
+			status: 422,
+			code: 'SPECIFICATION_INVALID',
+		},
+		{
+			name: '/api/spec with every gateway unreachable',
+			path: `/api/spec/${TEST_TX_ID}`,
+			overrides: { arweave: { fetchRaw: () => Effect.succeed(null) } },
+			status: 502,
+			code: 'GATEWAY_UNAVAILABLE',
+		},
+		{
+			name: '/api/upload-spec with raw JSON over 4x the limit',
+			path: '/api/upload-spec',
+			upload: {
+				version: 1,
+				title: 'Huge?',
+				outcomes: Array.from({ length: 5000 }, (_, index) => ({ name: `Outcome-${index}` })),
+				rules: 'Rules.',
+			},
+			status: 400,
+			code: 'SPECIFICATION_INVALID',
+		},
+		{
+			name: '/api/upload-spec with canonical bytes over the limit',
+			path: '/api/upload-spec',
+			upload: {
+				version: 1,
+				title: 'Too long?',
+				outcomes: [{ name: 'Yes' }, { name: 'No' }],
+				rules: 'x'.repeat(MAX_SPECIFICATION_LENGTH),
+			},
+			status: 400,
+			code: 'SPECIFICATION_INVALID',
+		},
+		{
+			name: '/api/upload-spec when Turbo fails',
+			path: '/api/upload-spec',
+			upload: PRESETS['world-cup-2026'].specification,
+			overrides: { arweave: { uploadDataItem: () => Effect.fail(new ArweaveUploadFailedError({ message: 'Turbo 503' })) } },
+			status: 502,
+			code: 'ARWEAVE_UPLOAD_FAILED',
+		},
+	])('$name returns $status', async ({ path, upload, overrides, status, code }) => {
+		const world = await LiteSvmWorld.create()
+		const layer = world.makeWorkerLayer(overrides)
+		const res = upload === undefined ? await getReq(path, layer) : await postJson(path, { specification: upload }, layer)
+		expect(res.status).toBe(status)
+		expect(((await res.json()) as ApiErrorResponse).error.code).toBe(code)
+	})
 
-		const unreachableLayer = world.makeWorkerLayer({
-			arweave: { fetchRaw: () => Effect.succeed(null) },
-		})
-		const unreachableRes = await getReq(`/api/spec/${TEST_TX_ID}`, unreachableLayer)
-		expect(unreachableRes.status).toBe(502)
-		expect(((await unreachableRes.json()) as ApiErrorResponse).error.code).toBe('GATEWAY_UNAVAILABLE')
-
-		// Oversized raw (> MAX_SPECIFICATION_LENGTH * 4) and canonical (> 3200) both return 400 SPECIFICATION_INVALID
-		const over4xSpec = {
-			version: 1,
-			title: 'Huge?',
-			outcomes: Array.from({ length: 5000 }, (_, i) => ({ name: `Outcome-${i}` })),
-			rules: 'Rules.',
-		}
-		const over4xRes = await postJson('/api/upload-spec', { specification: over4xSpec }, world.makeWorkerLayer())
-		expect(over4xRes.status).toBe(400)
-		expect(((await over4xRes.json()) as ApiErrorResponse).error.code).toBe('SPECIFICATION_INVALID')
-
-		const over3200Spec = {
-			version: 1,
-			title: 'Too long?',
-			outcomes: [{ name: 'Yes' }, { name: 'No' }],
-			rules: 'x'.repeat(MAX_SPECIFICATION_LENGTH),
-		}
-		const over3200Res = await postJson('/api/upload-spec', { specification: over3200Spec }, world.makeWorkerLayer())
-		expect(over3200Res.status).toBe(400)
-		expect(((await over3200Res.json()) as ApiErrorResponse).error.code).toBe('SPECIFICATION_INVALID')
-
-		// Turnstile 403 and Turbo upload failure 502
-		const turnstileFailLayer = world.makeWorkerLayer({
-			turnstile: { verify: () => Effect.fail(new TurnstileFailedError({ message: 'Bad challenge' })) },
-		})
-		const turnstileRes = await postJson('/api/upload-spec', { specification: spec }, turnstileFailLayer)
-		expect(turnstileRes.status).toBe(403)
-		expect(((await turnstileRes.json()) as ApiErrorResponse).error.code).toBe('TURNSTILE_FAILED')
-
-		const uploadFailLayer = world.makeWorkerLayer({
-			arweave: { uploadDataItem: () => Effect.fail(new ArweaveUploadFailedError({ message: 'Turbo 503' })) },
-		})
-		const uploadFailRes = await postJson('/api/upload-spec', { specification: spec }, uploadFailLayer)
-		expect(uploadFailRes.status).toBe(502)
-		expect(((await uploadFailRes.json()) as ApiErrorResponse).error.code).toBe('ARWEAVE_UPLOAD_FAILED')
-
-		// Upload rate limit (minimum hourly cap is 20) + TestClock reset
+	it('/api/upload-spec allows 20 uploads an hour per client', async () => {
+		const world = await LiteSvmWorld.create()
+		const spec = PRESETS['world-cup-2026'].specification
 		const rlBase = world.makeWorkerLayer({ env: { MAX_QUESTIONS_PER_HOUR: '1' } })
 		await runWithTestClock(
 			(clockLayer) =>
@@ -374,8 +419,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		)
 	})
 
-	it('/api/sponsor/create-question validates Turnstile, balances, deadlines, retries AskTimeInPast, handles readiness timeout, and enforces rate limits atomically', async () => {
-		// Happy path on LiteSVM
+	it('/api/sponsor/create-question creates a ready Question with a creatorToken on LiteSVM', async () => {
 		const world = await LiteSvmWorld.create()
 		const layer = world.makeWorkerLayer()
 		const createdRes = await postJson('/api/sponsor/create-question', validCreateBody(), layer)
@@ -389,48 +433,30 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		expect(createdBody.question.length).toBeGreaterThan(30)
 		expect(createdBody.creatorToken.length).toBe(43)
 
-		// Turnstile failure -> 403
-		const turnstileFailLayer = world.makeWorkerLayer({
-			turnstile: {
-				verify: (token) =>
-					token === 'good'
-						? Effect.void
-						: Effect.fail(new TurnstileFailedError({ message: 'Verification failed' })),
-			},
-		})
-		const badTurnstile = await postJson('/api/sponsor/create-question', validCreateBody(), turnstileFailLayer)
-		expect(badTurnstile.status).toBe(403)
-		expect(((await badTurnstile.json()) as ApiErrorResponse).error.code).toBe('TURNSTILE_FAILED')
+	})
 
-		// Low SOL -> 503 INSUFFICIENT_SPONSOR_BALANCE
-		const lowSolWorld = await LiteSvmWorld.create({ sponsorSolLamports: 10_000_000n })
-		const lowSolRes = await postJson('/api/sponsor/create-question', validCreateBody(), lowSolWorld.makeWorkerLayer())
-		expect(lowSolRes.status).toBe(503)
-		expect(((await lowSolRes.json()) as ApiErrorResponse).error.code).toBe('INSUFFICIENT_SPONSOR_BALANCE')
+	it.each([
+		['too little SOL', { sponsorSolLamports: 10_000_000n }, {}, 503, 'INSUFFICIENT_SPONSOR_BALANCE'],
+		['too little USDC', { sponsorUsdcMinorUnits: 50_000n, routeFees: { IndependentPanel: 1_000_000n } }, {}, 503, 'INSUFFICIENT_SPONSOR_BALANCE'],
+		['a zero Deadline', {}, { deadlineOffsetSeconds: '0' }, 400, 'BAD_REQUEST'],
+		['a Deadline past the maximum', {}, { deadlineOffsetSeconds: (MAX_DEADLINE_AFTER_ASK_TIME + 1n).toString() }, 400, 'BAD_REQUEST'],
+		['an Ask time past i64', {}, { askTime: '9223372036854775808' }, 400, 'BAD_REQUEST'],
+		['an Ask time that is not a number', {}, { askTime: 'nope' }, 400, 'BAD_REQUEST'],
+		['a fractional Deadline', {}, { deadlineOffsetSeconds: 1.5 }, 400, 'BAD_REQUEST'],
+		['a Review window that is not a number', {}, { route: { kind: 'ReviewedPanel', panel: null, reviewer: OPAL_PROGRAM_ADDRESS, reviewerCanOverrule: true, reviewWindow: 'one day' } }, 400, 'BAD_REQUEST'],
+		['a Deadline past i64', {}, { askTime: '9223372036854775800', deadlineOffsetSeconds: 120 }, 400, 'BAD_REQUEST'],
+		['Panel members past u32', {}, { route: { kind: 'IndependentPanel', panel: { attemptInterval: 0, minimumConfidence: 6700, members: 0x1_0000_0000, threshold: 1 } } }, 400, 'BAD_REQUEST'],
+		// Slot 31 fits the schema's u32, so Opal itself refuses the unused slot.
+		['an unused Panel member slot', {}, { route: { kind: 'IndependentPanel', panel: { attemptInterval: 0, minimumConfidence: 6700, members: 2 ** 31, threshold: 1 } } }, 400, 'OPAL_ERROR'],
+	] as const)('/api/sponsor/create-question refuses %s', async (_name, worldOptions, body, status, code) => {
+		const world = await LiteSvmWorld.create(worldOptions)
+		const res = await postJson('/api/sponsor/create-question', validCreateBody(body), world.makeWorkerLayer())
+		expect(res.status).toBe(status)
+		expect(((await res.json()) as ApiErrorResponse).error.code).toBe(code)
+	})
 
-		// Low USDC -> 503 INSUFFICIENT_SPONSOR_BALANCE
-		const lowUsdcWorld = await LiteSvmWorld.create({
-			sponsorUsdcMinorUnits: 50_000n,
-			routeFees: { IndependentPanel: 1_000_000n },
-		})
-		const lowUsdcRes = await postJson('/api/sponsor/create-question', validCreateBody(), lowUsdcWorld.makeWorkerLayer())
-		expect(lowUsdcRes.status).toBe(503)
-		expect(((await lowUsdcRes.json()) as ApiErrorResponse).error.code).toBe('INSUFFICIENT_SPONSOR_BALANCE')
-
-		// Out-of-range deadlines -> 400
-		const badDeadlineLow = await postJson(
-			'/api/sponsor/create-question',
-			validCreateBody({ deadlineOffsetSeconds: '0' }),
-			layer,
-		)
-		expect(badDeadlineLow.status).toBe(400)
-		const badDeadlineHigh = await postJson(
-			'/api/sponsor/create-question',
-			validCreateBody({ deadlineOffsetSeconds: (MAX_DEADLINE_AFTER_ASK_TIME + 1n).toString() }),
-			layer,
-		)
-		expect(badDeadlineHigh.status).toBe(400)
-
+	it('/api/sponsor/create-question retries AskTimeInPast and reports readiness', async () => {
+		const world = await LiteSvmWorld.create()
 		// Retries real Opal AskTimeInPastError up to 3 times -> 200
 		const baseLayer = world.makeWorkerLayer()
 		let healthReads = 0
@@ -458,37 +484,17 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		expect(healthReads).toBe(1)
 		expect(clockReads).toBeGreaterThanOrEqual(3)
 
-		// Readiness timeout still returns 200 with question + ready: false + creatorToken (CodeRabbit #9)
+		// A Question whose Ask time the cluster clock hasn't reached when the wait ends is returned unready.
 		const timeoutWorld = await LiteSvmWorld.create({ autoAdvanceAskTime: false })
-		await runWithTestClock(
-			(clockLayer) =>
-				Effect.gen(function* () {
-					let done = false
-					const pending = postJson(
-						'/api/sponsor/create-question',
-						validCreateBody(),
-						clockLayer,
-						'198.51.100.3',
-					).finally(() => {
-						done = true
-					})
-					while (!done) {
-						yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 1)))
-						yield* TestClock.adjust('5 seconds')
-					}
-					const res = yield* Effect.promise(() => pending)
-					expect(res.status).toBe(200)
-					const body = (yield* Effect.promise(() => res.json())) as {
-						question: string
-						ready: boolean
-						creatorToken: string
-					}
-					expect(body.ready).toBe(false)
-					expect(body.question.length).toBeGreaterThan(30)
-					expect(body.creatorToken.length).toBe(43)
-				}),
+		const unready = await runWithTestClock(
+			(clockLayer) => postAdvancingTestClock('/api/sponsor/create-question', validCreateBody(), clockLayer),
 			timeoutWorld.makeWorkerLayer(),
 		)
+		expect(unready.status).toBe(200)
+		const unreadyBody = (await unready.json()) as CreateQuestionResponse
+		expect(unreadyBody.confirmed).toBe(true)
+		expect(unreadyBody.ready).toBe(false)
+		expect(unreadyBody.creatorToken.length).toBe(43)
 
 		// Explicit askTime: future returns ready: false immediately; current cluster time returns ready: true
 		const futureAskRes = await postJson(
@@ -511,7 +517,9 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		const nowAskBody = (await nowAskRes.json()) as { ready: boolean }
 		expect(nowAskBody.ready).toBe(true)
 
-		// Sliding-window per-IP hourly limit & global daily limit via TestClock
+	})
+
+	it('/api/sponsor/create-question limits each client per hour and everyone per day, atomically', async () => {
 		const rlWorld = await LiteSvmWorld.create()
 		const ipLimitLayer = rlWorld.makeWorkerLayer({
 			env: { MAX_QUESTIONS_PER_HOUR: '2', MAX_QUESTIONS_PER_DAY: '3' },
@@ -543,7 +551,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 			ipLimitLayer,
 		)
 
-		// Atomic concurrent slot test (CodeRabbit #8) via RateLimiterDurableObject
+		// Two concurrent requests for the last slot through RateLimiterDurableObject: only one gets it.
 		const concurrentWorld = await LiteSvmWorld.create()
 		const concurrentLayer = concurrentWorld.makeWorkerLayer({
 			env: { MAX_QUESTIONS_PER_HOUR: '2', MAX_QUESTIONS_PER_DAY: '100' },
@@ -558,19 +566,12 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		expect([c1.status, c2.status].sort((a, b) => a - b)).toEqual([200, 429])
 	})
 
-	it('/api/sponsor/request-attempt succeeds on LiteSVM, enforces Turnstile, and resets hourly IP limit', async () => {
+	it('/api/sponsor/request-attempt requests an Attempt on LiteSVM and limits each client per hour', async () => {
 		const world = await LiteSvmWorld.create()
 		const layer = world.makeWorkerLayer({ env: { MAX_ATTEMPTS_PER_HOUR: '1' } })
 
 		const createdRes = await postJson('/api/sponsor/create-question', validCreateBody(), layer)
 		const { question } = (await createdRes.json()) as { question: string }
-
-		const turnstileLayer = world.makeWorkerLayer({
-			turnstile: { verify: () => Effect.fail(new TurnstileFailedError({ message: 'Forbidden' })) },
-		})
-		const badTurnstile = await postJson('/api/sponsor/request-attempt', { question }, turnstileLayer)
-		expect(badTurnstile.status).toBe(403)
-		expect(((await badTurnstile.json()) as ApiErrorResponse).error.code).toBe('TURNSTILE_FAILED')
 
 		await runWithTestClock(
 			(clockLayer) =>
@@ -603,7 +604,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		)
 	})
 
-	it('/api/sponsor/{veto,overrule,attest,finalize,void-after-deadline} enforce Turnstile, rate limits, creatorToken, and signer roles on LiteSVM', async () => {
+	it('/api/sponsor/{veto,overrule,attest,finalize,void-after-deadline} check the creatorToken, signer roles, and rate limits on LiteSVM', async () => {
 		const world = await LiteSvmWorld.create()
 		const layer = world.makeWorkerLayer()
 
@@ -662,23 +663,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 			})
 		}
 
-		// 1. Turnstile enforced on ALL 5 endpoints
-		const turnstileLayer = world.makeWorkerLayer({
-			turnstile: { verify: () => Effect.fail(new TurnstileFailedError({ message: 'Forbidden' })) },
-		})
-		for (const [path, body] of [
-			['/api/sponsor/veto', { question: qVeto.question, creatorToken: qVeto.creatorToken }],
-			['/api/sponsor/overrule', { question: qOverrule.question, outcome: 1, creatorToken: qOverrule.creatorToken }],
-			['/api/sponsor/attest', { question: qAttest.question, answer: { kind: 'Outcome', index: 0 }, creatorToken: qAttest.creatorToken }],
-			['/api/sponsor/finalize', { question: qFinalize.question }],
-			['/api/sponsor/void-after-deadline', { question: qVoidDeadline.question }],
-		] as const) {
-			const res = await postJson(path, body, turnstileLayer)
-			expect(res.status).toBe(403)
-			expect(((await res.json()) as ApiErrorResponse).error.code).toBe('TURNSTILE_FAILED')
-		}
-
-		// 2. Missing or forged creatorToken -> 403 CREATOR_TOKEN_INVALID on veto, overrule, attest
+		// Missing or forged creatorToken -> 403 CREATOR_TOKEN_INVALID on veto, overrule, attest
 		for (const [path, body] of [
 			['/api/sponsor/veto', { question: qVeto.question }],
 			['/api/sponsor/veto', { question: qVeto.question, creatorToken: 'forged-token' }],
@@ -692,7 +677,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 			expect(((await res.json()) as ApiErrorResponse).error.code).toBe('CREATOR_TOKEN_INVALID')
 		}
 
-		// 3. Non-reviewer -> 403 NOT_REVIEWER; Non-attester -> 403 NOT_ATTESTER
+		// Non-reviewer -> 403 NOT_REVIEWER; Non-attester -> 403 NOT_ATTESTER
 		const nonRevVeto = await postJson(
 			'/api/sponsor/veto',
 			{ question: qWrongRev.question, creatorToken: qWrongRev.creatorToken },
@@ -717,8 +702,8 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		expect(nonAtt.status).toBe(403)
 		expect(((await nonAtt.json()) as ApiErrorResponse).error.code).toBe('NOT_ATTESTER')
 
-		// 4. Valid creatorToken succeeds on LiteSVM for veto, overrule, and attest;
-		//    finalize and void-after-deadline succeed WITHOUT creatorToken
+		// Valid creatorToken succeeds on LiteSVM for veto, overrule, and attest;
+		// finalize and void-after-deadline succeed WITHOUT creatorToken
 		const vetoOk = await postJson(
 			'/api/sponsor/veto',
 			{ question: qVeto.question, creatorToken: qVeto.creatorToken },
@@ -748,7 +733,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		const voidOk = await postJson('/api/sponsor/void-after-deadline', { question: qVoidDeadline.question }, layer)
 		expect(voidOk.status).toBe(200)
 
-		// 5. Rate limit (MAX_ACTIONS_PER_HOUR / MAX_ACTIONS_PER_DAY) enforced on ALL 5 action endpoints + TestClock reset
+		// Rate limit (MAX_ACTIONS_PER_HOUR / MAX_ACTIONS_PER_DAY) enforced on ALL 5 action endpoints + TestClock reset
 		const actionRlLayer = world.makeWorkerLayer({
 			env: { MAX_ACTIONS_PER_HOUR: '1', MAX_ACTIONS_PER_DAY: '7' },
 			rateLimitLayer: makeInMemoryRateLimitStoreLayer(),
@@ -953,9 +938,13 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		)
 	})
 
-	it('/api/sponsor/* and /api/upload-spec reject non-JSON Content-Type, cross-origin Origin, and oversized bodies', async () => {
+	it('/api/sponsor/* and /api/upload-spec refuse a failed or unconfigured Turnstile check, non-JSON Content-Type, cross-origin Origin, and oversized bodies', async () => {
 		const world = await LiteSvmWorld.create()
 		const layer = world.makeWorkerLayer()
+		const turnstileFailLayer = world.makeWorkerLayer({
+			turnstile: { verify: () => Effect.fail(new TurnstileFailedError({ message: 'Forbidden' })) },
+		})
+		const turnstileUnconfiguredLayer = Layer.mergeAll(layer, makeLiveTurnstileLayer(UNUSED_ENV))
 		const spec = PRESETS['world-cup-2026'].specification
 		const txAddr = otherAddress()
 
@@ -971,6 +960,14 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		]
 
 		for (const [path, body] of endpoints) {
+			const failedTurnstile = await postJson(path, body, turnstileFailLayer)
+			expect(failedTurnstile.status).toBe(403)
+			expect(((await failedTurnstile.json()) as ApiErrorResponse).error.code).toBe('TURNSTILE_FAILED')
+
+			const unconfiguredTurnstile = await postJson(path, body, turnstileUnconfiguredLayer)
+			expect(unconfiguredTurnstile.status).toBe(503)
+			expect(((await unconfiguredTurnstile.json()) as ApiErrorResponse).error.code).toBe('TURNSTILE_FAILED')
+
 			const badType = await postJson(path, body, layer, '198.51.100.1', { 'content-type': 'text/plain' })
 			expect(badType.status).toBe(415)
 			expect(((await badType.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
@@ -1104,14 +1101,7 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		const secretRpcUrl = 'https://devnet.helius-rpc.com/?api-key=TOP_SECRET_KEY'
 		const liveSponsorLayer = Layer.mergeAll(
 			world.makeWorkerLayer({ env: { DEVNET_RPC_URL: secretRpcUrl } }),
-			makeLiveSolanaSponsorLayer({
-				DEVNET_RPC_URL: secretRpcUrl,
-				DEMO_PAYER_PRIVATE_KEY: 'unused',
-				ARWEAVE_GATEWAYS: PRIMARY_ARWEAVE_GATEWAY,
-				MAX_QUESTIONS_PER_HOUR: '100',
-				MAX_ATTEMPTS_PER_HOUR: '100',
-				MAX_QUESTIONS_PER_DAY: '500',
-			}),
+			makeLiveSolanaSponsorLayer({ ...UNUSED_ENV, DEVNET_RPC_URL: secretRpcUrl }),
 		)
 		const defectLayer = world.makeWorkerLayer({
 			sponsor: {
@@ -1147,12 +1137,9 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 		}
 	})
 
-	it('validates panel.members bitmask bounds and i64 askTime/deadline bounds', async () => {
+	it('/api/sponsor/create-question accepts a Panel with the default members', async () => {
 		const world = await LiteSvmWorld.create()
-		const layer = world.makeWorkerLayer()
-
-		// null members -> 200
-		const nullMembersRes = await postJson(
+		const res = await postJson(
 			'/api/sponsor/create-question',
 			validCreateBody({
 				route: {
@@ -1160,54 +1147,94 @@ describe('Opal Demo Worker HTTP integration on LiteSVM', () => {
 					panel: { attemptInterval: 0, minimumConfidence: 6700, members: null, threshold: null },
 				},
 			}),
-			layer,
+			world.makeWorkerLayer(),
 		)
-		expect(nullMembersRes.status).toBe(200)
+		expect(res.status).toBe(200)
+	})
 
-		// slot 31 (0x80000000 = 2147483648) passes schema validation (Opal rejects inactive slot 31 with OPAL_ERROR, not BAD_REQUEST)
-		const slot31Res = await postJson(
-			'/api/sponsor/create-question',
-			validCreateBody({
-				route: {
-					kind: 'IndependentPanel',
-					panel: { attemptInterval: 0, minimumConfidence: 6700, members: 2147483648, threshold: 1 },
-				},
-			}),
-			layer,
+	it('a creation unconfirmed when the wait ends still returns a creatorToken that can Veto', async () => {
+		const world = await LiteSvmWorld.create()
+		const unconfirmedLayer = world.makeWorkerLayer({
+			sponsor: { getSignatureStatus: () => Effect.succeed('pending' as const) },
+		})
+		const body = validCreateBody({
+			route: { kind: 'ReviewedPanel', panel: null, reviewer: world.sponsorSigner.address, reviewerCanOverrule: true, reviewWindow: 60 },
+		})
+		const res = await runWithTestClock(
+			(clockLayer) => postAdvancingTestClock('/api/sponsor/create-question', body, clockLayer),
+			unconfirmedLayer,
 		)
-		expect(slot31Res.status).toBe(400)
-		expect(((await slot31Res.json()) as ApiErrorResponse).error.code).toBe('OPAL_ERROR')
+		expect(res.status).toBe(200)
+		const created = (await res.json()) as CreateQuestionResponse
+		expect(created.confirmed).toBe(false)
+		expect(created.ready).toBe(false)
 
-		// > 0xffffffff -> 400 BAD_REQUEST
-		const overU32Res = await postJson(
-			'/api/sponsor/create-question',
-			validCreateBody({
-				route: {
-					kind: 'IndependentPanel',
-					panel: { attemptInterval: 0, minimumConfidence: 6700, members: 0x1_0000_0000, threshold: 1 },
-				},
-			}),
-			layer,
+		const veto = await postJson(
+			'/api/sponsor/veto',
+			{ question: created.question, creatorToken: created.creatorToken },
+			world.makeWorkerLayer(),
 		)
-		expect(overU32Res.status).toBe(400)
-		expect(((await overU32Res.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+		expect(veto.status).toBe(200)
+	})
 
-		// askTime > MAX_I64 -> 400 BAD_REQUEST
-		const askOverMaxI64 = await postJson(
-			'/api/sponsor/create-question',
-			validCreateBody({ askTime: '9223372036854775808' }),
-			layer,
-		)
-		expect(askOverMaxI64.status).toBe(400)
-		expect(((await askOverMaxI64.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+	it('/api/health and the Arweave reads share the RPC and gateway rate limits', async () => {
+		const world = await LiteSvmWorld.create()
+		const layer = world.makeWorkerLayer({
+			env: { MAX_RPC_PER_MINUTE: '3', MAX_GATEWAY_READS_PER_MINUTE: '1' },
+			rateLimitLayer: makeInMemoryRateLimitStoreLayer(),
+		})
+		// /api/health costs two RPC reads.
+		expect((await getReq('/api/health', layer)).status).toBe(200)
+		expect((await getReq('/api/health', layer)).status).toBe(429)
+		expect((await postJson('/api/rpc', { jsonrpc: '2.0', id: 1, method: 'getSlot', params: [] }, layer)).status).toBe(200)
 
-		// askTime + deadlineOffsetSeconds > MAX_I64 -> 400 BAD_REQUEST
-		const deadlineSumOverMaxI64 = await postJson(
-			'/api/sponsor/create-question',
-			validCreateBody({ askTime: '9223372036854775800', deadlineOffsetSeconds: 120 }),
+		expect((await getReq(`/api/gateway-check/${TEST_TX_ID}?length=1&sha256=${'0'.repeat(64)}`, layer)).status).toBe(200)
+		expect((await getReq(`/api/spec/${TEST_TX_ID}`, layer)).status).toBe(429)
+	})
+
+	it("a day's limit counts a request for the full day when the limiter stores requests together", async () => {
+		const world = await LiteSvmWorld.create()
+		const layer = world.makeWorkerLayer({
+			env: { MAX_RPC_PER_MINUTE: '100000', MAX_RPC_PER_DAY: '1001' },
+			rateLimitLayer: makeInMemoryRateLimitStoreLayer(),
+		})
+		// Above 1,000 a day, the limiter stores requests together per 86.4 seconds. These land in the last millisecond of such a period.
+		const periodMs = 86_400
+		const dayMs = 86_400_000
+		const lastMillisecondOfPeriod = (Math.floor(1_700_000_000_000 / periodMs) + 2) * periodMs - 1
+		const getSlots = (count: number) =>
+			Array.from({ length: count }, (_, index) => ({ jsonrpc: '2.0', id: index + 1, method: 'getSlot', params: [] }))
+		await runWithTestClock(
+			(clockLayer) =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(lastMillisecondOfPeriod)
+					for (let batch = 0; batch < 100; batch++) {
+						expect((yield* Effect.promise(() => postJson('/api/rpc', getSlots(10), clockLayer))).status).toBe(200)
+					}
+					expect((yield* Effect.promise(() => postJson('/api/rpc', getSlots(1), clockLayer))).status).toBe(200)
+
+					yield* TestClock.adjust(dayMs - periodMs + 2)
+					expect((yield* Effect.promise(() => postJson('/api/rpc', getSlots(1), clockLayer))).status).toBe(429)
+
+					yield* TestClock.adjust(periodMs)
+					expect((yield* Effect.promise(() => postJson('/api/rpc', getSlots(1), clockLayer))).status).toBe(200)
+				}),
 			layer,
 		)
-		expect(deadlineSumOverMaxI64.status).toBe(400)
-		expect(((await deadlineSumOverMaxI64.json()) as ApiErrorResponse).error.code).toBe('BAD_REQUEST')
+	})
+
+	it.each([
+		['the same IPv6 /64', '2001:db8:1:2::1', '2001:db8:1:2:ffff::9', 429],
+		['another IPv6 /64', '2001:db8:1:2::1', '2001:db8:1:3::1', 200],
+		['an IPv4-mapped address and its IPv4 address', '::ffff:198.51.100.7', '198.51.100.7', 429],
+	] as const)('rate limits key %s together or apart', async (_name, firstIp, secondIp, secondStatus) => {
+		const world = await LiteSvmWorld.create()
+		const layer = world.makeWorkerLayer({
+			env: { MAX_RPC_PER_MINUTE: '1' },
+			rateLimitLayer: makeInMemoryRateLimitStoreLayer(),
+		})
+		const rpcRequest = { jsonrpc: '2.0', id: 1, method: 'getSlot', params: [] }
+		expect((await postJson('/api/rpc', rpcRequest, layer, firstIp)).status).toBe(200)
+		expect((await postJson('/api/rpc', rpcRequest, layer, secondIp)).status).toBe(secondStatus)
 	})
 })

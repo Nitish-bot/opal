@@ -18,6 +18,8 @@ export interface Env {
 	DEMO_PAYER_PRIVATE_KEY: string
 	TURNSTILE_SECRET_KEY?: string
 	TURNSTILE_SITE_KEY?: string
+	// "true" skips Turnstile, for previews and local development only.
+	TURNSTILE_DISABLED?: string
 	ARWEAVE_GATEWAYS: string
 	MAX_QUESTIONS_PER_HOUR: string
 	MAX_ATTEMPTS_PER_HOUR: string
@@ -28,4 +30,6 @@ export interface Env {
 	MAX_ACTIONS_PER_DAY?: string
 	MAX_RPC_PER_MINUTE?: string
 	MAX_RPC_PER_DAY?: string
+	MAX_GATEWAY_READS_PER_MINUTE?: string
+	MAX_GATEWAY_READS_PER_DAY?: string
 }

@@ -4,7 +4,7 @@ import {
 	countSelectedSlots,
 	getMajorityThreshold,
 } from '../../workflow/answer-question/opal'
-import { DEFAULT_MINIMUM_CONFIDENCE } from '../../workflow/answer-question/opal-client'
+import { DEFAULT_MINIMUM_CONFIDENCE, QuestionState } from '../../workflow/answer-question/opal-client'
 import type { Specification } from '../../workflow/answer-question/specification'
 import { CustomizeDrawer } from './components/CustomizeDrawer'
 import { LiveStage } from './components/LiveStage'
@@ -80,6 +80,8 @@ import presetsManifestJson from './shared/presets-manifest.json'
 
 const manifest = presetsManifestJson as PresetsManifest
 const POLL_INTERVAL_MS = 2500
+// Each poll that finds nothing changed waits 1.5 times longer, up to this.
+const POLL_MAX_INTERVAL_MS = 30_000
 const GATEWAY_POLL_MS = 3000
 const GATEWAY_POLL_TIMEOUT_MS = 180_000
 
@@ -155,6 +157,7 @@ export function App() {
 	const pollGenerationRef = useRef(0)
 	const pollRequestSeqRef = useRef(0)
 	const latestSnapshotRef = useRef<PolledQuestionSnapshot | null>(null)
+	const resetPollBackoffRef = useRef<() => void>(() => {})
 	const balanceGenerationRef = useRef(0)
 	const activeAccountAddressRef = useRef<string | null>(null)
 	const savedRecentForAddressRef = useRef<string | null>(null)
@@ -335,26 +338,66 @@ export function App() {
 		let timerId: number | undefined
 		let resolvedDetailRetries = 0
 		const MAX_RESOLVED_DETAIL_RETRIES = 4
+		let lastChangeKey: string | null = null
+		let unchangedPolls = 0
+		// A hidden tab stops polling, and polls again as soon as it is shown.
+		let pausedWhileHidden = false
+
+		const schedule = () => {
+			if (timerId !== undefined) window.clearTimeout(timerId)
+			const delay = Math.min(POLL_MAX_INTERVAL_MS, POLL_INTERVAL_MS * 1.5 ** unchangedPolls)
+			timerId = window.setTimeout(() => {
+				timerId = undefined
+				if (document.hidden) {
+					pausedWhileHidden = true
+					return
+				}
+				void run()
+			}, delay)
+		}
 
 		const run = async () => {
 			if (cancelled || generation !== pollGenerationRef.current) return
 			const result = await pollOnce(activeAddress, generation)
 			if (cancelled || generation !== pollGenerationRef.current) return
 			const effective = result === 'superseded' ? latestSnapshotRef.current : result
-			if (isQuestionPollingActive(effective?.question ?? null)) {
+			const question = effective?.question ?? null
+			// An Answered Question becomes final by the clock alone, so polling keeps its pace until then.
+			const reviewWindowOpen =
+				question?.state === QuestionState.Answered &&
+				isSome(question.finalAt) &&
+				Number(question.finalAt.value) > (effective?.clusterTime ?? 0)
+			const changeKey = [
+				question?.state ?? 'missing',
+				reviewWindowOpen ? effective?.clusterTime : '',
+				...(effective?.transactions ?? []).map((transaction) => transaction.signature),
+			].join(':')
+			unchangedPolls = changeKey === lastChangeKey ? unchangedPolls + 1 : 0
+			lastChangeKey = changeKey
+			if (isQuestionPollingActive(question)) {
 				resolvedDetailRetries = 0
-				timerId = window.setTimeout(() => {
-					void run()
-				}, POLL_INTERVAL_MS)
+				schedule()
 			} else if (
 				effective?.hasIncompleteTransactions &&
 				resolvedDetailRetries < MAX_RESOLVED_DETAIL_RETRIES
 			) {
 				resolvedDetailRetries += 1
-				timerId = window.setTimeout(() => {
-					void run()
-				}, POLL_INTERVAL_MS)
+				schedule()
 			}
+		}
+
+		const onVisibilityChange = () => {
+			if (!document.hidden && pausedWhileHidden) {
+				pausedWhileHidden = false
+				unchangedPolls = 0
+				void run()
+			}
+		}
+		document.addEventListener('visibilitychange', onVisibilityChange)
+
+		resetPollBackoffRef.current = () => {
+			unchangedPolls = 0
+			if (timerId !== undefined) schedule()
 		}
 
 		void run()
@@ -363,6 +406,8 @@ export function App() {
 			cancelled = true
 			pollGenerationRef.current++
 			pollRequestSeqRef.current++
+			resetPollBackoffRef.current = () => {}
+			document.removeEventListener('visibilitychange', onVisibilityChange)
 			if (timerId !== undefined) window.clearTimeout(timerId)
 		}
 	}, [activeAddress, pollOnce])
@@ -500,6 +545,7 @@ export function App() {
 			const deadlineOffsetSeconds = Math.trunc(stepConfig.deadlineOffsetSeconds)
 			let createdQuestionAddress: string
 			let createdReady = true
+			let createdConfirmed = true
 			let createdAskTime: bigint
 
 			if (signingMode === 'sponsored') {
@@ -512,7 +558,8 @@ export function App() {
 					turnstileToken,
 				})
 				createdQuestionAddress = created.question
-				createdReady = created.ready ?? true
+				createdConfirmed = created.confirmed
+				createdReady = created.ready
 				createdAskTime = BigInt(created.askTime)
 				saveCreatorToken(created.question, created.creatorToken)
 				setCreatorTokens((prev) => ({ ...prev, [created.question]: created.creatorToken }))
@@ -541,7 +588,11 @@ export function App() {
 			)
 			navigateTo(`/q/${createdQuestionAddress}`)
 
-			if (routeKind !== 'TrustedAttester') {
+			if (!createdConfirmed) {
+				setActionError(
+					'The creation transaction was sent but has not confirmed yet. This page shows the Question once it lands; then request its first Attempt.',
+				)
+			} else if (routeKind !== 'TrustedAttester') {
 				let askTimeReady = createdReady
 				if (!askTimeReady) {
 					setCreationPhase('waiting-ask-time')
@@ -579,6 +630,7 @@ export function App() {
 
 			if (window.location.pathname === `/q/${createdQuestionAddress}`) {
 				await pollOnce(createdQuestionAddress, pollGenerationRef.current)
+				resetPollBackoffRef.current()
 			}
 			if (signingMode === 'wallet' && connectedAccount) {
 				await refreshBalances(connectedAccount.address)
@@ -600,6 +652,7 @@ export function App() {
 		try {
 			await fn()
 			await pollOnce(targetAddress, generation)
+			resetPollBackoffRef.current()
 			if (signingMode === 'wallet' && connectedAccount) {
 				await refreshBalances(connectedAccount.address)
 			}

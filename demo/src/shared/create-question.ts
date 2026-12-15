@@ -10,9 +10,7 @@ import {
 	type PanelConfigArgs,
 	type RouteConfigArgs,
 } from '../../../workflow/answer-question/opal-client'
-import { DEMO_DEFAULTS, type RouteInput } from './opal'
-
-const MAX_I64 = (1n << 63n) - 1n
+import { DEMO_DEFAULTS, MAX_I64, type RouteInput } from './opal'
 
 type PanelInput = {
 	attemptInterval: string | number
@@ -33,7 +31,7 @@ const resolvePanelConfig = (panel: PanelInput, defaultPanelMembers: number): Pan
 	}
 }
 
-/** Converts a Demo Route input into onchain `RouteConfigArgs`, synthesizing Panel defaults when omitted. */
+// A Panel left out of the Route input takes the Demo's defaults, the Config's default Panel members, and a majority Threshold.
 export const toRouteConfigArgs = (route: RouteInput, defaultPanelMembers: number): RouteConfigArgs => {
 	switch (route.kind) {
 		case 'IndependentPanel':
@@ -61,7 +59,6 @@ export const toRouteConfigArgs = (route: RouteInput, defaultPanelMembers: number
 	}
 }
 
-/** Validates an optional Deadline offset against Opal's bounds and returns the resolved Deadline timestamp. */
 export const validateDeadlineOffset = (
 	askTime: bigint,
 	deadlineOffsetSeconds: bigint | undefined,
@@ -80,11 +77,9 @@ export const validateDeadlineOffset = (
 	return askTime + deadlineOffsetSeconds
 }
 
-/** Generates a collision-resistant Question ID from the current millisecond timestamp and a random suffix. */
-export const generateUniqueQuestionId = (nowMs = Date.now()): bigint => {
-	const randomSuffix = crypto.getRandomValues(new Uint16Array(1))[0] % 1000
-	return BigInt(nowMs) * 1000n + BigInt(randomSuffix)
-}
+// The sponsor creates every sponsored Question, so IDs are 64 random bits rather than a timestamp
+// two creations in the same millisecond would share.
+export const generateQuestionId = (): bigint => crypto.getRandomValues(new BigUint64Array(1))[0]
 
 export type BuildCreateQuestionInstructionsParams = {
 	payer: TransactionSigner
@@ -107,7 +102,7 @@ export type BuildCreateQuestionInstructionsParams = {
 	route: RouteConfigArgs
 }
 
-/** Builds the optional idempotent USDC ATA creation instruction followed by Opal's `create_question` instruction. */
+// create_question takes the Fee from the payer's USDC token account, so that account is created first when it doesn't exist.
 export const buildCreateQuestionInstructions = async (
 	params: BuildCreateQuestionInstructionsParams,
 ): Promise<Array<Instruction>> => {
@@ -143,7 +138,7 @@ export const buildCreateQuestionInstructions = async (
 	return instructions
 }
 
-/** Checks whether a thrown error (or its `.cause`) matches an Opal error for the full ordered instruction list. */
+// A failed send carries the program error itself or wraps it as its cause.
 export const isOpalInstructionError = (
 	thrown: unknown,
 	instructions: ReadonlyArray<Instruction>,
