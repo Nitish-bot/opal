@@ -305,7 +305,10 @@ export const createQuestionEffect = (
 			const deadline = yield* validateDeadlineOffsetEffect(askTime, deadlineOffset)
 			const instructions = yield* buildInstructions(askTime, deadline)
 			const { signature, confirmed } = yield* sendAndConfirmUnlessSlowEffect(payer, instructions)
-			const clusterTimeResult = confirmed ? yield* Effect.result(sponsor.getClusterTime()) : null
+			// The Question already exists, so a stalled clock read must not hold back its address and creator token.
+			const clusterTimeResult = confirmed
+				? yield* Effect.result(sponsor.getClusterTime().pipe(Effect.timeout(CLUSTER_TIME_TIMEOUT_MS)))
+				: null
 			const ready = clusterTimeResult !== null && Result.isSuccess(clusterTimeResult) && clusterTimeResult.success >= askTime
 			return {
 				question,

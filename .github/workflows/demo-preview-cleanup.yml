@@ -5,10 +5,10 @@ name: Demo Preview Cleanup
 # this file with the secrets, and the job checks out and runs none of the PR's code.
 on:
   pull_request_target:
+    # Runs for every closed PR, with no path filter: a PR that deployed a preview
+    # and then reverted its non-site changes ends with a site-only diff. The
+    # delete script treats a missing preview as success.
     types: [closed]
-    # Opal CI skips a PR that changes only site/, so such a PR never has a preview.
-    paths-ignore:
-      - "site/**"
 
 permissions:
   contents: read
